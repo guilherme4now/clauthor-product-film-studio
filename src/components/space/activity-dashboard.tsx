@@ -68,6 +68,7 @@ import { renderArtworkInFormat } from '@/lib/studio/format-export';
 interface ActivityDashboardProps {
   userId: string;
   initialCredits: number;
+  albumsVisible?: boolean;
   onCreditsChange?: (credits: number) => void;
   onOpenInfluencer?: () => void;
   onConnectWhatsApp?: () => void;
@@ -153,6 +154,7 @@ function ChartEmptyState({ title, description }: { title: string; description: s
 export function ActivityDashboard({
   userId,
   initialCredits,
+  albumsVisible = true,
   onCreditsChange,
   onOpenInfluencer,
   onConnectWhatsApp,
@@ -445,14 +447,14 @@ export function ActivityDashboard({
             )}
           </button>
 
-          <button
+          {albumsVisible && <button
             type="button"
             className="ds-btn ds-btn-primary ds-btn-sm"
             onClick={handleOpenCreateAlbum}
             data-testid="btn-create-new-album"
           >
             <Plus size={14} /> CRIAR NOVO ÁLBUM
-          </button>
+          </button>}
 
           <button
             type="button"
@@ -520,7 +522,7 @@ export function ActivityDashboard({
             },
             { id: 'channels', label: 'WhatsApp & Vídeos', icon: MessageSquare },
           ] as const
-        ).map((tab) => {
+        ).filter(tab => albumsVisible || tab.id !== 'albums').map((tab) => {
           const Icon = tab.icon;
           const active = activeTab === tab.id;
           return (
@@ -700,7 +702,7 @@ export function ActivityDashboard({
             </section>
 
             {/* Chart 4: Albums created by period */}
-            <section style={{ padding: 16, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)' }}>
+            {albumsVisible && <section style={{ padding: 16, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)' }}>
               <h2 style={{ fontSize: 14, fontWeight: 700, margin: '0 0 12px' }}>Álbuns e imagens criados por período</h2>
               {charts.albumsByPeriod.length === 0 ? (
                 <ChartEmptyState
@@ -722,7 +724,7 @@ export function ActivityDashboard({
                   </ResponsiveContainer>
                 </div>
               )}
-            </section>
+            </section>}
 
             {/* Chart 5: Usage distribution by feature */}
             <section style={{ padding: 16, borderRadius: 14, background: 'var(--surface)', border: '1px solid var(--border)' }}>
@@ -984,9 +986,9 @@ export function ActivityDashboard({
               ))}
             </div>
 
-            <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={handleOpenCreateAlbum}>
+            {albumsVisible && <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" onClick={handleOpenCreateAlbum}>
               <Plus size={14} /> CRIAR NOVO ÁLBUM
-            </button>
+            </button>}
           </div>
 
           {filteredAlbums.length === 0 ? (
@@ -996,14 +998,14 @@ export function ActivityDashboard({
               <p style={{ fontSize: 13, color: 'var(--text-2)', marginTop: 4 }}>
                 Crie seu primeiro álbum profissional e ele ficará salvo automaticamente aqui por 30 dias.
               </p>
-              <button
+              {albumsVisible && <button
                 type="button"
                 className="ds-btn ds-btn-primary ds-btn-sm"
                 style={{ marginTop: 14 }}
                 onClick={handleOpenCreateAlbum}
               >
                 <Plus size={14} /> CRIAR NOVO ÁLBUM
-              </button>
+              </button>}
             </div>
           ) : (
             <div
@@ -1175,7 +1177,7 @@ export function ActivityDashboard({
       {activeTab === 'activities' && (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
-            {ACTIVITY_FILTERS.map((f) => (
+            {ACTIVITY_FILTERS.filter(f => albumsVisible || f.id !== 'albums').map((f) => (
               <button
                 key={f.id}
                 type="button"
@@ -1404,7 +1406,7 @@ export function ActivityDashboard({
       {/* ════════════════════════════════════════════════════════════════════ */}
       {/* MODAL: + CRIAR NOVO ÁLBUM (PRE-CHECK BALANCE & CREDITS)             */}
       {/* ════════════════════════════════════════════════════════════════════ */}
-      {showNewAlbumModal && (
+      {albumsVisible && showNewAlbumModal && (
         <div
           role="dialog"
           aria-modal="true"

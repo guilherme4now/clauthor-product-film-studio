@@ -100,7 +100,7 @@ import {
   filterPublishedAlbums,
   type StudioAlbum,
 } from '@/lib/studio/albums-catalog';
-import { scopeStudioAlbums, isChristmasText, isChristmasScene, STUDIO_MARKETING_IMAGES, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
+import { scopeStudioAlbums, isChristmasText, isChristmasScene, pickScopedStudioAlbum } from '@/lib/studio/studio-surface';
 import { getPublishedStudioAlbums } from '@/lib/studio/albums-catalog.functions';
 import {
   clearSharedAlbumSelection,
@@ -332,6 +332,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     }
     setViewState(v);
     router.replace(`/space?view=${v}`);
+  };
+  const openBrandTool = (tool: 'complete' | 'posts' | 'website') => {
+    if (!isVisible('brand-launch')) return;
+    setViewState('brand-launch');
+    router.replace(`/space?view=brand-launch&tool=${tool}`);
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'));
@@ -2237,6 +2242,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Criar Marca…</p></div>}>
                         <BrandLaunchWorkspace
                           embedded
+                          requestedTool={searchParams.get('tool')}
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
                           onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
@@ -2626,7 +2632,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       {isVisible('brand-launch') && (<button
                         type="button"
                         className="ms-visual-studio-card"
-                        onClick={() => setView('brand-launch')}
+                        onClick={() => openBrandTool('complete')}
                         title="Abra o Brand Studio no chat: nomes, INPI, identidade, 15 artes e site"
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
@@ -2639,41 +2645,22 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">NOVIDADE</span>
-                          <strong>Brand Studio</strong>
-                          <span>Marca, 15 artes e site</span>
+                          <strong>Marca completa</strong>
+                          <span>Identidade, 15 artes, site e influencer</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>)}
 
-                      {isVisible('studio') && (<button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={openStudioInChat}
-                        title="Escolha um álbum e envie sua foto para criar em 2K"
-                      >
-                        <div className="ms-photo-fan" aria-hidden="true">
-                          <img
-                            src={STUDIO_MARKETING_IMAGES[1].src}
-                            alt=""
-                            className="ms-photo-fan-back"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                          <img
-                            src={STUDIO_MARKETING_IMAGES[0].src}
-                            alt=""
-                            className="ms-photo-fan-front"
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">ÁLBUNS 2K</span>
-                          <strong>Estúdio de Álbuns</strong>
-                          <span>1 foto → ensaio completo</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>)}
+                      {isVisible('brand-launch') && ([
+                        { tool: 'posts', title: '15 postagens', description: 'Campanha visual por segmento', icon: Images },
+                        { tool: 'website', title: 'Site profissional', description: 'Crie somente seu site', icon: ArrowRight },
+                      ] as const).map(({ tool, title, description, icon: Icon }) => (
+                        <button type="button" key={tool} className="ms-visual-studio-card" onClick={() => openBrandTool(tool)}>
+                          <div className="ms-photo-portrait" aria-hidden="true"><Icon size={30} /></div>
+                          <div className="ms-visual-studio-meta"><strong>{title}</strong><span>{description}</span></div>
+                          <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
+                        </button>
+                      ))}
 
                       {isVisible('influencer') && (<button
                         type="button"
@@ -3040,14 +3027,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   </button>
                 </div>
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
-                  <button
+                  {isVisible('studio') && <button
                     type="button"
                     className="ds-btn ds-btn-secondary ds-btn-sm"
                     onClick={() => router.push('/space?view=activity&tab=albums')}
                     style={{ fontSize: 12 }}
                   >
                     <Images size={13} /> Meus Álbuns
-                  </button>
+                  </button>}
                   <button
                     type="button"
                     className="ds-btn ds-btn-secondary ds-btn-sm"
@@ -3096,6 +3083,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando acompanhamento…</p></div>}>
               <ActivityDashboard
                 userId={auth.userId}
+                albumsVisible={isVisible('studio')}
                 initialCredits={profile.credits}
                 onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
                 onOpenInfluencer={() => influencerTeam && openTeam(influencerTeam)}
@@ -3599,7 +3587,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         onOpenSegment={() => setSegmentModalOpen(true)}
       />
       <PostAlbumOfferModal
-        open={postAlbumOfferOpen && Boolean(albumCheckoutContext)}
+        open={isVisible('studio') && postAlbumOfferOpen && Boolean(albumCheckoutContext)}
         albumId={albumCheckoutContext?.albumId ?? ''}
         sessionId={albumCheckoutContext?.sessionId}
         albumTitle={albumCheckoutContext?.title ?? 'o seu álbum'}

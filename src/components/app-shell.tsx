@@ -194,12 +194,12 @@ export function AppShell({
   const { flags, isLoading: loadingModules } = useModuleVisibility();
   const profileLoaded = useRef(false);
   const pathname = usePathname();
-  const creationItems = visibleCreationItems(pathname === '/space' ? chatModuleVisibility(flags) : flags);
+  const creationItems = visibleCreationItems(variant === 'user' ? chatModuleVisibility(flags) : flags);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showAdminAdvanced, setShowAdminAdvanced] = useState(false);
   const primaryAdminLinks = ['/admin', '/admin?tab=pricing', '/admin?tab=albums', '/admin?tab=accounts', '/admin?tab=modules', '/admin?tab=tokens', '/admin?tab=monitoring'];
-  const nav = variant === 'admin' ? [...primaryAdminLinks.map(href => adminNav.find(item => item.href === href)!).filter(Boolean), ...adminNav.filter(item => !primaryAdminLinks.includes(item.href) && (showAdminAdvanced || item.href.endsWith(`tab=${searchParams.get('tab')}`)))] : userNav.filter(item => item.href !== '/space?view=account');
+  const nav = variant === 'admin' ? [...primaryAdminLinks.map(href => adminNav.find(item => item.href === href)!).filter(Boolean), ...adminNav.filter(item => !primaryAdminLinks.includes(item.href) && (showAdminAdvanced || item.href.endsWith(`tab=${searchParams.get('tab')}`)))] : userNav.filter(item => item.href !== '/space?view=account' && (chatModuleVisibility(flags).studio || item.href !== '/space?view=activity&tab=albums'));
   const crumbs = getBreadcrumbs(pathname, searchParams.get('view') ?? undefined, searchParams.get('tab') ?? undefined);
 
   useEffect(() => {
@@ -677,7 +677,7 @@ export function AppShell({
                       <BarChart3 size={15} />
                       Painel &amp; Créditos
                     </Link>
-                    <Link
+                    {chatModuleVisibility(flags).studio && <Link
                       href="/space?view=activity&tab=albums"
                       onClick={() => setProfileOpen(false)}
                       style={{
@@ -693,7 +693,7 @@ export function AppShell({
                     >
                       <Images size={15} />
                       Meus Álbuns
-                    </Link>
+                    </Link>}
                     <Link
                       href="/space?view=account"
                       onClick={() => setProfileOpen(false)}

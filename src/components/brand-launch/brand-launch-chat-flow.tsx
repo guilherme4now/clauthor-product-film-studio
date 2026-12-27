@@ -1,3 +1,4 @@
+import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
 import { BrandingSegmentOptions } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
 import { buildBusinessSpecialtyBrief } from '@/lib/branding/business-specialty';
@@ -187,6 +188,7 @@ function downloadFile(content: string, filename: string, mime: string) {
 
 type BrandLaunchChatFlowProps = {
   embedded?: boolean;
+  requestedTool?: string | null;
   externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' };
   onClose?: () => void;
   onChatReply?: (message: string) => void;
@@ -200,7 +202,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -255,8 +257,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
     setAdvancedScreen(screen);
     setAdvancedMode(true);
   }, []);
-  const [logoOnly, setLogoOnly] = useState(false);
-  const [startMode, setStartMode] = useState<'segment' | 'direct_name'>('segment');
+  const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(requestedTool));
+  const [logoOnly, setLogoOnly] = useState(requestedTool === 'logo');
+  const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(parseBrandEntryTool(requestedTool) === 'complete' ? 'segment' : 'direct_name');
   const [directName, setDirectName] = useState('');
   const [directSegment, setDirectSegment] = useState('');
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
@@ -291,7 +294,19 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [studioCategory, setStudioCategory] = useState<
     'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website'
-  >('marca');
+  >(brandEntryCategory(parseBrandEntryTool(requestedTool)));
+  const chooseEntryTool = useCallback((tool: BrandEntryTool) => {
+    if (tool === 'influencer' && !influencerEnabled) return;
+    setEntryTool(tool);
+    setLogoOnly(tool === 'logo');
+    setStartMode(tool === 'complete' ? 'segment' : 'direct_name');
+    setStudioCategory(brandEntryCategory(tool));
+    setAdvancedMode(false);
+    setError('');
+  }, [influencerEnabled]);
+  useEffect(() => {
+    if (requestedTool) chooseEntryTool(parseBrandEntryTool(requestedTool));
+  }, [requestedTool, chooseEntryTool]);
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
   const [artPrompt, setArtPrompt] = useState('');
   const [artBusy, setArtBusy] = useState(false);
@@ -416,31 +431,42 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
   }, [genDna, genLogo, refreshRun, setBrandingEntitlement, loadHistory]);
 
   /** 1-click launch when user already has their own brand name. */
+  const directStartLock = useRef(false);
   const startFromDirectName = useCallback(
-    async (rawName: string, rawSegment?: string, onlyLogo = false) => {
+    async (rawName: string, rawSegment?: string, onlyLogo = false, purpose: BrandEntryTool = entryTool) => {
       const cleanName = rawName.trim();
       if (cleanName.length < 2) {
         setError('Informe o nome da sua marca (pelo menos 2 letras).');
         return;
       }
+      if (directStartLock.current) return;
+      directStartLock.current = true;
       setError('');
       setNotice('');
       setSegmentRecovery(null);
-      setBusyLabel(onlyLogo ? `Preparando a identidade de ${cleanName}…` : `Consultando INPI e domínios para "${cleanName}"…`);
+      setBusyLabel(purpose === 'complete' && !onlyLogo ? `Consultando INPI e domínios para "${cleanName}"…` : `Preparando ${cleanName} para ${BRAND_ENTRY_LABELS[purpose]}…`);
       try {
-        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo } });
+        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo, purpose } });
         setRunId(res.runId);
         setHistoryOpen(false);
         await refreshRun(res.runId);
         if (onlyLogo) await generateLogoOnly(res.runId, res.projectId, false, rawSegment);
-        else await buildAllAssetsForRun(res.runId, res.brandName);
+        else if (purpose === 'complete') await buildAllAssetsForRun(res.runId, res.brandName);
+        else {
+          await genDna({ data: { id: res.runId } });
+          await refreshRun(res.runId);
+          setStudioCategory(brandEntryCategory(purpose));
+          setNotice('Briefing preparado. Revise e confirme somente a ferramenta escolhida.');
+          void loadHistory();
+        }
       } catch (e) {
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
       } finally {
+        directStartLock.current = false;
         setBusyLabel(null);
       }
     },
-    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun],
+    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun, entryTool, genDna, loadHistory],
   );
 
   /** Start or resume the same owner-scoped naming run. Never discard the selected briefing on failure. */
@@ -558,6 +584,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       } else {
         setAdvancedMode(false);
         setLogoOnly(false);
+        setEntryTool('complete');
         setStartMode('segment');
         setCustomSegmentId(findExactBrandingSegment(text) ?? null);
         setCustomSegmentText(text.slice(0, 480));
@@ -576,8 +603,15 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       setAdvancedMode(false);
       setStartMode('direct_name');
       setLogoOnly(true);
+      setEntryTool('logo');
       setDirectSegment(text.slice(0, 400));
       setNotice('Informe o nome da marca e confirme para gerar somente o logo.');
+      return;
+    }
+    if (!runId && !target && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer')) {
+      chooseEntryTool(action === 'monthly' ? 'posts' : action);
+      setDirectSegment(text.slice(0, 400));
+      setNotice('Informe a marca para abrir somente a ferramenta solicitada.');
       return;
     }
     if (activeName && data && runId) {
@@ -618,7 +652,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       openWorkspace(tabs[action]!, 'list');
       setNotice(runId ? 'Ferramenta aberta. Revise e confirme antes de gerar.' : 'Escolha uma marca existente ou crie um projeto para continuar.');
     }
-  }, [busyLabel, data, runId, influencerEnabled, openWorkspace]);
+  }, [busyLabel, data, runId, influencerEnabled, openWorkspace, chooseEntryTool]);
 
   const handleResearch = useCallback(async (text: string, target?: string) => {
     if (busyLabel || chatLock.current) return;
@@ -696,6 +730,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       // Free text is a draft, never automatic naming or a paid website edit.
       if (!data && !runId && !/^\s*(como|o que|qual|explique|nao|cancelar|pare|voltar|obrigad[oa]|sim)\b/.test(normalizeChatCommand(text))) {
         setAdvancedMode(false);
+        setEntryTool('complete');
         setStartMode('segment');
         setLogoOnly(false);
         setCustomSegmentOpen(true);
@@ -1050,12 +1085,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              {logoOnly ? 'Crie seu logo' : 'Crie uma marca completa com inteligência artificial.'}
+              {entryTool === 'complete' ? 'Crie uma marca completa com inteligência artificial.' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              {logoOnly ? 'Informe o nome e o estilo. Gere apenas a identidade e o logo, sem mockups ou site.' : 'Nome, identidade visual, logo, 15 artes para redes sociais, mockups e site em um só lugar.'}
+              {entryTool === 'complete' ? 'Nome, identidade visual, logo, 15 artes, mockups, site e influencer em um só lugar.' : 'Informe sua marca e seu segmento. Abra somente a ferramenta que você precisa.'}
             </p>
 
+            <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Escolha o que criar">
+              {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
+                <button key={tool} type="button" aria-pressed={entryTool === tool} onClick={() => chooseEntryTool(tool)} className={`rounded-full px-4 py-2 text-xs font-semibold ring-1 transition ${entryTool === tool ? 'bg-white text-black ring-white' : 'bg-white/5 text-white/70 ring-white/15 hover:text-white'}`}>
+                  {BRAND_ENTRY_LABELS[tool]}
+                </button>
+              ))}
+              </div>
+            {entryTool === 'complete' && (<> 
             {/* Apple iOS/macOS Segmented Control */}
             <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
               <button
@@ -1096,6 +1139,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
               </button>
             </div>
 
+            </>)}
             {startMode === 'direct_name' ? (
               <form
                 onSubmit={(e) => {
@@ -1134,7 +1178,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                   disabled={directName.trim().length < 2}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-35"
                 >
-                  {logoOnly ? 'Criar logo' : 'Criar marca completa'}
+                  {entryTool === 'complete' ? 'Criar marca completa' : `Continuar · ${BRAND_ENTRY_LABELS[entryTool]}`}
                   <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
                 </button>
               </form>
@@ -1605,6 +1649,25 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                 </div>
 
                 {/* CATEGORY 1: MARCA & LOGOS (Nano Banana 3 proposals, refinement, versions & system sync) */}
+                {entryTool === 'complete' && studioCategory === 'marca' && data.brandDna && (
+                  <div className="rounded-[20px] bg-white/[0.04] p-4 ring-1 ring-white/10">
+                    <h3 className="text-sm font-semibold text-white">Seu projeto de marca completo</h3>
+                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                      {([
+                        ['identidade', 'Identidade visual'],
+                        ['mockups', 'Mockups da marca'],
+                        ['artes', '15 postagens'],
+                        ['website', 'Site profissional'],
+                        ['influencer', 'Influencer IA'],
+                      ] as const).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label]) => (
+                        <button key={cat} type="button" onClick={() => setStudioCategory(cat)} className="flex items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium text-white/80 hover:bg-white/10">
+                          {label}<ChevronRight size={14} />
+                        </button>
+                      ))}
+                    </div>
+                    <p className="mt-2 text-[11px] text-white/50">Uma única marca para todas as ferramentas. Revise cada entrega e confirme a geração.</p>
+                  </div>
+                )}
                 {studioCategory === 'marca' && data.visualIdentity && data.brandDna && (
                   <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2234,7 +2297,24 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                   )
                 )}
 
+                {studioCategory === 'artes' && (
+                  <a href="/posts" target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-2 rounded-full bg-white/[0.06] px-4 py-2 text-xs font-medium text-white/80 ring-1 ring-white/10 hover:text-white">
+                    Ver galeria de postagens e referências
+                  </a>
+                )}
                 {/* CATEGORY 4: ARTES DIGITAIS & 15 POSTS (Instagram, Stories, Anúncios via Nano Banana) */}
+                {studioCategory === 'artes' && !data.brandDna && (
+                  <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/70">
+                    Prepare a direção da marca para personalizar suas 15 postagens.
+                    <button type="button" disabled={Boolean(busyLabel)} className="ml-2 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-black" onClick={async () => {
+                      if (!runId) return;
+                      setBusyLabel('Preparando Brand DNA…');
+                      try { await genDna({ data: { id: runId } }); await refreshRun(runId); }
+                      catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível preparar o briefing.'); }
+                      finally { setBusyLabel(null); }
+                    }}>Preparar briefing</button>
+                  </div>
+                )}
                 {studioCategory === 'artes' && data.brandDna && (
                   <div className="space-y-4">
                     {data.project && (

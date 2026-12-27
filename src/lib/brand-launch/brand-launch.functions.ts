@@ -72,6 +72,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
         brandName: z.string().trim().min(2, 'Informe o nome da marca (mín. 2 letras).').max(60),
         segment: z.string().trim().max(400).optional(),
         logoOnly: z.boolean().optional(),
+        purpose: z.enum(['complete', 'posts', 'influencer', 'website', 'logo']).optional(),
       })
       .parse(input),
   )
@@ -128,7 +129,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
       finishedAt: now,
     });
 
-    if (!data.logoOnly) {
+    if (!data.logoOnly && (!data.purpose || data.purpose === 'complete')) {
       await Promise.allSettled([
         runTrademarkAnalysisForRun(repo, context.userId, run.id, { trademarkService: trademarkSearchService }),
         checkDomainsForNameOption(repo, context.userId, run.id, added.id),

@@ -28,9 +28,9 @@ export function teamModuleVisible(flags: ModuleVisibility, team: { id: string; s
   return moduleVisible(flags, mode ?? '') && moduleVisible(flags, SQUAD_MODULES[team.squadId ?? team.id] ?? team.id);
 }
 
-/** Chat opens Brand and Albums; the public site and administrative flags are unchanged. */
+/** Chat opens Brand and Influencer; albums are paused; the public site and administrative flags are unchanged. */
 export function chatModuleVisibility(configured: ModuleVisibility): ModuleVisibility {
-  return { ...configured, influencer: false, propostas: false, reels: false, 'ad-video': false, creatives: false, 'crm-erp': false };
+  return { ...configured, studio: false, propostas: false, reels: false, 'ad-video': false, creatives: false, 'crm-erp': false };
 }
 
 /** Opening an existing workspace must not trigger naming or spend generation credits. */
