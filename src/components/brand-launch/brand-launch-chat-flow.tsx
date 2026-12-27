@@ -1,4 +1,6 @@
 import { BrandingSegmentOptions } from './branding-segment-options';
+import { BusinessSpecialtyFields } from './business-specialty-fields';
+import { buildBusinessSpecialtyBrief } from '@/lib/branding/business-specialty';
 import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,6 +28,7 @@ import {
   Smartphone,
   Sparkles,
   Wand2,
+  Utensils,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
 import {
@@ -33,6 +36,7 @@ import {
   STEP_LABELS,
   TRADEMARK_DISCLAIMER,
   brandBriefSchema,
+  type BrandBrief,
   type BrandNameOption,
   type BrandProject,
   type BrandRun,
@@ -115,9 +119,17 @@ type SegmentAttempt = {
   segmentId?: BrandingSegmentId;
   runId?: string;
   executionCompleted?: boolean;
+  brief?: BrandBrief;
 };
 
 const STARTER_CARDS = [
+  {
+    icon: Utensils,
+    segmentId: 'restaurante' as BrandingSegmentId,
+    title: 'Restaurantes & Gastronomia',
+    desc: 'Árabe, japonesa, italiana e outras cozinhas',
+    prompt: 'Restaurante de gastronomia autoral',
+  },
   {
     icon: Shirt,
     segmentId: 'moda-fitness' as BrandingSegmentId,
@@ -235,6 +247,25 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
   const [customSegmentText, setCustomSegmentText] = useState('');
   const [customSegmentId, setCustomSegmentId] = useState<BrandingSegmentId | null>(null);
+  const [specialty, setSpecialty] = useState('');
+  const [differential, setDifferential] = useState('');
+  const [businessAudience, setBusinessAudience] = useState('');
+  const specialtyFormRef = useRef<HTMLFormElement>(null);
+  useEffect(() => {
+    if (customSegmentOpen) specialtyFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+  }, [customSegmentOpen, customSegmentId]);
+  const chooseStarterSegment = (id: BrandingSegmentId) => {
+    setStartMode('segment');
+    setCustomSegmentOpen(true);
+    if (customSegmentId !== id) {
+      setCustomSegmentId(id);
+      setCustomSegmentText('');
+      setSpecialty('');
+      setDifferential('');
+      setBusinessAudience('');
+      setError('');
+    }
+  };
   const [segmentRecovery, setSegmentRecovery] = useState<SegmentAttempt | null>(null);
   const segmentStartLock = useRef(false);
   const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
@@ -397,7 +428,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
 
   /** Start or resume the same owner-scoped naming run. Never discard the selected briefing on failure. */
   const startFromPrompt = useCallback(
-    async (rawPrompt: string, selectedSegment?: BrandingSegmentId, retry?: SegmentAttempt) => {
+    async (rawPrompt: string, selectedSegment?: BrandingSegmentId, retry?: SegmentAttempt, preparedBrief?: BrandBrief) => {
       if (segmentStartLock.current || busyLabel) return;
       const clean = rawPrompt.trim();
       if (clean.length < 2) {
@@ -407,7 +438,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       const normalizedBrief =
         clean.length < 10 ? `Marca própria moderna e diferenciada no segmento de ${clean}` : clean;
       const segmentId = selectedSegment ?? findExactBrandingSegment(clean) ?? undefined;
-      let attempt: SegmentAttempt = retry ?? (segmentRecovery?.prompt === clean && segmentRecovery.segmentId === segmentId ? segmentRecovery : { prompt: clean, segmentId });
+      let attempt: SegmentAttempt = retry ?? (segmentRecovery?.prompt === clean && segmentRecovery.segmentId === segmentId && (!preparedBrief || JSON.stringify(segmentRecovery.brief) === JSON.stringify(preparedBrief)) ? segmentRecovery : { prompt: clean, segmentId, brief: preparedBrief });
       segmentStartLock.current = true;
       setError('');
       setNotice('');
@@ -415,7 +446,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       setBusyLabel(attempt.runId ? 'Retomando a criação da sua marca…' : 'Preparando o seu segmento e criando o projeto…');
       try {
         if (!attempt.runId) {
-          const brief = brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
+          const brief = attempt.brief ?? brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
           const { runId: createdRunId } = await createRun({ data: brief });
           attempt = { ...attempt, runId: createdRunId };
           setRunId(createdRunId);
@@ -442,6 +473,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
         setCustomSegmentOpen(false);
         setCustomSegmentText('');
         setCustomSegmentId(null);
+        setSpecialty('');
+        setDifferential('');
+        setBusinessAudience('');
       } catch (e) {
         setSegmentRecovery(attempt);
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
@@ -864,7 +898,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                     try {
                       const result = await refreshRun(p.run!.id);
                       if (!result.names.some(n => n.approved) && (result.run.status === 'failed' || result.names.length === 0)) {
-                        setSegmentRecovery({ prompt: result.run.brief.brief, segmentId: findExactBrandingSegment(result.run.brief.segment ?? '') ?? undefined, runId: result.run.id, executionCompleted: result.run.status === 'running' });
+                        setSegmentRecovery({ prompt: result.run.brief.brief, segmentId: findExactBrandingSegment(result.run.brief.segment ?? '') ?? undefined, runId: result.run.id, brief: result.run.brief, executionCompleted: result.run.status === 'running' });
                         setError(result.run.error || 'A criação ainda não terminou. Retome este projeto.');
                       }
                     } catch (err) {
@@ -1021,8 +1055,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                       <button
                         key={card.title}
                         type="button"
-                        onClick={() => void startFromPrompt(card.prompt, card.segmentId)}
-                        className="group flex items-center gap-3.5 rounded-[20px] bg-white/[0.03] p-3.5 ring-1 ring-white/[0.07] transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99]"
+                        aria-pressed={customSegmentOpen && customSegmentId === card.segmentId}
+                        onClick={() => chooseStarterSegment(card.segmentId)}
+                        className={`group flex items-center gap-3.5 rounded-[20px] p-3.5 ring-1 transition duration-200 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99] ${customSegmentOpen && customSegmentId === card.segmentId ? 'bg-white/[0.10] ring-white/35' : 'bg-white/[0.03] ring-white/[0.07]'}`}
                       >
                         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
                           <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
@@ -1074,38 +1109,55 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                 </div>
 
                 {customSegmentOpen && (
-                  <form
+                  <form ref={specialtyFormRef}
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void startFromPrompt(customSegmentText, customSegmentId ?? undefined);
+                      try {
+                        const brief = buildBusinessSpecialtyBrief({ segmentId: customSegmentId, specialty, description: customSegmentText, differential, audience: businessAudience });
+                        const resolvedId = findExactBrandingSegment(brief.segment ?? '') ?? undefined;
+                        void startFromPrompt(brief.brief, resolvedId, undefined, brief);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Revise o briefing do seu negócio.');
+                      }
                     }}
-                    className="flex flex-col gap-2 rounded-[22px] bg-white/[0.04] p-2.5 text-left ring-1 ring-white/[0.12]"
+                    className="space-y-4 rounded-[22px] bg-white/[0.04] p-4 text-left ring-1 ring-white/[0.12] sm:p-5"
                   >
-                    <select aria-label="Escolher segmento do catálogo"
-                      value={customSegmentId ?? findExactBrandingSegment(customSegmentText) ?? ''}
-                      onChange={e => {
-                        const id = e.target.value as BrandingSegmentId;
-                        setCustomSegmentId(id || null);
-                        setCustomSegmentText(id ? BRANDING_SEGMENT_PROFILES[id].label : '');
-                      }}
-                      className="w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15">
-                      <option value="">Selecione o segmento</option>
-                      <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
-                    </select>
-                    <input
-                      aria-label="Descreva seu negócio"
-                      value={customSegmentText}
-                      onChange={(e) => setCustomSegmentText(e.target.value)}
-                      placeholder="Descreva seu negócio (ex.: escritório de arquitetura minimalista)…"
-                      autoFocus
-                      className="flex-1 bg-transparent px-3 py-2 text-sm text-white placeholder:text-white/35 focus:outline-none"
-                    />
-                    <button
-                      type="submit"
-                      disabled={customSegmentText.trim().length < 2}
-                      className="inline-flex shrink-0 items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35"
-                    >
-                      Gerar nomes
+                    <div>
+                      <h2 className="text-base font-semibold tracking-tight text-white">Personalize seu negócio</h2>
+                      <p className="mt-1 text-xs leading-relaxed text-white/55">A especialidade e os diferenciais orientam o nome, a identidade, as campanhas e o site.</p>
+                    </div>
+                    <div>
+                      <label htmlFor="brand-quick-segment" className="mb-1.5 block text-sm font-medium text-white">Segmento do negócio</label>
+                      <select id="brand-quick-segment" aria-label="Escolher segmento do catálogo"
+                        value={customSegmentId ?? ''}
+                        onChange={e => {
+                          const id = e.target.value as BrandingSegmentId;
+                          setCustomSegmentId(id || null);
+                          setSpecialty('');
+                        }}
+                        className="w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15">
+                        <option value="">Outro negócio / selecione um segmento</option>
+                        <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
+                      </select>
+                    </div>
+                    <BusinessSpecialtyFields segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />
+                    <div className="grid gap-3 sm:grid-cols-2">
+                      <div>
+                        <label htmlFor="brand-quick-description" className="mb-1.5 block text-sm font-medium text-white">Descreva seu negócio <span className="text-xs font-normal text-white/45">(opcional)</span></label>
+                        <textarea id="brand-quick-description" aria-label="Descreva seu negócio" rows={2} maxLength={480}
+                          value={customSegmentText} onChange={e => setCustomSegmentText(e.target.value)}
+                          placeholder={STARTER_CARDS.find(card => card.segmentId === customSegmentId)?.prompt || 'Ex.: restaurante familiar com culinária libanesa contemporânea'}
+                          className="w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none" />
+                      </div>
+                      <div>
+                        <label htmlFor="brand-quick-audience" className="mb-1.5 block text-sm font-medium text-white">Quem é seu cliente? <span className="text-xs font-normal text-white/45">(opcional)</span></label>
+                        <input id="brand-quick-audience" value={businessAudience} onChange={e => setBusinessAudience(e.target.value)} maxLength={300}
+                          placeholder="Ex.: famílias, casais, empresas..." className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none" />
+                      </div>
+                    </div>
+                    <button type="submit" disabled={!customSegmentId && specialty.trim().length < 2 && customSegmentText.trim().length < 2}
+                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35">
+                      Gerar nomes para minha marca
                       <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
                     </button>
                   </form>

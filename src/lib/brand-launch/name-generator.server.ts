@@ -1,4 +1,5 @@
 import { generateChatWithFailover } from '@/lib/ai/ai-failover.server';
+import { findExactBrandingSegment } from '@/lib/branding/segment-intelligence';
 import type { BrandBrief, NameRefineMode } from './domain';
 
 /** Port so the pipeline can be tested without calling a model. */
@@ -16,7 +17,7 @@ export interface BrandNameGenerator {
 
 const SYSTEM = `Você é diretor de estratégia de marca da CLauthor. Responda sempre em JSON válido, sem markdown.
 Regras: não invente dados de mercado, não afirme disponibilidade de registro, domínio ou marca; apenas sugira.
-Nomes devem ser pronunciáveis, sem ofensas ou duplo sentido ruim no idioma e mercado informados, e não copiar marcas famosas.`;
+Nomes devem ser pronunciáveis, sem ofensas ou duplo sentido ruim no idioma e mercado informados, e não copiar marcas famosas. Respeite a especialidade confirmada e nunca troque a culinária, o produto ou o serviço por outro. Não invente traduções, origens ou significado estrangeiro; trate referências culturais com precisão e respeito.`;
 
 const MODE_HINT: Record<NameRefineMode, string> = {
   more: 'Traga opções novas e variadas.',
@@ -30,7 +31,9 @@ const MODE_HINT: Record<NameRefineMode, string> = {
 function briefText(b: BrandBrief): string {
   return [
     `Negócio: ${b.brief}`,
-    b.segment && `Segmento: ${b.segment}`,
+    b.segment && `Segmento confirmado: ${b.segment}`,
+    b.specialty && `Especialidade confirmada (prioridade sobre categoria genérica): ${b.specialty}`,
+    b.differential && `Diferencial real informado: ${b.differential}`,
     b.audience && `Público-alvo: ${b.audience}`,
     b.region && `Cidade/Região: ${b.region}`,
     b.positioning && `Posicionamento: ${b.positioning}`,
@@ -276,7 +279,31 @@ export function buildFallbackNames(input: {
     }));
   });
 
-  const combined = [...requiredEntries, ...pools[bucket], ...pools.general, ...pools.food, ...pools.fitness, ...pools.tech];
+  const specificSegment = findExactBrandingSegment(input.brief.segment ?? '');
+  const cuisineNames: Partial<Record<string, string[]>> = {
+    'restaurante-arabe': ['Mesa de Cedro', 'Casa Mezze', 'Pão & Cedro', 'Cedral Cozinha', 'Oliva da Mesa', 'Entre Pitas', 'Brasa do Cedro', 'Mesa de Zaatar', 'Cerâmica & Pita', 'Cedro Dourado', 'Trama do Levante', 'Pátio Mezze'],
+    sushi: ['Nori & Mesa', 'Mar de Arroz', 'Casa Nori', 'Linha do Mar', 'Arroz de Lua', 'Mesa Umami', 'Fio do Mar', 'Nori Atelier', 'Onda de Arroz', 'Corte & Mar', 'Pérola do Mar', 'Onda Nori'],
+    'restaurante-italiano': ['Massa & Mesa', 'Casa do Trigo', 'Oliva Atelier', 'Mesa de Oliva', 'Farina Mesa', 'Fio de Massa', 'Pátio do Trigo', 'Forno & Taça', 'Trigo Dourado', 'Mesa Mediterrânea', 'Terra de Oliva', 'Casa da Massa'],
+    'restaurante-brasileiro': ['Mesa de Origem', 'Casa do Quintal', 'Grão da Terra', 'Brasa de Terra', 'Pátio Brasil', 'Raiz & Mesa', 'Tempero do Quintal', 'Cozinha da Serra', 'Verde Quintal', 'Mesa de Casa', 'Terra na Mesa', 'Canto do Sabor'],
+    'restaurante-mexicano': ['Mesa de Milho', 'Casa Tortilla', 'Brasa de Milho', 'Milho & Brasa', 'Pátio Taco', 'Mesa de Agave', 'Tortilla Atelier', 'Fogo de Milho', 'Casa de Barro', 'Canto da Tortilla', 'Sol de Milho', 'Pátio Agave'],
+    'restaurante-vegetal': ['Mesa Folha', 'Raiz Clara', 'Casa Brotto', 'Horta & Mesa', 'Verde de Casa', 'Grão Folha', 'Raiz de Sol', 'Pátio Verde', 'Talo & Terra', 'Mesa de Horta', 'Folha Dourada', 'Terra Viva'],
+    'restaurante-indiano': ['Mesa de Especiarias', 'Pátio Aromas', 'Casa Masala', 'Brasa de Especiarias', 'Grão de Aroma', 'Mesa de Cúrcuma', 'Cúrcuma & Mesa', 'Pátio de Arroz', 'Casa de Aromas', 'Trama Masala', 'Aroma de Terra', 'Mesa de Cardamomo'],
+    'restaurante-tailandes': ['Mesa de Lima', 'Casa Thai', 'Ervas & Mesa', 'Pátio de Lima', 'Mesa de Coco', 'Flor de Lima', 'Trama de Ervas', 'Casa de Ervas', 'Pátio de Noodles', 'Aroma de Lima', 'Mesa de Capim', 'Cozinha de Lima'],
+  };
+  const nicheNames = specificSegment ? cuisineNames[specificSegment] : undefined;
+  const nicheEntries: PoolEntry[] = (nicheNames ?? []).map(name => ({
+    name, concept: `Uma identidade gastronômica autoral para ${input.brief.specialty || input.brief.segment}`,
+    personality: ['Autêntica', 'Acolhedora', 'Contemporânea'],
+    rationale: 'Candidato criativo associado à direção gastronômica informada; exige verificação de marca e domínio.',
+  }));
+  // Never fill a confirmed specialty with unrelated fallback names such as cafeteria or fitness.
+  const neutralNicheEntries = input.brief.specialty ? pools.general.map(entry => ({
+    ...entry, concept: `Identidade autoral para ${input.brief.specialty}`,
+    rationale: 'Nome conceitual neutro para a especialidade informada; exige verificação de marca e domínio.',
+  })) : [];
+  const combined = input.brief.specialty || nicheEntries.length
+    ? [...requiredEntries, ...nicheEntries, ...neutralNicheEntries, ...pools.general, ...neutralNicheEntries.map(entry => ({ ...entry, name: entry.name.includes(' ') ? entry.name.replace(/\s+/g, '') : `Casa ${entry.name}` }))]
+    : [...requiredEntries, ...pools[bucket], ...pools.general, ...pools.food, ...pools.fitness, ...pools.tech];
   const filtered = combined.filter((item) => {
     const low = item.name.toLowerCase();
     if (excluded.has(low)) return false;

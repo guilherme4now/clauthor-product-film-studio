@@ -33,6 +33,11 @@ vi.mock('@/components/brand-launch/inpi-status-modal', () => ({
 
 import { BrandLaunchChatFlow } from '@/components/brand-launch/brand-launch-chat-flow';
 
+function startStarter(name: RegExp) {
+  fireEvent.click(screen.getByRole('button', { name }));
+  fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
+}
+
 function snapshot(status = 'awaiting_approval', names = [{ id: 'name-1', name: 'Flor do Vale', rationale: 'Nome de teste' }], error?: string) {
   return {
     run: { id: 'run-1', projectId: 'project-1', status, steps: error ? [{ key: 'names', status: 'failed', error }] : [], brief: brandBriefSchema.parse({ brief: 'Cafeteria artesanal moderna' }), error },
@@ -51,11 +56,41 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Brand Studio segment selection and recovery', () => {
+  it('opens a restaurant briefing without creating a project and saves the Arabic niche and real differential', async () => {
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(screen.getByRole('button', { name: 'Sushi / japonesa' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Árabe / libanesa' }));
+    expect(screen.getByRole('status')).toHaveTextContent('Restaurantes árabes');
+    fireEvent.change(screen.getByLabelText(/O que torna seu negócio diferente/), { target: { value: 'Receitas da família há três gerações' } });
+    fireEvent.change(screen.getByLabelText(/Quem é seu cliente/), { target: { value: 'Famílias e casais' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
+    expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
+    expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({
+      segment: 'Restaurantes árabes', specialty: 'Árabe / libanesa', differential: 'Receitas da família há três gerações', audience: 'Famílias e casais',
+    }) });
+  });
+
+  it('lets every selected category use an arbitrary niche and retains it through a failed request', async () => {
+    calls.create.mockRejectedValueOnce(new Error('Falha temporária'));
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
+    fireEvent.change(screen.getByLabelText('Escolher segmento do catálogo'), { target: { value: 'saas' } });
+    fireEvent.change(screen.getByLabelText('Qual é a sua especialidade?'), { target: { value: 'Software para gestão de restaurantes árabes' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária');
+    expect(screen.getByLabelText('Qual é a sua especialidade?')).toHaveValue('Software para gestão de restaurantes árabes');
+    fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
+    expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
+    expect(calls.create).toHaveBeenLastCalledWith({ data: expect.objectContaining({ segment: 'SaaS', specialty: 'Software para gestão de restaurantes árabes' }) });
+  });
+
   it('removes the Pix sales promise and sends the explicit starter category before showing generated names', async () => {
     render(<BrandLaunchChatFlow embedded />);
     expect(screen.getByRole('heading', { name: 'Crie uma marca completa com inteligência artificial.' })).toBeInTheDocument();
     expect(screen.queryByText(/primeira venda no Pix/i)).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: /Moda & Fitness/ }));
+    startStarter(/Moda & Fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['moda-fitness'].label }) });
     expect(calls.execute).toHaveBeenCalledWith({ data: { id: 'run-1' } });
@@ -69,7 +104,7 @@ describe('Brand Studio segment selection and recovery', () => {
     fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
     fireEvent.change(screen.getByLabelText('Escolher segmento do catálogo'), { target: { value: 'pet' } });
     fireEvent.change(screen.getByLabelText('Descreva seu negócio'), { target: { value: 'Loja especializada em acessórios e cuidados' } });
-    fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Conexão indisponível');
     expect(screen.getByLabelText('Escolher segmento do catálogo')).toHaveValue('pet');
     expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Loja especializada em acessórios e cuidados');
@@ -82,7 +117,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('retries the same project when execution fails without creating a second project', async () => {
     calls.execute.mockRejectedValueOnce(new Error('Falha temporária na geração'));
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cafeteria & Food/ }));
+    startStarter(/Cafeteria & Food/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária');
     fireEvent.click(screen.getByRole('button', { name: 'Retomar criação' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -94,9 +129,9 @@ describe('Brand Studio segment selection and recovery', () => {
   it('resumes the same run when the user taps the same starter card again', async () => {
     calls.execute.mockRejectedValueOnce(new Error('Falha temporária'));
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Cafeteria & Food/ }));
+    startStarter(/Cafeteria & Food/);
     await screen.findByRole('alert');
-    fireEvent.click(screen.getByRole('button', { name: /Cafeteria & Food/ }));
+    startStarter(/Cafeteria & Food/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledTimes(1);
     expect(calls.execute).toHaveBeenCalledTimes(2);
@@ -105,7 +140,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('displays stored pipeline failures instead of silently showing an empty project', async () => {
     calls.get.mockResolvedValueOnce(snapshot('failed', [], 'Falha na etapa de naming'));
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Tech & SaaS/ }));
+    startStarter(/Tech & SaaS/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha na etapa de naming');
     fireEvent.click(screen.getByRole('button', { name: 'Retomar criação' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -115,7 +150,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('only reloads the existing result when naming finished but the snapshot failed', async () => {
     calls.get.mockRejectedValueOnce(new Error('Não foi possível carregar'));
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Saúde & Clínicas/ }));
+    startStarter(/Saúde & Clínicas/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
     fireEvent.click(screen.getByRole('button', { name: 'Atualizar projeto' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -128,7 +163,8 @@ describe('Brand Studio segment selection and recovery', () => {
     let finish!: (value: { runId: string; projectId: string }) => void;
     calls.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     render(<BrandLaunchChatFlow embedded />);
-    const button = screen.getByRole('button', { name: /Beleza & Skincare/ });
+    fireEvent.click(screen.getByRole('button', { name: /Beleza & Skincare/ }));
+    const button = screen.getByRole('button', { name: 'Gerar nomes para minha marca' });
     fireEvent.click(button);
     fireEvent.click(button);
     await waitFor(() => expect(calls.create).toHaveBeenCalledTimes(1));

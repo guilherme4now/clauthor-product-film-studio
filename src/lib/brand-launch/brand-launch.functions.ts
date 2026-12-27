@@ -1,3 +1,4 @@
+import { BRANDING_SEGMENT_PROFILES, detectSegmentFromFilenameOrText } from '@/lib/branding/segment-intelligence';
 import { NATIVE_SITE_PRESET_IDS } from './website-presets';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
@@ -77,8 +78,11 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
     const segmentText = data.segment?.trim() || 'Marca própria moderna e diferenciada no Brasil';
+    const detectedSegment = data.segment ? detectSegmentFromFilenameOrText(segmentText) : null;
     const brief = brandBriefSchema.parse({
-      brief: `Marca "${data.brandName}" — ${segmentText}`.slice(0, 1500),
+      brief: `Marca "${data.brandName}" — ${segmentText}`.slice(0, 1200),
+      ...(detectedSegment ? { segment: BRANDING_SEGMENT_PROFILES[detectedSegment].label } : {}),
+      ...(data.segment ? { specialty: segmentText.slice(0, 120) } : {}),
     });
     const { project, run } = await repo.createProjectAndRun(context.userId, brief);
     const slug = data.brandName

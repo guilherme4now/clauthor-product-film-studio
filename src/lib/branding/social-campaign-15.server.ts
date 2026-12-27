@@ -70,9 +70,11 @@ export async function generateSocialPostCopyServer(input: {
     return fallback;
   }
 
-  const isPremium = Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
+  const isPremium = !input.dna.specialty && Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
   const userPrompt = [
     isPremium ? `Segmento: ${input.dna.segment || input.dna.category}` : `Marca: ${input.dna.brandName || input.dna.name} (${input.dna.segment || input.dna.category})`,
+    input.dna.specialty ? `Especialidade confirmada: ${input.dna.specialty}. Não substitua por outro nicho.` : '',
+    input.dna.differential ? `Diferencial informado pelo cliente: ${input.dna.differential}` : '',
     `Público: ${input.dna.audience}`,
     `Posicionamento: ${input.dna.positioning}`,
     `Tom de voz selecionado: ${SOCIAL_TONE_LABELS[input.toneOfVoice]}`,
@@ -166,7 +168,7 @@ export async function generateSocialCampaignArtServer(input: {
       !input.clientReferenceImageDataUrl.startsWith('data:image/svg+xml'),
   );
 
-  const curated = premiumPostDirection(input.dna.segment || input.dna.category, input.post.index,
+  const curated = input.dna.specialty ? null : premiumPostDirection(input.dna.segment || input.dna.category, input.post.index,
     input.collectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.collectionId : undefined);
   const basePrompt = buildSocialArtVisualPrompt({
     item: input.post,

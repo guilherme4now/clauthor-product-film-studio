@@ -8,7 +8,7 @@ Crie o Brand DNA completo e coerente para a marca aprovada pelo cliente.
 Responda APENAS com JSON válido (sem markdown, sem comentários).
 Use fontes reais disponíveis no Google Fonts em typography.headings e typography.body.
 Em colorPalette, forneça exatamente 4 cores em formato hexadecimal #RRGGBB com roles: primary, secondary, accent e neutral.
-Não invente certificações, prêmios ou registro no INPI.`;
+Não invente certificações, prêmios ou registro no INPI. Preserve literalmente o segmento e a especialidade confirmados. O diferencial informado é dado do cliente, não uma autorização para inventar cardápios, serviços, credenciais, resultados ou preços. Crie direção visual própria e respeite a origem cultural sem caricaturas.`;
 
 export interface BrandDnaGenerator {
   generate(input: {
@@ -40,7 +40,9 @@ export const aiBrandDnaGenerator: BrandDnaGenerator = {
       approvedName.meaning ? `Significado do nome: ${approvedName.meaning}` : '',
       approvedName.concept ? `Conceito do nome: ${approvedName.concept}` : '',
       approvedName.rationale ? `Explicação estratégica: ${approvedName.rationale}` : '',
-      brief.segment ? `Segmento: ${brief.segment}` : '',
+      brief.segment ? `Segmento confirmado: ${brief.segment}` : '',
+      brief.specialty ? `Especialidade confirmada (regra prioritária): ${brief.specialty}` : '',
+      brief.differential ? `Diferencial informado pelo cliente: ${brief.differential}` : '',
       `Negócio: ${brief.brief}`,
       brief.audience ? `Público-alvo: ${brief.audience}` : '',
       brief.region ? `Região: ${brief.region}` : '',
@@ -66,6 +68,8 @@ export const aiBrandDnaGenerator: BrandDnaGenerator = {
         name: approvedName.name,
         brief: brief.brief,
         segment: brief.segment,
+        specialty: brief.specialty,
+        differential: brief.differential,
         audience: brief.audience,
         positioning: brief.positioning || positioning,
         keywords: brief.requiredWords,

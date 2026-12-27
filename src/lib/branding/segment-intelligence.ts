@@ -758,6 +758,17 @@ function makeExpandedProfile(
     curatedPhotoLicense: 'Sem imagem de referência cadastrada',
   };
 }
+// Distinct starting directions for specialized cuisines; never inherit unrelated stock photos.
+const CUISINE_PALETTES: Partial<Record<BrandingSegmentId, BrandingSegmentProfile['palette']>> = {
+  'restaurante-arabe': { primary: '#343D2E', secondary: '#F3EADB', accent: '#AB613C', surfaceTint: '#FAF6EF' },
+  'restaurante-italiano': { primary: '#303C2D', secondary: '#F7EDE1', accent: '#AD4337', surfaceTint: '#FFFAF5' },
+  'restaurante-brasileiro': { primary: '#213E32', secondary: '#F6E9CF', accent: '#C98735', surfaceTint: '#FFF8EB' },
+  'restaurante-mexicano': { primary: '#352537', secondary: '#F9E9CF', accent: '#D76A3A', surfaceTint: '#FFF7EF' },
+  'restaurante-vegetal': { primary: '#254538', secondary: '#F1EEDF', accent: '#A38D42', surfaceTint: '#F8F9EE' },
+  'restaurante-indiano': { primary: '#452D32', secondary: '#F8E9D7', accent: '#C78B3A', surfaceTint: '#FFF7ED' },
+  'restaurante-tailandes': { primary: '#263E3C', secondary: '#F5E9D5', accent: '#BB563A', surfaceTint: '#FFF9ED' },
+};
+
 export const BRANDING_SEGMENT_PROFILES = { ...LEGACY_SEGMENT_PROFILES } as Record<BrandingSegmentId, BrandingSegmentProfile>;
 for (const { entry: [rawId, label, motifs, offerings, aliases], base } of BRANDING_CATALOG_ENTRIES) {
   const id = rawId as BrandingSegmentId;
@@ -768,7 +779,13 @@ for (const { entry: [rawId, label, motifs, offerings, aliases], base } of BRANDI
       keywords: [...new Set([...existing.keywords, label, ...(aliases?.split(', ') ?? [])])],
     };
   } else {
-    BRANDING_SEGMENT_PROFILES[id] = makeExpandedProfile(id, label, motifs, offerings, aliases, LEGACY_SEGMENT_PROFILES[base]);
+    const profile = makeExpandedProfile(id, label, motifs, offerings, aliases, LEGACY_SEGMENT_PROFILES[base]);
+    const cuisinePalette = CUISINE_PALETTES[id];
+    BRANDING_SEGMENT_PROFILES[id] = cuisinePalette ? {
+      ...profile, palette: cuisinePalette, iconSvg: SVG_UTENSILS, heroCta: 'Conhecer o cardápio',
+      secondaryCta: 'Falar com a equipe', forbiddenElements: [...profile.forbiddenElements, 'pratos de culinárias diferentes sem autorização', 'caricaturas ou clichês culturais'],
+      socialCampaignThemes: [`${label}: identidade e história`, `Direção gastronômica: ${profile.visualMotifs[0]}`, 'Bastidores e ingredientes realmente utilizados', 'Experiência e informações confirmadas'],
+    } : profile;
   }
 }
 

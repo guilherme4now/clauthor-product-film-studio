@@ -33,6 +33,8 @@ export const brandBriefSchema = z.object({
     .min(10, 'Conte um pouco mais sobre o negócio (mínimo 10 caracteres).')
     .max(1200, 'Use no máximo 1200 caracteres na descrição.'),
   segment: optionalText(120),
+  specialty: optionalText(120),
+  differential: optionalText(400),
   audience: optionalText(300),
   region: optionalText(200),
   positioning: optionalText(240),

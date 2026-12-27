@@ -97,6 +97,7 @@ export type WebsiteProject = {
   brandName: string;
   segment?: BrandingSegmentId;
   segmentLabel?: string;
+  specialty?: string;
   location?: string;
   theme: WebsiteTheme;
   layoutPreset?: NativeSitePresetId;
@@ -225,11 +226,13 @@ export function generateWebsiteFromBrand(
             180,
           ),
         }))
-      : segmentProfile.defaultServices;
+      : dna.specialty
+        ? [{ title: sanitizeSiteText(dna.specialty, 70), description: 'Consulte as opções disponíveis e fale com a equipe para mais detalhes.' }]
+        : segmentProfile.defaultServices;
 
   const curatedHero =
     opts.extras?.availableImages?.[0] ||
-    segmentProfile.curatedPhotoUrl ||
+    (!dna.specialty ? segmentProfile.curatedPhotoUrl : undefined) ||
     undefined;
 
   const blocks: WebsiteBlock[] = [
@@ -238,7 +241,7 @@ export function generateWebsiteFromBrand(
       kind: 'hero',
       label: 'Hero (Topo)',
       enabled: true,
-      eyebrow: sanitizeSiteText(segmentProfile.heroEyebrow || dna.category, 60),
+      eyebrow: sanitizeSiteText(dna.specialty || segmentProfile.heroEyebrow || dna.category, 60),
       title: slogan,
       subtitle: location ? `${valueProp} · ${location}` : valueProp,
       ctaLabel: segmentProfile.heroCta,
@@ -265,7 +268,10 @@ export function generateWebsiteFromBrand(
       enabled: true,
       eyebrow: 'Experiência do cliente',
       title: `O que você encontra na ${name}`,
-      items: segmentProfile.defaultBenefits.map((b) => ({
+      items: (dna.specialty ? [
+        { title: 'Conheça nossa proposta', description: `Informações sobre ${dna.specialty} e as opções disponíveis.` },
+        { title: 'Esclareça suas dúvidas', description: 'Converse com a equipe sobre o que você procura.' },
+      ] : segmentProfile.defaultBenefits).map((b) => ({
         title: sanitizeSiteText(b.title, 70),
         description: sanitizeSiteText(b.description, 190),
       })),
@@ -286,7 +292,7 @@ export function generateWebsiteFromBrand(
       enabled: true,
       eyebrow: 'Por que escolher',
       title: `Diferenciais da ${name}`,
-      items: segmentProfile.defaultDifferentials.map((d) => ({
+      items: (dna.specialty ? (dna.differential ? [{ title: 'Nosso diferencial', description: dna.differential }] : [{ title: 'Nossa especialidade', description: dna.specialty }]) : segmentProfile.defaultDifferentials).map((d) => ({
         title: sanitizeSiteText(d.title, 70),
         description: sanitizeSiteText(d.description, 180),
       })),
@@ -304,10 +310,10 @@ export function generateWebsiteFromBrand(
       id: 'testimonials',
       kind: 'testimonials',
       label: 'Depoimentos',
-      enabled: true,
+      enabled: !dna.specialty,
       eyebrow: 'Prova social',
       title: `Quem já escolheu a ${name}`,
-      items: [
+      items: dna.specialty ? [] : [
         {
           title: `Cliente de ${segmentProfile.label}`,
           description: `“A experiência com a ${name} superou o esperado — cuidado em cada detalhe desde o primeiro contato.”`,
@@ -329,7 +335,10 @@ export function generateWebsiteFromBrand(
       enabled: true,
       eyebrow: 'Dúvidas',
       title: 'Perguntas frequentes',
-      faqs: segmentProfile.defaultFaqs,
+      faqs: dna.specialty ? [
+        { question: 'Como conhecer as opções disponíveis?', answer: 'Entre em contato para consultar informações atualizadas e disponibilidade.' },
+        { question: 'Como obter valores ou condições?', answer: 'Solicite os detalhes pelo canal de atendimento da marca.' },
+      ] : segmentProfile.defaultFaqs,
     },
     {
       id: 'contact',
@@ -343,7 +352,7 @@ export function generateWebsiteFromBrand(
         : 'Deixe sua mensagem ou chame direto no WhatsApp.',
       ctaLabel: segmentProfile.heroCta,
       whatsappNumber: '',
-      contactEmail: `contato@${subdomain}.com.br`,
+      contactEmail: dna.specialty ? '' : `contato@${subdomain}.com.br`,
     },
     {
       id: 'footer',
@@ -359,8 +368,9 @@ export function generateWebsiteFromBrand(
     brandName: name,
     segment: segmentProfile.id,
     segmentLabel: segmentProfile.label,
+    ...(dna.specialty ? { specialty: dna.specialty } : {}),
     location: location || undefined,
-    theme: getNativeSitePreset(opts.layoutPreset)?.theme ?? opts.theme ?? pickRecommendedTheme(dna),
+    theme: getNativeSitePreset(opts.layoutPreset)?.theme ?? opts.theme ?? (dna.specialty ? segmentProfile.recommendedTheme : pickRecommendedTheme(dna)),
     layoutPreset: opts.layoutPreset,
     subdomain,
     customDomain: opts.customDomain?.trim() ?? '',
@@ -637,11 +647,11 @@ export function exportWebsiteHtml(
     mockups.find((m) => m.kind === 'packaging' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
     mockups.find((m) => m.kind === 'instagram_post' && isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
     showcaseMockups.find((m) => isSafeImageSrc(m.aiImageUrl))?.aiImageUrl ??
-    segProfile?.curatedPhotoUrl ??
+    (!site.specialty ? segProfile?.curatedPhotoUrl : undefined) ??
     '';
   // A native photo is only used for its own business segment. Real customer photos
   // and uploaded mockup assets keep priority over stock imagery.
-  const usePresetPhoto = Boolean(preset && (opts.demoMode || (site.segment === preset.segment &&
+  const usePresetPhoto = Boolean(preset && (opts.demoMode || (!site.specialty && site.segment === preset.segment &&
     (!site.heroImageUrl || site.heroImageUrl.startsWith('/brand-references/')) &&
     !showcaseMockups.some(m => isSafeImageSrc(m.aiImageUrl)))));
   const presetPhoto = isSafeImageSrc(opts.presetPhotoUrl) ? opts.presetPhotoUrl! : preset ? nativeSitePresetPhotoUrl(preset) : '';

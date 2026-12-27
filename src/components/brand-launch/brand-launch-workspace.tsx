@@ -1,4 +1,6 @@
 import { BrandingSegmentOptions } from './branding-segment-options';
+import { BusinessSpecialtyFields } from './business-specialty-fields';
+import { resolveBusinessSpecialtySegment } from '@/lib/branding/business-specialty';
 import { BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -285,6 +287,8 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
   const [v, setV] = useState<BrandBriefInput>({
     brief: '',
     segment: '',
+    specialty: '',
+    differential: '',
     audience: '',
     region: '',
     positioning: '',
@@ -309,8 +313,11 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
+    const baseId = findExactBrandingSegment(v.segment ?? '');
+    const resolvedId = resolveBusinessSpecialtySegment(baseId, v.specialty ?? '');
     const parsed = brandBriefSchema.safeParse({
       ...v,
+      segment: resolvedId ? BRANDING_SEGMENT_PROFILES[resolvedId].label : v.segment,
       requiredWords: parseCsvTags(requiredWordsRaw),
       forbiddenWords: parseCsvTags(forbiddenWordsRaw),
     });
@@ -370,11 +377,15 @@ function NewBrandForm({ onBack, onCreated }: { onBack: () => void; onCreated: (r
           />
           <select aria-label="Escolher segmento do catálogo" className={field}
             value={findExactBrandingSegment(v.segment ?? '') ?? ''}
-            onChange={e => { if (e.target.value) setV({ ...v, segment: BRANDING_SEGMENT_PROFILES[e.target.value as BrandingSegmentId].label }); }}>
+            onChange={e => setV({ ...v, segment: e.target.value ? BRANDING_SEGMENT_PROFILES[e.target.value as BrandingSegmentId].label : '', specialty: '' })}>
             <option value="">Escolher entre os segmentos do catálogo</option>
             <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
           </select>
         </div>
+
+        <BusinessSpecialtyFields segmentId={findExactBrandingSegment(v.segment ?? '')} value={v.specialty ?? ''}
+          onChange={specialty => setV({ ...v, specialty })} differential={v.differential ?? ''}
+          onDifferentialChange={differential => setV({ ...v, differential })} />
 
         <div className="grid gap-4 sm:grid-cols-2">
           <TextField id="bl-aud" label="Público-alvo (opcional)" value={v.audience ?? ''} onChange={(x) => setV({ ...v, audience: x })} />

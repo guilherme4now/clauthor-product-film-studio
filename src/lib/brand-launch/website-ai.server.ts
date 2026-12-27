@@ -25,7 +25,7 @@ export function buildWebsiteAiPrompt(
   const servicesList =
     extras?.services && extras.services.length > 0
       ? extras.services
-      : segmentProfile.defaultServices.map((s) => s.title);
+      : dna.specialty ? [dna.specialty + ' (especialidade informada; opções reais a confirmar)'] : segmentProfile.defaultServices.map((s) => s.title);
   const structureList =
     extras?.desiredStructure && extras.desiredStructure.length > 0
       ? extras.desiredStructure
@@ -42,6 +42,8 @@ export function buildWebsiteAiPrompt(
   return [
     `EMPRESA: ${dna.name}`,
     `SEGMENTO PRINCIPAL (REGRA MESTRA): ${segmentProfile.label} (${dna.category})`,
+    dna.specialty ? `ESPECIALIDADE CONFIRMADA (PRIORIDADE): ${dna.specialty}. Não trocar por outro nicho ou inventar produtos/cardápios; exemplos do segmento não são ofertas confirmadas.` : '',
+    dna.differential ? `DIFERENCIAL REAL INFORMADO: ${dna.differential}` : '',
     `PÚBLICO-ALVO: ${dna.audience || 'Clientes locais e digitais interessados neste segmento'}`,
     `SERVIÇOS / PRODUTOS PRINCIPAIS: ${servicesList.join(' | ')}`,
     `LOCALIZAÇÃO: ${location}`,
@@ -100,8 +102,8 @@ export async function enhanceWebsiteWithAi(
   const photoQuery =
     typeof parsed?.photoQuery === 'string' && parsed.photoQuery.trim()
       ? parsed.photoQuery.trim()
-      : `${segmentProfile.label} ${dna.category} editorial photography`;
-  const stockPhoto = nanoBananaHero ? null : await fetchEditorialPhoto(photoQuery);
+      : `${dna.specialty || segmentProfile.label} ${dna.category} editorial photography`;
+  const stockPhoto = nanoBananaHero || dna.specialty ? null : await fetchEditorialPhoto(photoQuery);
 
   const mapItems = (raw: unknown) =>
     Array.isArray(raw)
@@ -150,10 +152,12 @@ export async function enhanceWebsiteWithAi(
       return items && items.length >= 2 ? { ...b, items } : b;
     }
     if (b.kind === 'products') {
+      if (dna.specialty && !extras?.services?.length) return b;
       const items = mapItems(parsed.products);
       return items && items.length >= 2 ? { ...b, items } : b;
     }
     if (b.kind === 'differentials') {
+      if (dna.specialty) return b;
       const items = mapItems(parsed.differentials);
       return items && items.length >= 2 ? { ...b, items } : b;
     }
@@ -165,7 +169,7 @@ export async function enhanceWebsiteWithAi(
   });
 
   const resolvedHero =
-    nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl ?? segmentProfile.curatedPhotoUrl;
+    nanoBananaHero ?? stockPhoto?.url ?? site.heroImageUrl ?? (!dna.specialty ? segmentProfile.curatedPhotoUrl : undefined);
 
   return {
     ...site,

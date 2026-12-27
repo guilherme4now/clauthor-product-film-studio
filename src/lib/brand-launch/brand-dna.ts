@@ -1,3 +1,4 @@
+import { BRANDING_SEGMENT_PROFILES, findExactBrandingSegment } from '@/lib/branding/segment-intelligence';
 /**
  * Brand DNA — pure domain schema and normalizer.
  * Central brand object reused across Logo (Phase 3), Mockups (Phase 4), Website (Phase 5) and Brand Book.
@@ -56,6 +57,8 @@ export type BrandDNA = {
   brandName?: string;
   category: string;
   segment?: string;
+  specialty?: string;
+  differential?: string;
   description: string;
   audience: string;
   positioning: string;
@@ -100,6 +103,8 @@ export type BrandDnaVersionRecord = {
 export type StructuredBrandDnaJson = {
   brandName: string;
   segment: string;
+  specialty?: string;
+  differential?: string;
   audience: string;
   positioning: string;
   values: string[];
@@ -314,6 +319,8 @@ export function normalizeBrandDNA(
     name: string;
     brief: string;
     segment?: string;
+    specialty?: string;
+    differential?: string;
     audience?: string;
     positioning?: string;
     values?: string[];
@@ -322,14 +329,31 @@ export function normalizeBrandDNA(
   prevVersion = 0,
 ): BrandDNA | null {
   if (!raw || typeof raw !== 'object') return null;
-  const r = raw as Record<string, unknown>;
+  let r = raw as Record<string, unknown>;
+  const confirmedId = fallback.segment ? findExactBrandingSegment(fallback.segment) : null;
+  const specialty = cleanStr(fallback.specialty, 120, confirmedId === 'sushi' || confirmedId?.startsWith('restaurante-') ? fallback.segment : '');
+  const differential = cleanStr(fallback.differential, 400);
+  // If the model returned an explicitly different catalog category, its art direction and
+  // claims cannot be trusted. Return the confirmed niche's deterministic direction instead.
+  const modelSegment = cleanStr(r.segment ?? r.category, 120);
+  const modelSegmentId = modelSegment ? findExactBrandingSegment(modelSegment) : null;
+  if (specialty && confirmedId && modelSegmentId && confirmedId !== modelSegmentId) r = {};
   const typo = (r.typography && typeof r.typography === 'object' ? r.typography : {}) as Record<string, unknown>;
-  const curated = pickCuratedStyle(`${fallback.segment ?? ''} ${fallback.brief}`, fallback.name);
+  const confirmedProfile = confirmedId ? BRANDING_SEGMENT_PROFILES[confirmedId] : null;
+  const curated = specialty && confirmedProfile ? {
+    palette: [
+      { name: 'Principal', hex: confirmedProfile.palette.primary, role: 'primary' as const },
+      { name: 'Secundária', hex: confirmedProfile.palette.secondary, role: 'secondary' as const },
+      { name: 'Destaque', hex: confirmedProfile.palette.accent, role: 'accent' as const },
+      { name: 'Neutra', hex: confirmedProfile.palette.surfaceTint, role: 'neutral' as const },
+    ],
+    ...confirmedProfile.typography,
+  } : pickCuratedStyle(`${fallback.segment ?? ''} ${fallback.brief}`, fallback.name);
   const palette = normalizePalette(r.colorPalette, curated.palette);
   const colors = buildColorsSpec(palette, r.colors);
 
   const brandName = cleanStr(r.brandName ?? r.name, 60, fallback.name);
-  const segment = cleanStr(r.segment ?? r.category, 100, fallback.segment || 'Marca');
+  const segment = (specialty || confirmedId) && fallback.segment ? cleanStr(fallback.segment, 120) : cleanStr(r.segment ?? r.category, 100, fallback.segment || 'Marca');
   const headings = cleanStr(typo.headings ?? typo.heading, 60, curated.headings);
   const body = cleanStr(typo.body, 60, curated.body);
   const accent = cleanStr(typo.accent, 60, headings);
@@ -358,9 +382,10 @@ export function normalizeBrandDNA(
   const rawVisualStyle = (r.visualStyle && typeof r.visualStyle === 'object' ? r.visualStyle : {}) as Record<string, unknown>;
   const rawSocialRules = (r.socialRules && typeof r.socialRules === 'object' ? r.socialRules : {}) as Record<string, unknown>;
 
-  const visualDirection = cleanStr(r.visualDirection, 500);
-  const logoDirection = cleanStr(r.logoDirection, 400);
-  const photographyStyle = cleanStr(r.photographyStyle, 400);
+  const nicheDirection = specialty ? `Especialidade confirmada: ${specialty}. ${confirmedProfile ? `Referências conceituais possíveis: ${confirmedProfile.visualMotifs.join(', ')}; usar somente o que corresponder ao negócio informado. ` : ''}Não representar produtos ou serviços não informados; evitar clichês e referências de outros nichos.` : '';
+  const visualDirection = cleanStr([nicheDirection, cleanStr(r.visualDirection, 500)].filter(Boolean).join(' '), 500);
+  const logoDirection = cleanStr([specialty ? `Identidade para ${specialty}, sem símbolos genéricos de outros negócios.` : '', cleanStr(r.logoDirection, 400)].filter(Boolean).join(' '), 400);
+  const photographyStyle = cleanStr([specialty ? `Fotografia coerente com ${specialty}; respeitar produtos reais e evitar misturar especialidades.` : '', cleanStr(r.photographyStyle, 400)].filter(Boolean).join(' '), 400);
   const illustrationStyle = cleanStr(r.illustrationStyle, 400);
 
   return {
@@ -368,7 +393,9 @@ export function normalizeBrandDNA(
     brandName,
     category: segment,
     segment,
-    description: cleanStr(r.description, 500, fallback.brief.slice(0, 500)),
+    ...(specialty ? { specialty } : {}),
+    ...(differential ? { differential } : {}),
+    description: cleanStr([specialty ? `Especialidade: ${specialty}.` : '', differential ? `Diferencial informado: ${differential}.` : '', cleanStr(r.description, 500, fallback.brief.slice(0, 500))].filter(Boolean).join(' '), 500),
     audience: cleanStr(r.audience, 300, fallback.audience || 'Público principal da marca'),
     positioning: cleanStr(r.positioning, 400, fallback.positioning || ''),
     valueProposition: cleanStr(r.valueProposition, 400),
@@ -411,7 +438,7 @@ export function normalizeBrandDNA(
       composition: cleanStr(rawVisualStyle.composition, 160, 'Espaço negativo generoso e hierarquia visual clara'),
       photographyStyle: photographyStyle || cleanStr(rawVisualStyle.photographyStyle, 240),
       illustrationStyle: illustrationStyle || cleanStr(rawVisualStyle.illustrationStyle, 240),
-      directionSummary: cleanStr(rawVisualStyle.directionSummary, 400, visualDirection),
+      directionSummary: specialty ? cleanStr([nicheDirection, cleanStr(rawVisualStyle.directionSummary, 400)].filter(Boolean).join(' '), 400) : cleanStr(rawVisualStyle.directionSummary, 400, visualDirection),
     },
     socialRules: {
       maxWordsPerArt: typeof rawSocialRules.maxWordsPerArt === 'number' ? rawSocialRules.maxWordsPerArt : 18,
@@ -439,6 +466,8 @@ export function toStructuredBrandDnaJson(dna: BrandDNA): StructuredBrandDnaJson 
   return {
     brandName: dna.brandName || dna.name,
     segment: dna.segment || dna.category,
+    ...(dna.specialty ? { specialty: dna.specialty } : {}),
+    ...(dna.differential ? { differential: dna.differential } : {}),
     audience: dna.audience,
     positioning: dna.positioning,
     values: dna.values ?? [],

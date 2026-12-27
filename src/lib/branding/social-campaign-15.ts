@@ -405,6 +405,8 @@ export function buildSocialArtVisualPrompt(input: {
 
   const parts = [
     input.premiumArtwork ? `Editorial social artwork for the ${input.dna.segment || input.dna.category} segment.` : `Brand social artwork for "${input.dna.brandName || input.dna.name}" (${input.dna.segment || input.dna.category}).`,
+    input.dna.specialty ? `Confirmed specialty: ${input.dna.specialty}. Show only matching visual concepts; never substitute another specialty or invent actual menu items, services or claims.` : '',
+    input.dna.differential ? `Customer-confirmed differentiator: ${input.dna.differential}.` : '',
     `Content pillar: ${input.item.pillar}. Concept: ${input.item.title} — ${input.item.subtitle}.`,
     `Visual scene: ${input.item.imageSuggestion}.`,
     `Format: ${formatDesc}.`,
@@ -442,6 +444,8 @@ export function buildEditable15SocialMatrix(input: {
 }): SocialCampaignPostItem[] {
   const brand = input.dna.brandName || input.dna.name || 'Sua Marca';
   const seg = input.dna.segment || input.dna.category || 'Negócios';
+  const specialty = input.dna.specialty?.trim();
+  const subject = specialty || seg;
   const tone = input.toneOfVoice ?? 'premium';
   const mod = TONE_MODIFIERS[tone];
   const includeHashtags = input.includeHashtags !== false;
@@ -454,17 +458,20 @@ export function buildEditable15SocialMatrix(input: {
 
   return STANDARD_15_BLUEPRINTS.map((bp, idx) => {
     const format = input.preferredFormat ?? bp.format;
-    const curated = premiumPostDirection(seg, idx + 1, input.premiumCollectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.premiumCollectionId : undefined);
-    const title = curated?.concept.title ?? bp.title(brand, seg);
-    const subtitle = curated?.concept.support ?? bp.subtitle(brand, seg);
-    const artText = curated?.concept.title ?? bp.artText(brand, seg);
+    // A pre-written editorial board must not substitute a confirmed specialty's subject.
+    // The chosen visual direction remains usable as inspiration via visualDirectionDoc.
+    const curated = specialty ? null : premiumPostDirection(seg, idx + 1, input.premiumCollectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.premiumCollectionId : undefined);
+    const title = curated?.concept.title ?? bp.title(brand, subject);
+    const subtitle = curated?.concept.support ?? bp.subtitle(brand, subject);
+    const artText = curated?.concept.title ?? bp.artText(brand, subject);
     const cta = curated ? (curated.board.segment === 'advocacia' ? 'Saiba mais' : ['Confira as opções','Conheça mais','Envie sua dúvida','Explore os detalhes'][idx % 4]) : mod.ctaVerb;
     const hook = curated ? title : `${mod.hookPrefix} ${title}`;
-    const body = curated ? subtitle : bp.bodyBuilder(brand, seg, input.dna.positioning, input.dna.slogan);
+    const body = curated ? subtitle : bp.bodyBuilder(brand, subject, input.dna.positioning, input.dna.slogan);
     const caption = `${hook}\n\n${body}\n\n${cta}.`;
     const shortVariation = curated ? `${title}. ${cta}.` : `${title}. ${cta} com ${brand}.`;
     const storyVariation = `${title} · ${subtitle} → ${cta}`;
-    const imageSuggestion = curated ? `${curated.concept.scene}. ${curated.composition}. ${curated.board.direction}` : bp.imageSuggestion(brand, seg);
+    const imageSuggestion = [curated ? `${curated.concept.scene}. ${curated.composition}. ${curated.board.direction}` : bp.imageSuggestion(brand, subject),
+      specialty ? `Direção específica: ${specialty}. Evite ingredientes, produtos ou serviços de outros nichos; confirme os itens reais com o cliente.` : ''].filter(Boolean).join(' ');
 
     const visualPrompt = buildSocialArtVisualPrompt({
       item: { title, subtitle, artText, pillar: bp.pillar, format, imageSuggestion },

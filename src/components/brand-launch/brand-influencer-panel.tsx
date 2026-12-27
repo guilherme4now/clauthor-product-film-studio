@@ -33,7 +33,11 @@ export function BrandInfluencerPanel({ projectId, dna, onClose, onCreditsChange 
             brandName: dna.brandName || dna.name,
             audience: dna.audience,
             tone: dna.toneOfVoice,
-            visualDirection: dna.visualDirection,
+            visualDirection: [
+              dna.specialty ? `Especialidade da marca: ${dna.specialty}.` : '',
+              dna.differential ? `Diferencial informado: ${dna.differential}.` : '',
+              dna.visualDirection,
+            ].filter(Boolean).join(' '),
             palette: dna.colorPalette.map(color => color.hex),
           }}
         />
