@@ -64,6 +64,16 @@ const btnGhost =
 
 type CampaignChannelPreset = 'all' | 'feed' | 'story' | 'reels' | 'carrossel';
 
+// A remount in the same browser tab must wait for the previous component's
+// in-flight art and draft writes. Only promises are retained, never credentials.
+const pendingArtByProject = new Map<string, Promise<string | null>>();
+const pendingSaveByProject = new Map<string, Promise<boolean>>();
+const normalizeBusinessFacts = (raw: string) => raw.split('\n').map(f => f.trim().slice(0, 240)).filter(Boolean).slice(0, 12);
+function formatForChannel(channel: CampaignChannelPreset): SocialCampaignFormat | null {
+  return channel === 'feed' ? 'feed-4-5' : channel === 'story' ? 'story-9-16'
+    : channel === 'reels' ? 'reel-cover-9-16' : channel === 'carrossel' ? 'feed-1-1' : null;
+}
+
 function triggerDownload(content: string, mime: string, fileName: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -105,7 +115,7 @@ export function SocialCampaign15Studio({
   const [loadAttempt, setLoadAttempt] = useState(0);
   const savedSnapshot = useRef('');
   const queuedSnapshot = useRef<string | null>(null);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const saveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
   const [draftDnaVersion, setDraftDnaVersion] = useState(dna.version);
   const { entitlement, setEntitlement, downloadLockError, requestAuthorizedDownload } =
     useBrandingEntitlement();
@@ -137,6 +147,13 @@ export function SocialCampaign15Studio({
   const inFlightIds = useRef<Set<string>>(new Set());
   const batchInFlight = useRef(false);
   const [batchRunning,setBatchRunning] = useState(false);
+  const [stopRequested, setStopRequested] = useState(false);
+  const stopAfterCurrent = useRef(false);
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; stopAfterCurrent.current = true; };
+  }, [projectId]);
 
   const segmentProfile = BRANDING_SEGMENT_PROFILES[segment];
 
@@ -156,7 +173,14 @@ export function SocialCampaign15Studio({
   useEffect(() => {
     let active = true;
     setDraftStatus('loading');
-    void draftApi.current.loadDraft({ data: { projectId } }).then(draft => {
+    // Returning quickly after closing an in-progress campaign must not load
+    // a snapshot older than the art that is currently being saved.
+    void (async () => {
+      await pendingArtByProject.get(projectId)?.catch(() => null);
+      await pendingSaveByProject.get(projectId)?.catch(() => false);
+      if (!active) return null;
+      return draftApi.current.loadDraft({ data: { projectId } });
+    })().then(draft => {
       if (!active) return;
       if (draft) {
         setSegment(draft.segment);
@@ -168,12 +192,17 @@ export function SocialCampaign15Studio({
         setBusinessFactsRaw(draft.businessFactsRaw);
         setDraftDnaVersion(draft.dnaVersion);
         // Older drafts allowed partial campaigns. Keep already generated or edited posts, fill missing slots.
+        const profile = BRANDING_SEGMENT_PROFILES[draft.segment];
         const fullMatrix = buildEditable15SocialMatrix({
-          dna, toneOfVoice: draft.toneOfVoice, includeHashtags: draft.includeHashtags,
+          dna: { ...dna, segment: profile.label, category: profile.label },
+          toneOfVoice: draft.toneOfVoice, includeHashtags: draft.includeHashtags,
+          knownBusinessFacts: normalizeBusinessFacts(draft.businessFactsRaw),
           premiumCollectionId: draft.selectedCollectionId,
         });
         const byIndex = new Map(draft.items.map(item => [item.index, item]));
-        setItems(fullMatrix.map(item => byIndex.get(item.index) ?? item));
+        setItems(fullMatrix.map(item => byIndex.get(item.index) ?? {
+          ...item, format: formatForChannel(draft.channelPreset) ?? item.format,
+        }));
         setVersionHistory(Object.fromEntries(Object.entries(draft.versionHistory).map(([id, versions]) =>
           [id, versions.map(version => ({ ...version, imageUrl: version.imageUrl ?? '' }))])));
       }
@@ -189,37 +218,62 @@ export function SocialCampaign15Studio({
   }), [draftDnaVersion, segment, campaignTheme, channelPreset, artQuantity, toneOfVoice,
     includeHashtags, selectedCollectionId, businessFactsRaw, items, versionHistory]);
 
-  const persistDraft = useCallback((snapshot: SocialCampaignDraft) => {
+  const persistDraft = useCallback((snapshot: SocialCampaignDraft): Promise<boolean> => {
     let normalized: SocialCampaignDraft;
     try { normalized = serializeSocialCampaignDraft(snapshot); }
-    catch { setDraftStatus('error'); return; }
+    catch { if (mounted.current) setDraftStatus('error'); return Promise.resolve(false); }
     const serialized = JSON.stringify(normalized);
-    if (serialized === queuedSnapshot.current || (queuedSnapshot.current === null && serialized === savedSnapshot.current)) return;
+    if (serialized === queuedSnapshot.current) return saveQueue.current;
+    if (queuedSnapshot.current === null && serialized === savedSnapshot.current) return Promise.resolve(true);
     queuedSnapshot.current = serialized;
-    setDraftStatus('saving');
-    saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+    if (mounted.current) setDraftStatus('saving');
+    const previous = pendingSaveByProject.get(projectId) ?? Promise.resolve(true);
+    const work = previous.catch(() => false).then(async () => {
       try {
         if (serialized !== savedSnapshot.current) {
           const result = await draftApi.current.saveDraft({ data: { projectId, draft: normalized } });
           if (!result.saved) throw new Error('Salvamento não confirmado.');
           savedSnapshot.current = serialized;
         }
-        if (queuedSnapshot.current === serialized) { queuedSnapshot.current = null; setDraftStatus('saved'); }
+        if (queuedSnapshot.current === serialized) {
+          queuedSnapshot.current = null;
+          if (mounted.current) setDraftStatus('saved');
+        }
+        return true;
       } catch {
-        if (queuedSnapshot.current === serialized) { queuedSnapshot.current = null; setDraftStatus('error'); }
+        if (queuedSnapshot.current === serialized) {
+          queuedSnapshot.current = null;
+          if (mounted.current) setDraftStatus('error');
+        }
+        return false;
       }
     });
+    saveQueue.current = work;
+    pendingSaveByProject.set(projectId, work);
+    void work.then(() => { if (pendingSaveByProject.get(projectId) === work) pendingSaveByProject.delete(projectId); });
+    return work;
   }, [projectId]);
+
+  useEffect(() => {
+    if (!batchRunning && !busyId) return;
+    const onUnload = (event: BeforeUnloadEvent) => { event.preventDefault(); event.returnValue = ''; };
+    window.addEventListener('beforeunload', onUnload);
+    return () => window.removeEventListener('beforeunload', onUnload);
+  }, [batchRunning, busyId]);
 
   const canEditDraft = draftStatus !== 'loading' && draftStatus !== 'load_error';
   const latestDraft = useRef({ canEditDraft, draft });
   latestDraft.current = { canEditDraft, draft };
   useEffect(() => () => {
-    if (latestDraft.current.canEditDraft) persistDraft(latestDraft.current.draft);
+    if (latestDraft.current.canEditDraft) void persistDraft(latestDraft.current.draft);
   }, [persistDraft]);
   useEffect(() => {
     if (!canEditDraft) return;
-    const timeout = window.setTimeout(() => persistDraft(draft), 500);
+    // Read at execution time: a timer created before a generation must never
+    // overwrite the newly checkpointed asset with an older render snapshot.
+    const timeout = window.setTimeout(() => {
+      if (latestDraft.current.canEditDraft) void persistDraft(latestDraft.current.draft);
+    }, 500);
     return () => window.clearTimeout(timeout);
   }, [canEditDraft, draft, persistDraft]);
 
@@ -273,16 +327,7 @@ export function SocialCampaign15Studio({
         knownBusinessFacts: facts,
         premiumCollectionId: nextCollectionId,
       });
-      const formatOverride: SocialCampaignFormat | null =
-        nextChannel === 'feed'
-          ? 'feed-4-5'
-          : nextChannel === 'story'
-            ? 'story-9-16'
-            : nextChannel === 'reels'
-              ? 'reel-cover-9-16'
-              : nextChannel === 'carrossel'
-                ? 'feed-1-1'
-                : null;
+      const formatOverride = formatForChannel(nextChannel);
       setItems(current => mergePendingSocialMatrix(current,
         base.map((it) => ({ ...it, format: formatOverride ?? it.format }))));
       setDraftDnaVersion(dna.version);
@@ -321,10 +366,7 @@ export function SocialCampaign15Studio({
           artText: [merged.artText, merged.subtitle].join(' '),
           captionText: [merged.caption, merged.cta, merged.hook, merged.shortVariation, merged.storyVariation, ...merged.hashtags].join(' '),
           visualDirectionUsed: effectiveVisualDirection || dna.visualDirection,
-          knownBusinessFacts: businessFactsRaw
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
+          knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
         });
         return {
           ...merged,
@@ -373,12 +415,12 @@ export function SocialCampaign15Studio({
     }
   };
 
-  const handleGenerateOne = async (
+  const performGenerateOne = async (
     item: SocialCampaignPostItem,
     isRegeneration = false,
     editInstruction?: string,
   ): Promise<string | null> => {
-    if (planningLock.current || inFlightIds.current.size > 0) return null;
+    if (!mounted.current || stopAfterCurrent.current || planningLock.current || inFlightIds.current.size > 0) return null;
     if (draftDnaVersion !== dna.version) { setError('O DNA mudou. Atualize o planejamento antes de gerar novas artes.'); return null; }
     if (item.generatedAssetId && !item.imageUrl) { setError('A imagem salva está indisponível. Recarregue a campanha antes de gerar novamente.'); return null; }
 
@@ -395,6 +437,13 @@ export function SocialCampaign15Studio({
     setError('');
     setNotice('');
     try {
+      // Persist the exact briefing before spending a credit. Failure blocks
+      // generation; after success, checkpoint the result before the next art.
+      if (!await persistDraft(latestDraft.current.draft)) {
+        if (mounted.current) setError('Não foi possível salvar a campanha. Salve antes de gerar.');
+        return null;
+      }
+      if (!mounted.current || stopAfterCurrent.current) return null;
       const res = await runGenerateArt({
         data: {
           projectId,
@@ -408,10 +457,7 @@ export function SocialCampaign15Studio({
           editInstruction,
           sourceAssetId: editInstruction ? item.generatedAssetId ?? undefined : undefined,
           clientReferenceImageDataUrl: editInstruction ? undefined : customerPhotos[item.id],
-          knownBusinessFacts: businessFactsRaw
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
+          knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
           forceNewGeneration: isRegeneration,
           isVariation: isRegeneration,
           requestId: `social-${item.id}-${Date.now().toString(36)}`,
@@ -440,50 +486,72 @@ export function SocialCampaign15Studio({
           },
         },
       });
-      if (res.entitlement) setEntitlement(res.entitlement);
+      if (res.entitlement && mounted.current) setEntitlement(res.entitlement);
       if (!res.ok || !res.imageUrl) {
-        setError(res.error || 'Falha técnica ao gerar esta arte — seu crédito e limite de variações foram preservados.');
+        if (mounted.current) setError(res.error || 'Falha técnica ao gerar esta arte — seu crédito e limite de variações foram preservados.');
         return null;
       }
 
-      // Preserve version history so user can compare before/after
-      setVersionHistory((prev) => {
-        const list = prev[item.id] ?? (item.imageUrl ? [{ version: 0, imageUrl: item.imageUrl, assetId: item.generatedAssetId, at: new Date().toISOString() }] : []);
-        return {
-          ...prev,
-          [item.id]: [...list, { version: list.length, imageUrl: res.imageUrl!, assetId: res.assetId, at: new Date().toISOString() }],
-        };
-      });
-
-      if (isRegeneration) {
-        setVariationCounts((prev) => ({
-          ...prev,
-          [item.id]: Math.min(MAX_IMAGE_VARIATIONS, (prev[item.id] ?? 0) + 1),
+      // The HTTP request may finish after navigation. Checkpoint the actual
+      // returned asset even when this component is no longer mounted.
+      const current = latestDraft.current.draft;
+      const previous = current.items.find(post => post.id === item.id);
+      if (!previous) return null;
+      const list = current.versionHistory[item.id] ?? (previous.imageUrl
+        ? [{ version: 0, imageUrl: previous.imageUrl, assetId: previous.generatedAssetId, at: new Date().toISOString() }] : []);
+      const next: SocialCampaignDraft = {
+        ...current,
+        versionHistory: {
+          ...current.versionHistory,
+          [item.id]: [...list, { version: list.length, imageUrl: res.imageUrl, assetId: res.assetId, at: new Date().toISOString() }].slice(-5),
+        },
+        items: current.items.map(post => post.id !== item.id ? post : {
+          ...post,
+          imageUrl: res.imageUrl,
+          generatedAssetId: res.assetId,
+          approvalStatus: 'pending' as const,
+          generationStatus: res.cacheState,
+          provider: res.providerId,
+          model: res.model,
+          estimatedCostUsd: res.estimatedCostUsd,
+          savedCostUsd: res.savedCostUsd,
+          brandAdherenceScore: res.consistencyReport.score,
+          consistencyReport: res.consistencyReport,
+        }),
+      };
+      latestDraft.current = { canEditDraft: true, draft: next };
+      if (mounted.current) {
+        setItems(next.items);
+        setVersionHistory(Object.fromEntries(Object.entries(next.versionHistory).map(([id, versions]) =>
+          [id, versions.map(version => ({ ...version, imageUrl: version.imageUrl ?? '' }))])));
+        if (isRegeneration) setVariationCounts(prev => ({
+          ...prev, [item.id]: Math.min(MAX_IMAGE_VARIATIONS, (prev[item.id] ?? 0) + 1),
         }));
+        if (editInstruction) setEditCommands(prev => ({ ...prev, [item.id]: '' }));
       }
-
-      updateItem(item.id, {
-        imageUrl: res.imageUrl,
-        generatedAssetId: res.assetId,
-        approvalStatus: 'pending',
-        generationStatus: res.cacheState,
-        provider: res.providerId,
-        model: res.model,
-        estimatedCostUsd: res.estimatedCostUsd,
-        savedCostUsd: res.savedCostUsd,
-        brandAdherenceScore: res.consistencyReport.score,
-        consistencyReport: res.consistencyReport,
-      });
-      if (editInstruction) setEditCommands((prev) => ({ ...prev, [item.id]: '' }));
-      setNotice(`Arte #${item.index} atualizada individualmente sem alterar as demais artes.`);
+      if (!await persistDraft(next)) {
+        if (mounted.current) setError('Não foi possível salvar a arte. Ela está na tela; salve a campanha antes de gerar outra.');
+        return null;
+      }
+      if (mounted.current) setNotice(`Arte #${item.index} salva no projeto sem alterar as demais artes.`);
       return res.imageUrl;
     } catch (e) {
-      setError(e instanceof Error ? e.message : 'Erro ao gerar arte.');
+      if (mounted.current) setError(e instanceof Error ? e.message : 'Erro ao gerar arte.');
       return null;
     } finally {
       inFlightIds.current.delete(item.id);
-      setBusyId(null);
+      if (mounted.current) setBusyId(null);
     }
+  };
+
+  const handleGenerateOne = async (item: SocialCampaignPostItem, isRegeneration = false, editInstruction?: string): Promise<string | null> => {
+    if (pendingArtByProject.has(projectId)) return null;
+    // The stop flag belongs to a batch, not to a later explicit individual request.
+    if (!batchInFlight.current) stopAfterCurrent.current = false;
+    const work = performGenerateOne(item, isRegeneration, editInstruction);
+    pendingArtByProject.set(projectId, work);
+    try { return await work; }
+    finally { if (pendingArtByProject.get(projectId) === work) pendingArtByProject.delete(projectId); }
   };
 
   const handleEnhanceCopy = async (item: SocialCampaignPostItem) => {
@@ -495,10 +563,7 @@ export function SocialCampaign15Studio({
           projectId,
           campaignSegment: segment,
           toneOfVoice,
-          knownBusinessFacts: businessFactsRaw
-            .split('\n')
-            .map((s) => s.trim())
-            .filter(Boolean),
+          knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
           post: {
             title: item.title,
             subtitle: item.subtitle,
@@ -542,13 +607,13 @@ export function SocialCampaign15Studio({
       const plan = await runPlanEditorial({ data: {
         projectId, expectedDnaVersion: draftDnaVersion, campaignSegment: segment, toneOfVoice,
         includeHashtags, theme: campaignTheme.slice(0, 600), direction: effectiveVisualDirection.slice(0, 2400),
-        knownBusinessFacts: businessFactsRaw.split('\n').map(f => f.trim().slice(0, 240)).filter(Boolean).slice(0, 12),
+        knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
         posts: snapshot.map(({ index, pillar, objective, format, title }) => ({ index, pillar, objective, format, title })),
       } });
       for (const { index, ...patch } of plan.posts) {
         const original = snapshot.find(item => item.index === index);
         if (!original || original.imageUrl || original.generatedAssetId || original.approvalStatus === 'approved') continue;
-        const visualPrompt = buildSocialArtVisualPrompt({ item: { ...original, ...patch }, dna, visualDirectionDoc: effectiveVisualDirection }).slice(0, 2390);
+        const visualPrompt = buildSocialArtVisualPrompt({ item: { ...original, ...patch }, dna: { ...dna, segment: segmentProfile.label, category: segmentProfile.label }, visualDirectionDoc: effectiveVisualDirection }).slice(0, 2390);
         updateItem(original.id, { ...patch, visualPrompt, toneOfVoice }, original);
       }
       setNotice('Planejamento de 15 conteúdos concluído. As artes já geradas ou aprovadas foram preservadas. Revise antes de gerar.');
@@ -564,18 +629,24 @@ export function SocialCampaign15Studio({
   const handleGenerateMissing = async () => {
     if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
     batchInFlight.current = true;
+    stopAfterCurrent.current = false;
+    setStopRequested(false);
     setBatchRunning(true);
     let completed = 0;
     try {
       for (const item of missingItems) {
+        if (!mounted.current || stopAfterCurrent.current) break;
         const image = await handleGenerateOne(item, false);
         if (!image) break;
         completed++;
       }
-      if (completed === missingItems.length) setNotice(`${completed} artes geradas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
+      if (mounted.current) {
+        if (completed === missingItems.length) setNotice(`${completed} artes geradas e salvas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
+        else if (stopAfterCurrent.current) setNotice('Lote interrompido. As artes concluídas foram preservadas.');
+      }
     } finally {
       batchInFlight.current = false;
-      setBatchRunning(false);
+      if (mounted.current) { setBatchRunning(false); setStopRequested(false); }
     }
   };
 
@@ -607,7 +678,7 @@ export function SocialCampaign15Studio({
     <div className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/65" role="status">
         <span>{draftStatus === 'saving' ? 'Salvando campanha…' : draftStatus === 'saved' ? 'Campanha salva no projeto' : draftStatus === 'error' ? 'Não foi possível salvar. Tente novamente antes de sair.' : 'Campanha em edição'}</span>
-        <button type="button" className={btnGhost} disabled={draftStatus === 'saving'} onClick={() => persistDraft(draft)}>Salvar campanha</button>
+        <button type="button" className={btnGhost} disabled={draftStatus === 'saving' || batchRunning || Boolean(busyId)} onClick={() => void persistDraft(latestDraft.current.draft)}>Salvar campanha</button>
       </div>
       {draftDnaVersion !== dna.version && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-200">O DNA da marca foi atualizado. As artes existentes foram preservadas. Atualize o planejamento antes de gerar outras artes.
         <button type="button" className={btnGhost + ' ml-2'} disabled={Boolean(busyId) || batchRunning} onClick={() => rebuildMatrix()}>Atualizar planejamento</button>
@@ -827,10 +898,11 @@ export function SocialCampaign15Studio({
 
         <label className="block space-y-1 text-xs">
           <span className="text-white/65">
-            Fatos reais do negócio (opcional — 1 por linha; nunca inventamos preços ou descontos)
+            Fatos reais do negócio (opcional — até 12 linhas de 240 caracteres)
           </span>
           <textarea
             rows={2}
+            maxLength={4000}
             value={businessFactsRaw}
             disabled={batchRunning || Boolean(busyId)}
             onChange={(e) => setBusinessFactsRaw(e.target.value)}
@@ -860,6 +932,10 @@ export function SocialCampaign15Studio({
             {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
             {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes pendentes (${missingItems.length} créditos)`}
           </button>
+          {batchRunning && <button type="button" className={btnGhost} disabled={stopRequested} onClick={() => {
+            stopAfterCurrent.current = true;
+            setStopRequested(true);
+          }}>{stopRequested ? 'Interrompendo após a arte atual…' : 'Parar após a arte atual'}</button>}
           {entitlement && missingItems.length > entitlement.availableCredits && <span className="text-xs text-amber-300">Saldo insuficiente para gerar todas de uma vez; você pode gerar individualmente.</span>}
         </div>
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-white/65">
@@ -928,7 +1004,7 @@ export function SocialCampaign15Studio({
             const prevVersion = history.length >= 2 ? history[history.length - 2] : null;
 
             return (
-              <div key={item.id} data-testid={`social-art-card-${item.id}`} className={`${card} space-y-3 p-4 text-xs`}>
+              <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 space-y-3 p-4 text-xs`}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-bold">
@@ -969,6 +1045,7 @@ export function SocialCampaign15Studio({
                 <div className="grid gap-2 sm:grid-cols-2">
                   <input
                     value={item.title}
+                    maxLength={160}
                     onChange={(e) => updateItem(item.id, { title: e.target.value })}
                     placeholder="Título"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
@@ -989,12 +1066,14 @@ export function SocialCampaign15Studio({
                   </select>
                   <input
                     value={item.artText}
+                    maxLength={240}
                     onChange={(e) => updateItem(item.id, { artText: e.target.value })}
                     placeholder="Texto curto na arte"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
                   />
                   <input
                     value={item.cta}
+                    maxLength={140}
                     onChange={(e) => updateItem(item.id, { cta: e.target.value })}
                     placeholder="CTA da arte"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
@@ -1078,6 +1157,7 @@ export function SocialCampaign15Studio({
                   <textarea
                     rows={3}
                     value={item.caption}
+                    maxLength={1400}
                     onChange={(e) => updateItem(item.id, { caption: e.target.value })}
                     className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-[11px] text-white/85"
                   />
@@ -1186,7 +1266,7 @@ export function SocialCampaign15Studio({
                     </button>
                   </div>
                 </div>
-              </div>
+              </fieldset>
             );
           })}
         </div>
@@ -1236,4 +1316,3 @@ export function SocialCampaign15Studio({
     </div>
   );
 }
-
