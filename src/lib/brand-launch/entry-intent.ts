@@ -12,3 +12,8 @@ export function brandEntryCategory(tool: BrandEntryTool): 'marca' | 'artes' | 'i
 export function brandEntryNeedsNaming(tool: BrandEntryTool): boolean {
   return tool === 'complete';
 }
+
+/** Links from the chat must carry both the workspace and the selected tool. */
+export function brandEntryHref(tool: BrandEntryTool): string {
+  return '/space?view=brand-launch&tool=' + tool;
+}

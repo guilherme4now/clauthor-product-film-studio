@@ -32,6 +32,7 @@ import {
   Utensils,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
+import { findPremiumBoard, PREMIUM_SOCIAL_BOARDS, premiumAssetUrl } from '@/lib/branding/premium-social-directions';
 import {
   CREATIVE_AVAILABILITY_DISCLAIMER,
   STEP_LABELS,
@@ -262,6 +263,12 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(parseBrandEntryTool(requestedTool) === 'complete' ? 'segment' : 'direct_name');
   const [directName, setDirectName] = useState('');
   const [directSegment, setDirectSegment] = useState('');
+  // The standalone social entry displays actual social references, never the
+  // unrelated logo/material boards. Unknown specialties keep their own brief.
+  const postPreviewBoard = entryTool === 'posts' && directSegment.trim() ? findPremiumBoard(directSegment) : undefined;
+  const postPreviewBoards = postPreviewBoard
+    ? [postPreviewBoard, postPreviewBoard, postPreviewBoard]
+    : directSegment.trim() ? [] : PREMIUM_SOCIAL_BOARDS.filter(board => ['sushi', 'restaurant', 'fitness'].includes(board.key));
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
   const [customSegmentText, setCustomSegmentText] = useState('');
   const [customSegmentId, setCustomSegmentId] = useState<BrandingSegmentId | null>(null);
@@ -437,6 +444,10 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       const cleanName = rawName.trim();
       if (cleanName.length < 2) {
         setError('Informe o nome da sua marca (pelo menos 2 letras).');
+        return;
+      }
+      if (purpose === 'posts' && !rawSegment?.trim()) {
+        setError('Informe o segmento ou a especialidade do negócio para personalizar as 15 postagens.');
         return;
       }
       if (directStartLock.current) return;
@@ -637,6 +648,8 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       }
       if (action === 'posts' || action === 'monthly') {
         setAdvancedMode(false);
+        setEntryTool('posts');
+        setLogoOnly(false);
         setStudioCategory('artes');
         if (action === 'posts') setArtPrompt(text.slice(0, 600));
         setNotice(action === 'monthly' ? 'Use a campanha de 15 artes para planejar o próximo período. Revise o pedido e o histórico antes de gerar; não há agendamento automático.' : 'Abra a campanha de 15 artes ou o gerador de arte individual e confirme sua criação.');
@@ -730,12 +743,17 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       // Free text is a draft, never automatic naming or a paid website edit.
       if (!data && !runId && !/^\s*(como|o que|qual|explique|nao|cancelar|pare|voltar|obrigad[oa]|sim)\b/.test(normalizeChatCommand(text))) {
         setAdvancedMode(false);
-        setEntryTool('complete');
-        setStartMode('segment');
-        setLogoOnly(false);
-        setCustomSegmentOpen(true);
-        setCustomSegmentText(text.slice(0, 480));
-        reply('Preparei seu briefing. Revise os dados e confirme para criar sua marca.');
+        if (entryTool !== 'complete') {
+          setStartMode('direct_name');
+          setDirectSegment(text.slice(0, 400));
+          reply('Preparei a descrição do seu negócio para ' + BRAND_ENTRY_LABELS[entryTool] + '. Informe o nome da marca e confirme para continuar.');
+        } else {
+          setStartMode('segment');
+          setLogoOnly(false);
+          setCustomSegmentOpen(true);
+          setCustomSegmentText(text.slice(0, 480));
+          reply('Preparei seu briefing. Revise os dados e confirme para criar sua marca.');
+        }
       } else if (data?.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
         setArtPrompt(text.slice(0, 600));
         setNotice('Pedido preparado no gerador de arte. Revise e confirme antes de gerar.');
@@ -743,7 +761,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
         reply('Posso consultar domínio e INPI, criar logo, posts, site, influencer ou pesquisar concorrentes. Qual etapa você deseja abrir?');
       }
     },
-    [busyLabel, lookupPending, data, runId, studioCategory, advancedMode, lookupBrand, reply, openBrandAction],
+    [busyLabel, lookupPending, data, runId, studioCategory, advancedMode, entryTool, lookupBrand, reply, openBrandAction],
   );
 
   useEffect(() => {
@@ -827,7 +845,14 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
     try {
       setBusyLabel(`Aprovando "${nameLabel}"…`);
       await approveName({ data: { runId, nameId } });
-      await buildAllAssetsForRun(runId, nameLabel);
+      if (entryTool === 'posts') {
+        await genDna({ data: { id: runId } });
+        await refreshRun(runId);
+        setStudioCategory('artes');
+        setNotice('Briefing preparado. Revise as 15 postagens antes de gerar.');
+      } else {
+        await buildAllAssetsForRun(runId, nameLabel);
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro durante a criação automática da marca.');
     } finally {
@@ -941,7 +966,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
             <BrandMarkIcon size={16} />
           </span>
           <div className="flex items-center gap-2">
-            <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">Brand Studio</strong>
+            <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">{entryTool === 'complete' ? 'Brand Studio' : BRAND_ENTRY_LABELS[entryTool]}</strong>
             <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-white/60 ring-1 ring-white/[0.06]">
               1 clique
             </span>
@@ -1018,6 +1043,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
                     setError('');
                     setNotice('');
                     setRunId(p.run!.id);
+                    if (entryTool !== 'complete') setStudioCategory(brandEntryCategory(entryTool));
                     setData(null);
                     setHistoryOpen(false);
                     setBusyLabel('Carregando sua marca…');
@@ -1098,7 +1124,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
                 </button>
               ))}
               </div>
-            {entryTool === 'complete' && (<> 
+            {entryTool === 'complete' && (<>
             {/* Apple iOS/macOS Segmented Control */}
             <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
               <button
@@ -1144,7 +1170,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
               <form
                 onSubmit={(e) => {
                   e.preventDefault();
-                  void startFromDirectName(directName, directSegment, logoOnly);
+                  void startFromDirectName(directName, directSegment, entryTool === 'logo', entryTool);
                 }}
                 className="mt-5 w-full max-w-md space-y-3 rounded-[24px] bg-white/[0.03] p-5 text-left ring-1 ring-white/[0.08]"
               >
@@ -1163,19 +1189,21 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
                 </div>
                 <div>
                   <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="bl-direct-seg">
-                    Segmento ou estilo <span className="text-white/35">(opcional)</span>
+                    Segmento ou especialidade {entryTool !== 'posts' && <span className="text-white/35">(opcional)</span>}
                   </label>
                   <input
                     id="bl-direct-seg"
                     value={directSegment}
                     onChange={(e) => setDirectSegment(e.target.value)}
-                    placeholder="Ex.: Roupas fitness femininas premium"
+                    placeholder="Ex.: Restaurante árabe, sushi, roupas fitness premium"
+                    required={entryTool === 'posts'}
+                    maxLength={400}
                     className="w-full rounded-2xl bg-black/35 px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:ring-white/35 focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
-                  disabled={directName.trim().length < 2}
+                  disabled={directName.trim().length < 2 || (entryTool === 'posts' && !directSegment.trim())}
                   className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-35"
                 >
                   {entryTool === 'complete' ? 'Criar marca completa' : `Continuar · ${BRAND_ENTRY_LABELS[entryTool]}`}
@@ -1302,11 +1330,28 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
               </div>
             )}
 
-            {/* Immediate 3D Graphic Materials & Logos Visual Showcase on Entry */}
-            <div className="mt-6 w-full space-y-4 text-left">
-              <GraphicMaterials3DShowcase compact />
-              <LogoReferencesShowcase compact />
-            </div>
+            {entryTool === 'posts' ? (
+              <section aria-label="Referências de postagens" className="mt-6 w-full max-w-2xl space-y-3 text-left">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h2 className="text-sm font-semibold">Referências de postagens{postPreviewBoard ? ' · ' + postPreviewBoard.title : ''}</h2>
+                  <a href="/posts" target="_blank" rel="noopener noreferrer" className="text-xs font-medium text-white/80 underline">Ver galeria de postagens</a>
+                </div>
+                {postPreviewBoards.length > 0 ? (
+                  <div className="grid grid-cols-3 gap-2">
+                    {postPreviewBoards.map((board, i) => (
+                      <img key={board.key + i} src={premiumAssetUrl(board, postPreviewBoard ? i : 0)}
+                        alt={board.posts[postPreviewBoard ? i : 0]?.title || board.title}
+                        loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-xl object-cover" />
+                    ))}
+                  </div>
+                ) : <p className="text-xs text-white/60">Seu nicho terá uma direção visual própria. Você pode consultar outras referências na galeria.</p>}
+              </section>
+            ) : entryTool === 'complete' || entryTool === 'logo' ? (
+              <div className="mt-6 w-full space-y-4 text-left">
+                {entryTool === 'complete' && <GraphicMaterials3DShowcase compact />}
+                <LogoReferencesShowcase compact />
+              </div>
+            ) : null}
           </div>
         ) : (
           <>
@@ -1332,7 +1377,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
               <div className="space-y-3.5">
                 <div className="flex flex-wrap items-baseline justify-between gap-2">
                   <p className="text-[13.5px] text-white/75">
-                    Selecione um nome para gerar <strong className="font-medium text-white">Logo, Mockups e Site</strong> em 1 clique.
+                    {entryTool === 'posts' ? 'Selecione o nome para preparar a campanha de 15 postagens.' : <>Selecione um nome para preparar a identidade visual da marca.</>}
                   </p>
                   <div className="flex items-center gap-2">
                     <span className="text-[11px] text-white/40">{visibleNames.length} sugestões</span>
@@ -1373,7 +1418,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
                           onClick={() => void handleOneClickLaunch(n.id, n.name)}
                           className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-40"
                         >
-                          Criar marca
+                          {entryTool === 'posts' ? 'Preparar 15 postagens' : 'Criar marca'}
                           <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
                         </button>
                       </div>

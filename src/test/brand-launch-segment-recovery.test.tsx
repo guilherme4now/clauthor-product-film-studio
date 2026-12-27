@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/chat/brand-lookup.functions', () => ({ runStandaloneBrandLookup: calls.lookup }));
 vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssistant: calls.research }));
@@ -12,8 +12,8 @@ vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({
   createBrandRunFn: calls.create, executeBrandRunFn: calls.execute, getBrandRunFn: calls.get, listBrandProjectsFn: calls.list,
   analyzeBrandConflictsFn: calls.unused, applyBrandToMockupBoardFn: calls.unused, approveNameFn: calls.unused,
   checkNameDomainsFn: calls.unused, editWebsiteChatFn: calls.unused, generateBrandDigitalArtFn: calls.unused,
-  generateBrandDnaFn: calls.unused, generateMockupsFn: calls.unused, generateLogoProposalsFn: calls.unused,
-  generateVisualIdentityFn: calls.unused, generateWebsiteFn: calls.unused, launchDirectBrandNameFn: calls.unused,
+  generateBrandDnaFn: calls.dna, generateMockupsFn: calls.mockups, generateLogoProposalsFn: calls.logo,
+  generateVisualIdentityFn: calls.identity, generateWebsiteFn: calls.website, launchDirectBrandNameFn: calls.launch,
   publishWebsiteFn: calls.unused, regenerateMockupFn: calls.unused, regenerateNamesFn: calls.unused,
   updateWebsiteFn: calls.unused,
 }));
@@ -24,9 +24,9 @@ vi.mock('@/components/brand-launch/brand-launch-workspace', () => ({ BrandLaunch
 vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
 vi.mock('@/components/brand-launch/logo-studio-panel', () => ({ LogoStudioPanel: () => null }));
 vi.mock('@/components/brand-launch/brand-segment-templates', () => ({ BrandSegmentTemplatesSection: () => null }));
-vi.mock('@/components/brand-launch/social-campaign-15-studio', () => ({ SocialCampaign15Studio: () => null }));
+vi.mock('@/components/brand-launch/social-campaign-15-studio', () => ({ SocialCampaign15Studio: () => <section aria-label="Editor de campanha de 15 postagens" /> }));
 vi.mock('@/components/brand-launch/brand-influencer-panel', () => ({ BrandInfluencerPanel: () => null }));
-vi.mock('@/components/brand-launch/graphic-materials-3d-showcase', () => ({ GraphicMaterials3DShowcase: () => null, LogoReferencesShowcase: () => null }));
+vi.mock('@/components/brand-launch/graphic-materials-3d-showcase', () => ({ GraphicMaterials3DShowcase: () => <section aria-label="Galeria de mockups" />, LogoReferencesShowcase: () => <section aria-label="Galeria de logos" /> }));
 vi.mock('@/components/brand-launch/publish-site-modal', () => ({ PublishSiteModal: () => null }));
 vi.mock('@/components/brand-launch/trademark-tab', () => ({ riskBadgeClass: () => '', riskText: () => 'Não consultado' }));
 vi.mock('@/components/brand-launch/inpi-status-modal', () => ({
@@ -194,7 +194,7 @@ describe('brand chat command orchestration', () => {
     render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'Analise a marca Cedral, verifique domínio, INPI e concorrentes e crie uma infleuncer' }} />);
     await waitFor(() => expect(calls.lookup).toHaveBeenCalledWith({ data: { kind: 'both', target: 'Cedral', domainTarget: undefined } }));
     const research = await screen.findByRole('button', { name: 'Pesquisar concorrentes (confirmar)' });
-    expect(screen.getByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Assistente da marca')).getByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
     expect(calls.research).not.toHaveBeenCalled();
     fireEvent.click(research);
     await waitFor(() => expect(calls.research).toHaveBeenCalledWith({ data: expect.objectContaining({ webSearch: true, message: expect.stringContaining('Cedral') }) }));
@@ -229,9 +229,72 @@ describe('brand chat command orchestration', () => {
   });
   it('opens a creative task from a typo without executing generation', async () => {
     render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'crie uma infleuncer' }} />);
-    expect(await screen.findByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
+    expect(await within(screen.getByRole('group', { name: 'Escolha o que criar' })).findByRole('button', { name: 'Influencer IA', pressed: true })).toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.execute).not.toHaveBeenCalled();
     expect(calls.unused).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('15-post shortcut journey', () => {
+  const approvedName = { id: 'name-1', name: 'Sushi da Vila', rationale: 'Nome informado', approved: true };
+  const project = { id: 'project-1', title: 'Restaurante japonês' };
+  function preparedSnapshot() {
+    return { ...snapshot('awaiting_approval', [approvedName]), project,
+      brandDna: { name: approvedName.name, segment: 'Sushi', colorPalette: [] } };
+  }
+  it('shows only post references on direct entry and keeps full-brand references on complete entry', () => {
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    expect(screen.getByRole('heading', { name: '15 postagens' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Referências de postagens' })).toBeInTheDocument();
+    expect(screen.getByRole('link', { name: 'Ver galeria de postagens' })).toHaveAttribute('href', '/posts');
+    expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Por segmento' })).not.toBeInTheDocument();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="complete" />);
+    expect(screen.getByRole('region', { name: 'Galeria de mockups' })).toBeInTheDocument();
+    expect(screen.getByRole('region', { name: 'Galeria de logos' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Referências de postagens' })).not.toBeInTheDocument();
+  });
+
+  it('retains the posts tool when the customer describes an Arabic restaurant in the chat', async () => {
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 1, text: 'Restaurante árabe especializado em comida libanesa' }} />);
+    expect(await screen.findByLabelText('Segmento ou especialidade')).toHaveValue('Restaurante árabe especializado em comida libanesa');
+    expect(screen.getByRole('heading', { name: '15 postagens' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('goes from the shortcut to an actual social campaign after a name and niche, without generating logos, mockups or a site', async () => {
+    calls.launch.mockResolvedValue({ runId: 'run-1', projectId: 'project-1', brandName: approvedName.name });
+    calls.get.mockResolvedValue(preparedSnapshot());
+    calls.dna.mockResolvedValue({ ok: true });
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: approvedName.name } });
+    expect(screen.getByRole('button', { name: 'Continuar · 15 postagens' })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText('Segmento ou especialidade'), { target: { value: 'Sushi' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar · 15 postagens' }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: approvedName.name, segment: 'Sushi', purpose: 'posts', logoOnly: false } });
+    expect(calls.dna).toHaveBeenCalledTimes(1);
+    expect(calls.identity).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.mockups).not.toHaveBeenCalled();
+    expect(calls.website).not.toHaveBeenCalled();
+  });
+
+  it('opens a saved brand directly into the posts editor and never relaunches it', async () => {
+    const result = preparedSnapshot();
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approvedName.name }] });
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Sushi da Vila/ }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.identity).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
   });
 });

@@ -1,3 +1,4 @@
+import { brandEntryHref } from '@/lib/brand-launch/entry-intent';
 
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
@@ -335,8 +336,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   const openBrandTool = (tool: 'complete' | 'posts' | 'website') => {
     if (!isVisible('brand-launch')) return;
-    setViewState('brand-launch');
-    router.replace(`/space?view=brand-launch&tool=${tool}`);
+    // Navigate with both view and tool together. Opening optimistically first
+    // briefly mounts the complete-brand flow with the previous URL.
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
+    router.replace(brandEntryHref(tool));
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'));
@@ -783,7 +788,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const albumParam = searchParams.get('album');
     const viewParam = searchParams.get('view');
     const tabParam = searchParams.get('tab');
-    if (teamParam === CHAT_TEAM_AD_ID) {
+    // A deliberate Brand entry takes precedence over stale album/team query params.
+    if (viewParam === 'brand-launch') {
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setAdTeamActivatedNotice(false);
+    } else if (teamParam === CHAT_TEAM_AD_ID) {
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       setViewState('ad-video');
@@ -1202,7 +1211,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if (!isVisible('brand-launch')) { unavailable(); return; }
       setPendingLookup(null);
       setActiveChatTeamId('');
-      setView('brand-launch');
+      // Do not rewrite the URL and discard tool=posts on follow-up chat messages.
+      if (view !== 'brand-launch') setView('brand-launch');
       setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
       return;
     }
