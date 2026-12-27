@@ -1,5 +1,8 @@
 import '@/styles/workspace.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { useServerFn } from '@tanstack/react-start';
+import { loadBrandInfluencerIdentityFn, saveBrandInfluencerIdentityFn } from '@/lib/branding/brand-influencer-identity.functions';
+import { applyOfficialInfluencer, brandInfluencerProfileSchema, matchesOfficialInfluencer, newBrandInfluencerCampaign, validateOfficialInfluencer, type BrandInfluencerIdentity } from '@/lib/branding/brand-influencer-identity';
 import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
@@ -7,6 +10,7 @@ import {
   deleteDraft,
   emptyDraft,
   loadLatestDraft,
+  listBrandInfluencerDrafts,
   saveDraft,
   validateInfluencerStep,
   validateProductStep,
@@ -153,6 +157,13 @@ function errorText(err: unknown): string {
 export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange, brandContext }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(() => emptyDraft(brandContext));
+  const loadIdentity = useServerFn(loadBrandInfluencerIdentityFn);
+  const saveIdentity = useServerFn(saveBrandInfluencerIdentityFn);
+  const [officialIdentity, setOfficialIdentity] = useState<BrandInfluencerIdentity | null>(null);
+  const [brandDrafts, setBrandDrafts] = useState<InfluencerDraft[]>([]);
+  const [historyError, setHistoryError] = useState(false);
+  const identityAction = useRef(false);
+  const identityMatches = officialIdentity ? matchesOfficialInfluencer(draft, officialIdentity) : false;
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
@@ -200,9 +211,18 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setErrors([]);
     setMessage('');
     try {
-      const latestDraft = (await loadLatestDraft(brandContext?.projectId)) ?? emptyDraft(brandContext);
+      const [existing, official] = await Promise.all([
+        loadLatestDraft(brandContext?.projectId),
+        brandContext ? loadIdentity({ data: { projectId: brandContext.projectId } }) : Promise.resolve(null),
+      ]);
+      setOfficialIdentity(official);
+      const latestDraft = existing ?? (brandContext && official ? newBrandInfluencerCampaign(brandContext, official) : emptyDraft(brandContext));
       setDraft(embedded && !brandContext ? { ...latestDraft, currentStep: 1 } : latestDraft);
       setPhase('editing');
+      if (brandContext) {
+        try { setBrandDrafts(await listBrandInfluencerDrafts(brandContext.projectId)); setHistoryError(false); }
+        catch { setHistoryError(true); }
+      }
     } catch (err) {
       setMessage(errorText(err));
       setPhase('error');
@@ -260,6 +280,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     try {
       const saved = await saveDraft(next);
       setDraft(saved);
+      if (brandContext) setBrandDrafts(previous => [saved, ...previous.filter(item=>item.id!==saved.id)].slice(0,20));
       return saved;
     } catch (err) {
       setMessage(errorText(err));
@@ -274,6 +295,39 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (saved) setMessage('Rascunho salvo.');
   };
 
+  const handleSaveOfficial = async () => {
+    if (!brandContext || identityAction.current || busy) return;
+    const problems = validateOfficialInfluencer(draft.influencer, draft.referenceImagePath);
+    setErrors(problems);
+    if (problems.length || !draft.referenceImagePath) { focusMissingField(); return; }
+    identityAction.current = true;
+    setBusy(true);
+    try {
+      const identity = await saveIdentity({ data: {
+        projectId: brandContext.projectId,
+        profile: brandInfluencerProfileSchema.parse(draft.influencer),
+        referencePath: draft.referenceImagePath,
+      } });
+      setOfficialIdentity(identity);
+      const next = applyOfficialInfluencer(draft, identity);
+      setDraft(next);
+      const saved = await persist(next);
+      if (saved) setMessage('Identidade oficial salva neste projeto.');
+    } catch (err) { setMessage(errorText(err)); }
+    finally { identityAction.current = false; setBusy(false); }
+  };
+
+  const handleNewBrandCampaign = async () => {
+    if (!brandContext || !officialIdentity || identityAction.current || busy) return;
+    if (step < 3 && !window.confirm('Iniciar outro rascunho? O rascunho anterior não será apagado, mas as alterações ainda não salvas serão descartadas.')) return;
+    identityAction.current = true;
+    try {
+      const next = newBrandInfluencerCampaign(brandContext, officialIdentity);
+      const saved = await persist(next);
+      if (saved) { setErrors([]); setAutoLaunchBrief(null); setMessage('Nova campanha · identidade oficial preservada.'); }
+    } finally { identityAction.current = false; }
+  };
+
   const handleNext = async () => {
     if (step === 1) {
       const problems = validateProductStep(draft.product, Boolean(draft.productImagePath));
@@ -285,6 +339,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     }
 
     const problems = validateInfluencerStep(draft.influencer, !!draft.referenceImagePath);
+    if (brandContext && !identityMatches) problems.push('Salve ou restaure a identidade oficial da marca antes de preparar o roteiro.');
     setErrors(problems);
     if (problems.length > 0) { focusMissingField(); return; }
     const saved = await persist({ ...draft, currentStep: 3 });
@@ -407,7 +462,35 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
     return (
       <div ref={bodyRef}>
-        {step < 3 && (
+        {brandContext && (
+          <div className="infl-saved-box">
+            <div className="infl-saved-head">
+              <div>
+                <strong>{officialIdentity ? `Influencer oficial: ${officialIdentity.profile.name}` : 'Influencer exclusiva da marca'}</strong>
+                <p style={{fontSize:11,opacity:.8}}>{officialIdentity ? 'Reutilize a referência visual e o perfil nas próximas campanhas.' : 'Defina a identidade no passo Influencer antes de preparar o roteiro.'}</p>
+              </div>
+              {officialIdentity && draft.id && <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={busy} onClick={() => void handleNewBrandCampaign()}>Nova campanha</button>}
+            </div>
+            {brandDrafts.length > 1 && (
+              <label className="time-exec-label">
+                <span>Campanhas da marca</span>
+                <select value={draft.id ?? ''} disabled={busy} onChange={event => {
+                  const selected = brandDrafts.find(item=>item.id===event.target.value);
+                  if (!selected || selected.id===draft.id) return;
+                  if (step < 3 && !window.confirm('Abrir outro rascunho? Alterações ainda não salvas serão descartadas.')) return;
+                  setDraft(selected); setAutoLaunchBrief(null); setErrors([]); setMessage('');
+                }}>
+                  {!draft.id && <option value="">Rascunho novo</option>}
+                  {brandDrafts.map(item=><option key={item.id} value={item.id ?? ''}>{item.product.name || 'Campanha sem produto'} · {item.currentStep === 3 ? 'Roteiro e vídeo' : 'Rascunho'}</option>)}
+                </select>
+              </label>
+            )}
+            {historyError && <p role="status" style={{fontSize:11}}>Histórico temporariamente indisponível. <button type="button" className="btn-ghost" onClick={async()=>{
+              try { setBrandDrafts(await listBrandInfluencerDrafts(brandContext.projectId)); setHistoryError(false); } catch { setHistoryError(true); }
+            }}>Tentar novamente</button></p>}
+          </div>
+        )}
+        {!brandContext && step < 3 && (
           <div className="infl-mode-switch" role="tablist" aria-label="Modo de criação">
             <button
               type="button"
@@ -435,6 +518,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
         {step === 3 ? (
           <InfluencerPlanStep
+            key={draft.id ?? 'new'}
             draftId={draft.id ?? ''}
             productName={draft.product.name}
             accent={team.accent}
@@ -683,6 +767,15 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             referencePath={draft.referenceImagePath}
             onChange={updateInfluencer}
             onReferenceChange={(path) => setDraft((d) => ({ ...d, referenceImagePath: path }))}
+            brandIdentity={brandContext ? {
+              name: officialIdentity?.profile.name,
+              matches: identityMatches,
+              busy,
+              onSave: () => void handleSaveOfficial(),
+              onRestore: () => {
+                if (officialIdentity) { setDraft(d => applyOfficialInfluencer(d,officialIdentity)); setErrors([]); }
+              },
+            } : undefined}
           />
         )}
 
@@ -718,7 +811,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           </div>
         )}
 
-        {draft.id && (
+        {draft.id && !brandContext && (
           <div className="infl-danger">
             {confirmDelete ? (
               <>

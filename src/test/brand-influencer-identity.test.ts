@@ -1,0 +1,85 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest';
+import { emptyDraft } from '@/lib/influencer-draft';
+import { applyOfficialInfluencer, brandIdentityPlanFields, brandInfluencerIdentitySchema, isAllowedInfluencerReferenceSource, isIdentityReferenceForUser, isOfficialInfluencerReference, matchesOfficialInfluencer, newBrandInfluencerCampaign, validateOfficialInfluencer } from '@/lib/branding/brand-influencer-identity';
+import { buildInfluencerVideoPrompt } from '@/lib/influencer-photorealism-prompt';
+
+const context = {projectId:'project-a',brandName:'Aurora',audience:'adultos',tone:'premium',visualDirection:'editorial',palette:['#ffffff']};
+const revision='d400900a-ef03-4ad7-9d37-29a2fba96e3b';
+const profile = {...emptyDraft(context).influencer, gender:'woman' as const,name:'Luna',age:'27',personality:'Espontânea',languageAccent:'Português brasileiro mineiro',speechStyle:'Ritmo natural e caloroso',realPersonAuthorized:true as const,aiNoticeAccepted:true as const};
+const identity = brandInfluencerIdentitySchema.parse({projectId:context.projectId,revision,profile,savedAt:'2026-12-27T00:00:00.000Z',referencePath:`owner/influencer-brand/project-a/${revision}.jpg`});
+
+describe('Identidade oficial da influencer',()=>{
+  it('requires adult identity, photo, explicit consent, personality and voice direction',()=>{
+    expect(validateOfficialInfluencer(emptyDraft(context).influencer,null).length).toBeGreaterThan(3);
+    expect(validateOfficialInfluencer({...profile,age:'17'},identity.referencePath).length).toBeGreaterThan(0);
+    expect(validateOfficialInfluencer(profile,identity.referencePath)).toEqual([]);
+    expect(validateOfficialInfluencer({...profile,realPersonAuthorized:false},identity.referencePath)).not.toEqual([]);
+  });
+  it('opens a completely new campaign with the same reference, not the previous product',()=>{
+    const original = {...applyOfficialInfluencer(emptyDraft(context),identity), id:'old-draft',productImagePath:'owner/influencer/product-old.jpg',product:{...emptyDraft(context).product,name:'Produto velho',price:'99',confirmed:true}};
+    const next = newBrandInfluencerCampaign(context,identity);
+    expect(next).toMatchObject({id:null, currentStep:1,product:{name:'',price:'',confirmed:false,targetAudience:'adultos'},productImagePath:null,referenceImagePath:identity.referencePath,influencer:profile});
+    expect(original.product.name).toBe('Produto velho');
+    expect(matchesOfficialInfluencer(next,identity)).toBe(true);
+    expect(matchesOfficialInfluencer({...next,influencer:{...profile,speechStyle:'outra voz'}},identity)).toBe(false);
+    expect(()=>applyOfficialInfluencer(emptyDraft({...context,projectId:'other'}),identity)).toThrow();
+  });
+  it('enforces photo path ownership and exact project, with no traversal or mutation of old official versions',()=>{
+    expect(isAllowedInfluencerReferenceSource('owner','project-a','owner/influencer/reference-123.jpg')).toBe(true);
+    expect(isAllowedInfluencerReferenceSource('owner','project-a',identity.referencePath)).toBe(true);
+    expect(isAllowedInfluencerReferenceSource('other','project-a',identity.referencePath)).toBe(false);
+    expect(isAllowedInfluencerReferenceSource('owner','project-b',identity.referencePath)).toBe(false);
+    expect(isAllowedInfluencerReferenceSource('owner','project-a','owner/influencer/reference-../x.jpg')).toBe(false);
+    expect(isOfficialInfluencerReference(identity.referencePath)).toBe(true);
+    expect(isIdentityReferenceForUser('owner',identity)).toBe(true);
+    expect(isIdentityReferenceForUser('other',identity)).toBe(false);
+  });
+  it('derives the planner persona and the voice direction from the saved identity',()=>{
+    const creator = brandIdentityPlanFields(profile);
+    expect(creator.nome).toBe('Luna');
+    expect(creator.estiloComunicacao).toContain('mineiro');
+    const prompt=buildInfluencerVideoPrompt({plan:{criadora:creator,roteiro:{cenas:[]}},brief:{format:'vertical'},durationSeconds:8,hasInfluencerReference:true,officialSpeechStyle:creator.estiloComunicacao});
+    expect(prompt).toContain('OFFICIAL PRESENTER VOICE DIRECTION');
+    expect(prompt).toContain('mineiro');
+    expect(prompt).toContain('Ritmo natural e caloroso');
+  });
+});
+
+const mocks = vi.hoisted(()=>({generate:vi.fn()}));
+vi.mock('@lovable.dev/ai-gateway',async()=>({...await vi.importActual<typeof import('@lovable.dev/ai-gateway')>('@lovable.dev/ai-gateway'),generateVideo:mocks.generate}));
+import { submitOmniFirstVideo } from '@/lib/ai/omni-video.server';
+import { RequestRejectedError } from '@lovable.dev/ai-gateway';
+
+describe('Vídeo da influencer oficial',()=>{
+  beforeEach(()=>mocks.generate.mockReset());
+  const params = {prompt:'Vídeo do produto',aspectRatio:'9:16' as const,durationSeconds:8,imageBase64:'PRODUCT',imageMimeType:'image/png',characterReference:{bytesBase64Encoded:'FACE',mimeType:'image/jpeg'}};
+  it('sends both images in the correct order to Omni',async()=>{
+    mocks.generate.mockResolvedValue({id:'job-1'});
+    const result=await submitOmniFirstVideo(params);
+    expect(result.jobId).toBe('job-1');
+    expect(mocks.generate).toHaveBeenCalledWith(expect.objectContaining({input:expect.arrayContaining([
+      {type:'image',data:'PRODUCT',mime_type:'image/png'},{type:'image',data:'FACE',mime_type:'image/jpeg'},
+    ]),response_format:expect.objectContaining({duration:'8s'})}));
+  });
+  it('falls back only to an eight-second request that still carries both asset references',async()=>{
+    mocks.generate.mockRejectedValueOnce(new RequestRejectedError('invalid Omni parameters',{httpStatus:400}))
+      .mockRejectedValueOnce(new RequestRejectedError('invalid Omni parameters',{httpStatus:400}))
+      .mockResolvedValueOnce({id:'veo-job'});
+    expect((await submitOmniFirstVideo(params)).jobId).toBe('veo-job');
+    expect(mocks.generate).toHaveBeenCalledTimes(3);
+    expect(mocks.generate.mock.calls[2]?.[0]).toMatchObject({model:'google/veo-3.1-fast',
+      instances:[{referenceImages:[
+        {image:{bytesBase64Encoded:'PRODUCT'},referenceType:'asset'},
+        {image:{bytesBase64Encoded:'FACE'},referenceType:'asset'},
+      ]}], parameters:{durationSeconds:8,aspectRatio:'9:16'}});
+  });
+  it('never retries an ambiguous submission or drops either reference',async()=>{
+    mocks.generate.mockResolvedValue({});
+    const error = await submitOmniFirstVideo(params).then(()=>null, err=>err);
+    expect(error?.message).toContain('identificador');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    const invalid = await submitOmniFirstVideo({...params,durationSeconds:6}).then(()=>null, err=>err);
+    expect(invalid?.message).toContain('8 segundos');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+});

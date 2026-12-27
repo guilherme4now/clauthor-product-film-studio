@@ -4,6 +4,9 @@ import { userResponseFor } from "./shared/supabase-http.server";
 import { validateInfluencerPlanTiming } from "@/lib/influencer-quality-rules";
 import { generateChatWithFailover, shouldPreferGoogleAIStudio } from "@/lib/ai/ai-failover.server";
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from "@/lib/ai/usage-guard.server";
+import { loadBrandInfluencerIdentity } from "@/lib/branding/brand-influencer-identity.server";
+import { brandIdentityPlanFields, matchesOfficialInfluencer } from "@/lib/branding/brand-influencer-identity";
+import type { InfluencerAnswers } from "@/lib/influencer-draft";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -201,6 +204,28 @@ export async function handler(req: Request): Promise<Response> {
       .maybeSingle();
     if (draftError) throw draftError;
     if (!draft) return json({ error: "Rascunho não encontrado." }, 404);
+    const brandProjectId = typeof draft.product?.brandProjectId === "string" ? draft.product.brandProjectId : null;
+    let official = null;
+    if (brandProjectId) {
+      official = await loadBrandInfluencerIdentity(user.id, brandProjectId);
+      if (!official || !matchesOfficialInfluencer({
+        brandProjectId, influencer: draft.influencer as InfluencerAnswers, referenceImagePath: draft.reference_image_path,
+      }, official)) return json({ error: "Salve ou restaure a identidade oficial deste projeto antes de preparar o roteiro." }, 400);
+      if (!draft.product?.confirmed || !draft.product_image_path?.startsWith(`${user.id}/`)) {
+        return json({error:"Confirme o produto e envie a foto real antes de preparar o roteiro."},400);
+      }
+      // Fail before allocating credits when an official reference is unavailable.
+      const [productUrl, faceUrl] = await Promise.all([
+        signedImageUrl(admin,user.id,draft.product_image_path),
+        signedImageUrl(admin,user.id,official.referencePath),
+      ]);
+      if (!productUrl || !faceUrl) return json({error:"A foto do produto ou da influencer oficial não está disponível. Revise as referências."},400);
+    }
+    const persistedBrief = official ? {
+      ...brief, brandProjectId: official.projectId, brandIdentityRevision: official.revision,
+      productImagePath: draft.product_image_path,
+    } : brief;
+
 
     const staleCutoff = new Date(Date.now() - STALE_PLANNING_MS).toISOString();
     const { count: activeCount, error: activeError } = await admin
@@ -224,7 +249,7 @@ export async function handler(req: Request): Promise<Response> {
 
     const { data: campaign, error: insertError } = await admin
       .from("influencer_campaigns")
-      .insert({ draft_id: draft.id, user_id: user.id, brief })
+      .insert({ draft_id: draft.id, user_id: user.id, brief: persistedBrief })
       .select("id")
       .single();
     if (insertError || !campaign) {
@@ -235,15 +260,17 @@ export async function handler(req: Request): Promise<Response> {
     try {
       const [productImage, referenceImage] = await Promise.all([
         signedImageUrl(admin, user.id, draft.product_image_path),
-        signedImageUrl(admin, user.id, draft.reference_image_path),
+        signedImageUrl(admin, user.id, official?.referencePath ?? draft.reference_image_path),
       ]);
 
+      if (official && (!productImage || !referenceImage)) throw new Error("Referências oficiais indisponíveis.");
       const userContent: PlannerUserContent = [
         {
           type: "text",
           text: JSON.stringify({
             produto: draft.product,
-            influenciadora: draft.influencer,
+            influenciadora: official?.profile ?? draft.influencer,
+            identidadeOficial: official ? { revisao: official.revision, regra: "Use exatamente esta identidade adulta, nome, aparência, personalidade, idioma, sotaque e estilo de fala. Não crie outra personagem; só varie a cena e o roteiro." } : undefined,
             pedidoDoCliente: {
               descricao: brief.description,
               formato: `${brief.format} (${FORMAT_RATIOS[brief.format]})`,
@@ -257,10 +284,11 @@ export async function handler(req: Request): Promise<Response> {
       if (referenceImage) userContent.push({ type: "image_url", image_url: { url: referenceImage, detail: "high" } });
 
       const result = await callPlanner([
-        { role: "system", content: SYSTEM_PROMPT },
+        { role: "system", content: SYSTEM_PROMPT + (official ? "\nIDENTIDADE OFICIAL: o perfil informado já foi aprovado. Preserve identidade, personalidade, idioma, sotaque e estilo de fala; nunca substitua por outro avatar." : "") },
         { role: "user", content: userContent },
       ]);
       const plan = readPlan(result.content, brief.durationSeconds);
+      if (official) plan["criadora"] = brandIdentityPlanFields(official.profile);
 
       await settleAiQuota(quota.reservation, result.tokens || 1800);
       await admin

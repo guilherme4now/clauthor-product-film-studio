@@ -13,6 +13,9 @@ import {
   INFLUENCER_VIDEO_NEGATIVE_PROMPT,
 } from "@/lib/influencer-photorealism-prompt";
 
+import { loadBrandInfluencerVersion } from "@/lib/branding/brand-influencer-identity.server";
+import { brandIdentityPlanFields } from "@/lib/branding/brand-influencer-identity";
+
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",
@@ -105,7 +108,7 @@ function toHiggsfieldImage(img: VeoInlineMedia | null): { base64: string; mimeTy
   return { base64: img.bytesBase64Encoded, mimeType: img.mimeType ?? "image/jpeg" };
 }
 
-async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia): Promise<string> {
+async function startVeoJob(prompt: string, durationSeconds: number, format: string, productImage: VeoInlineMedia, characterReference?: VeoInlineMedia): Promise<string> {
   const aspectRatio = (ASPECT_RATIOS[format] ?? "9:16") as "9:16" | "16:9";
   const negativePrompt = INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
@@ -117,6 +120,7 @@ async function startVeoJob(prompt: string, durationSeconds: number, format: stri
       durationSeconds,
       imageBase64: productImage.bytesBase64Encoded,
       imageMimeType: productImage.mimeType ?? "image/jpeg",
+      characterReference,
       negativePrompt,
       preferHighRes: true,
     });
@@ -168,14 +172,27 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     .eq("user_id", userId)
     .maybeSingle();
   if (draftError) throw draftError;
-  if (!draft?.product_image_path) {
+  const campaignBrief = campaign.brief as Record<string, unknown> | null;
+  const brandProjectId = campaignBrief?.["brandProjectId"];
+  const brandIdentityRevision = campaignBrief?.["brandIdentityRevision"];
+  const hasBrandSnapshot = brandProjectId !== undefined || brandIdentityRevision !== undefined;
+  let official = null;
+  if (hasBrandSnapshot) {
+    if (typeof brandProjectId !== "string" || typeof brandIdentityRevision !== "string" || typeof campaignBrief?.["productImagePath"] !== "string") {
+      return json({error:"Identidade oficial do roteiro inválida. Prepare um novo roteiro."},400);
+    }
+    try { official = await loadBrandInfluencerVersion(userId,brandProjectId,brandIdentityRevision); }
+    catch { return json({error:"A versão oficial usada no roteiro está indisponível. Prepare um novo roteiro."},400); }
+  }
+  const productPath = official ? String(campaignBrief?.["productImagePath"]) : draft?.product_image_path;
+  if (!productPath) {
     return json({ error: "Envie uma foto real e nítida do produto antes de gerar, para preservar a embalagem." }, 400);
   }
-  const productImage = await readReferenceImage(admin, userId, draft.product_image_path);
+  const productImage = await readReferenceImage(admin, userId, productPath);
   if (!productImage) return json({ error: "Não foi possível ler a foto do produto. Envie-a novamente." }, 400);
-  const influencerFaceImage = draft.reference_image_path
-    ? await readReferenceImage(admin, userId, draft.reference_image_path)
-    : null;
+  const facePath = official?.referencePath ?? draft?.reference_image_path;
+  const influencerFaceImage = facePath ? await readReferenceImage(admin, userId, facePath) : null;
+  if (official && !influencerFaceImage) return json({error:"A foto oficial da influencer não está disponível. Nenhum vídeo foi iniciado."},400);
 
   const { data: pricingRow, error: pricingError } = await admin
     .from("credit_pricing")
@@ -229,10 +246,11 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   };
 
   const prompt = buildInfluencerVideoPrompt({
-    plan: campaign.plan as Record<string, unknown> | null,
+    plan: official ? { ...(campaign.plan as Record<string, unknown> | null), criadora: brandIdentityPlanFields(official.profile) } : campaign.plan as Record<string, unknown> | null,
     brief: campaign.brief as Record<string, unknown> | null,
     durationSeconds,
     hasInfluencerReference: Boolean(influencerFaceImage),
+    officialSpeechStyle: official ? `${official.profile.languageAccent} · ${official.profile.speechStyle}` : undefined,
   });
   const format = String((campaign.brief as Record<string, unknown> | null)?.['format'] ?? "vertical");
 
@@ -244,6 +262,12 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
       (cause instanceof GatewayError && [400,401,403,404,422,429].includes(Number(cause.httpStatus)));
   };
   try {
+    if (official && influencerFaceImage) {
+      // Only the gateway path with explicit dual-reference support is allowed for official identities.
+      // Never fall back to a product-only request or a different duration.
+      try { operation = await startVeoJob(prompt,durationSeconds,format,productImage,influencerFaceImage); }
+      catch (err) { uncertainSubmission = !definiteRejection(err); throw err; }
+    } else {
     const hfConfig = await loadHiggsfieldConfig(admin);
     let primaryErr: unknown = null;
 
@@ -334,6 +358,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
     if (!operation) {
       throw primaryErr ?? new Error("Nenhum provedor de vídeo disponível no momento.");
+    }
     }
 
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")

@@ -22,9 +22,10 @@ interface Props {
   referencePath: string | null;
   onChange: (value: InfluencerAnswers) => void;
   onReferenceChange: (path: string | null) => void;
+  brandIdentity?: { name?: string; matches: boolean; busy: boolean; onSave: () => void; onRestore: () => void };
 }
 
-export function InfluencerProfileStep({ value, referencePath, onChange, onReferenceChange }: Props) {
+export function InfluencerProfileStep({ value, referencePath, onChange, onReferenceChange, brandIdentity }: Props) {
   const [savedList, setSavedList] = useState<SavedInfluencer[]>([]);
   const [savedNotice, setSavedNotice] = useState('');
   const runPortraitGen = useServerFn(generateInfluencerPortrait);
@@ -39,6 +40,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
   const [applyingPortrait, setApplyingPortrait] = useState(false);
 
   useEffect(() => {
+    if (brandIdentity) return;
     try {
       const raw = localStorage.getItem(SAVED_INFLUENCERS_KEY);
       if (raw) {
@@ -48,7 +50,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
     } catch {
       // Ignore invalid localStorage payload
     }
-  }, []);
+  }, [Boolean(brandIdentity)]);
 
   const persistSaved = (next: SavedInfluencer[]) => {
     setSavedList(next);
@@ -89,7 +91,23 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
 
   return (
     <div className="infl-step">
-      <div className="infl-saved-box">
+      {brandIdentity ? (
+        <div className="infl-saved-box">
+          <div className="infl-saved-head">
+            <div>
+              <strong><UserCheck size={14} /> {brandIdentity.name ? `Influencer oficial · ${brandIdentity.name}` : 'Defina a influencer oficial da marca'}</strong>
+              <p style={{fontSize:11,opacity:0.78}}>Salve nome, idade adulta, personalidade, idioma/sotaque, estilo de fala e uma foto autorizada. A referência e o perfil serão reutilizados nas novas campanhas; a voz sintetizada pode variar.</p>
+              {brandIdentity.name && <p role="status">{brandIdentity.matches ? 'Identidade oficial aplicada' : 'Alterações ainda não aplicadas à identidade oficial'}</p>}
+            </div>
+          </div>
+          <div style={{display:'flex',flexWrap:'wrap',gap:8}}>
+            {brandIdentity.name && !brandIdentity.matches && <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={brandIdentity.busy} onClick={brandIdentity.onRestore}>Restaurar identidade oficial</button>}
+            <button type="button" className="ds-btn ds-btn-primary ds-btn-sm" disabled={brandIdentity.busy || brandIdentity.matches} onClick={brandIdentity.onSave}>
+              <BookmarkCheck size={13}/> {brandIdentity.matches ? 'Identidade oficial salva' : brandIdentity.name ? 'Salvar nova versão oficial' : 'Salvar identidade oficial'}
+            </button>
+          </div>
+        </div>
+      ) : <div className="infl-saved-box">
         <div className="infl-saved-head">
           <div>
             <strong style={{ fontSize: 12, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -131,10 +149,10 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
         )}
 
         {savedNotice && <small style={{ color: '#6ee7b7', fontSize: 11.5 }}>{savedNotice}</small>}
-      </div>
+      </div>}
 
       <p className="infl-step-intro">
-        Escolha apenas o direcionamento principal. Os agentes completam nome, idade, aparência e estilo com base no produto e no público.
+        {brandIdentity ? 'Configure uma identidade única. Nome, idade, personalidade, idioma e estilo de fala são obrigatórios para salvar a embaixadora.' : 'Escolha apenas o direcionamento principal. Os agentes completam nome, idade, aparência e estilo com base no produto e no público.'}
       </p>
 
       <label className="time-exec-label" htmlFor="influencer-gender">
@@ -152,7 +170,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
         <TextField label="Idade" value={value.age} onChange={(v) => set('age', v)} type="number" placeholder="Escolher automaticamente" maxLength={3} optional />
       </div>
 
-      <details className="infl-advanced">
+      <details className="infl-advanced" open={brandIdentity ? true : undefined}>
         <summary>Personalizar aparência e jeito de falar <span>opcional</span></summary>
         <div className="infl-advanced-body">
           <div className="infl-grid">
@@ -177,7 +195,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
         path={referencePath}
         onChange={(path) => {
           onReferenceChange(path);
-          if (!path) set('realPersonAuthorized', false);
+          if (path !== referencePath) set('realPersonAuthorized', false);
         }}
       />
 
@@ -198,12 +216,14 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
             className="ds-btn ds-btn-primary ds-btn-sm"
             disabled={generatingPortrait}
             onClick={async () => {
+              if (referencePath && !value.realPersonAuthorized) { setPortraitError('Confirme a autorização da foto de referência antes de gerar.'); return; }
               setGeneratingPortrait(true);
               setPortraitError('');
               try {
                 let referenceImageDataUrl: string | undefined;
                 if (referencePath) {
                   const { data: blob } = await supabase.storage.from('squad-attachments').download(referencePath);
+                  if (!blob) throw new Error('Não foi possível carregar a foto de referência.');
                   if (blob) {
                     referenceImageDataUrl = await new Promise<string>((resolve, reject) => {
                       const reader = new FileReader();
@@ -226,7 +246,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
                 const res = await runPortraitGen({
                   data: {
                     referenceImageDataUrl,
-                    personaDescription: personaParts.join(', ') || undefined,
+                    personaDescription: personaParts.join(', ').slice(0,800) || undefined,
                     scene: portraitScene.trim() || undefined,
                     lighting: portraitLighting,
                     cameraFraming: portraitFraming,
@@ -341,7 +361,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
                   }
                 }}
               >
-                {applyingPortrait ? <LoaderCircle size={12} className="ms-spinner" /> : <Check size={12} />} Usar como rosto oficial
+                {applyingPortrait ? <LoaderCircle size={12} className="ms-spinner" /> : <Check size={12} />} {brandIdentity ? 'Usar esta foto como referência' : 'Usar como rosto oficial'}
               </button>
               <a
                 href={portraitPreview}

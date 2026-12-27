@@ -13,6 +13,8 @@ export interface OmniVideoSubmitParams {
   durationSeconds?: number;
   imageBase64?: string;
   imageMimeType?: string;
+  /** Optional official character image; must never be dropped in a fallback. */
+  characterReference?: VeoInlineMedia;
   negativePrompt?: string;
   systemInstruction?: string;
   preferHighRes?: boolean;
@@ -51,9 +53,13 @@ function buildOmniInput(params: OmniVideoSubmitParams): OmniVideoInput {
         data: params.imageBase64,
         mime_type: params.imageMimeType || "image/jpeg",
       },
+      ...(params.characterReference ? [{
+        type: "image" as const, data: params.characterReference.bytesBase64Encoded,
+        mime_type: params.characterReference.mimeType || "image/jpeg",
+      }] : []),
       {
         type: "text",
-        text: cleanPrompt,
+        text: params.characterReference ? `Image 1 = exact product. Image 2 = official presenter identity. Use both as separate references in the same natural scene. ${cleanPrompt}` : cleanPrompt,
       },
     ];
   }
@@ -69,6 +75,9 @@ function buildOmniInput(params: OmniVideoSubmitParams): OmniVideoInput {
 export async function submitOmniFirstVideo(
   params: OmniVideoSubmitParams,
 ): Promise<OmniVideoSubmitResult> {
+  if (params.characterReference && (!params.imageBase64 || !params.characterReference.bytesBase64Encoded || params.durationSeconds !== 8)) {
+    throw new Error("As duas referências e duração de 8 segundos são obrigatórias para a influencer oficial.");
+  }
   const durationSec = Math.max(4, Math.min(10, Math.round(params.durationSeconds ?? 6)));
   const omniModel = getPrimaryOmniVideoModel();
   const omniInput = buildOmniInput(params);
@@ -94,8 +103,10 @@ export async function submitOmniFirstVideo(
       if (job?.id) {
         return { jobId: job.id, model: omniModel, resolution };
       }
+      if (params.characterReference) throw new Error("O motor não confirmou o identificador do vídeo.");
     } catch (err) {
-      if (err instanceof PaymentRequiredError || err instanceof RateLimitError) {
+      if (err instanceof PaymentRequiredError || err instanceof RateLimitError ||
+        (params.characterReference && !(err instanceof GatewayError && [400, 422].includes(Number(err.httpStatus))))) {
         throw err;
       }
       lastError = err;
@@ -126,6 +137,31 @@ export async function submitOmniFirstVideo(
           { model: "google/veo-3.1-lite", resolution: "720p", durationSeconds: 6 },
         ];
 
+  if (params.characterReference && inlineImage) {
+    // SDK VeoReferenceInstance accepts two assets and requires 8 seconds.
+    // Don't silently fall back to a first-frame-only or shorter clip.
+    for (const resolution of resOrder) {
+      try {
+        const job = await generateVideo({
+          model: "google/veo-3.1-fast",
+          instances: [{ prompt: `First reference = exact product. Second reference = official presenter. ${params.prompt}`,
+            referenceImages: [
+              { image: inlineImage, referenceType: "asset" },
+              { image: params.characterReference, referenceType: "asset" },
+            ],
+          }],
+          parameters: { aspectRatio: params.aspectRatio, durationSeconds: 8, resolution, sampleCount: 1,
+            ...(params.negativePrompt ? {negativePrompt:params.negativePrompt} : {}) },
+        });
+        if (job?.id) return { jobId:job.id, model:"google/veo-3.1-fast", resolution };
+        throw new Error("O motor não confirmou o identificador do vídeo.");
+      } catch (err) {
+        if (!(err instanceof GatewayError && [400,422].includes(Number(err.httpStatus)))) throw err;
+        lastError = err;
+      }
+    }
+    throw lastError ?? new Error("Nenhum motor compatível com as duas referências respondeu.");
+  }
   for (const attempt of veoAttempts) {
     try {
       const parameters =
