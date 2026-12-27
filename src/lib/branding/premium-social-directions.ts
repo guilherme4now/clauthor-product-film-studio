@@ -30,8 +30,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#101e2c",
     "accent": "#d4bb86",
     "foreground": "#f2e8d6",
-    "font": "serif",
-    "direction": "Escritório jurídico, metáforas patrimoniais em miniatura 3D, azul petróleo e latão, contraste editorial",
+    "font": "Serif editorial de alto contraste + sans limpa, destaque latão",
+    "direction": "Escritório jurídico, metáforas patrimoniais em miniatura 3D, azul petróleo e latão, contraste editorial; serif editorial de alto contraste com termos em dourado, microtipografia sans, composição sóbria, grandes títulos em 2–4 linhas, alternar alinhamento. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Imóvel no patrimônio pessoal?",
@@ -130,8 +130,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#22242a",
     "accent": "#f6c72e",
     "foreground": "#fff8de",
-    "font": "condensed",
-    "direction": "Amarelo industrial, preto grafite, caminhões em 3D realista, recortes diagonais, curvas de rota",
+    "font": "Display sans condensada industrial extra-bold",
+    "direction": "Amarelo industrial, preto grafite, caminhões em 3D realista, recortes diagonais, curvas de rota; display condensada industrial pesada, palavras em amarelo, diagonais, impactante e legível. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Da estrada ao destino",
@@ -231,8 +231,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#17191b",
     "accent": "#ffd02a",
     "foreground": "#f9f8f2",
-    "font": "bold",
-    "direction": "Amarelo de segurança, grafite e branco, arquitetura monumental, capacetes, tipografia geométrica",
+    "font": "Sans geométrica monumental extra-bold",
+    "direction": "Amarelo de segurança, grafite e branco, arquitetura monumental, capacetes, tipografia geométrica; sans geométrica extra-bold, escala monumental, linhas arquitetônicas, destaques amarelos. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Projetos que ganham forma",
@@ -332,8 +332,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#18191d",
     "accent": "#ff7931",
     "foreground": "#faf3eb",
-    "font": "condensed",
-    "direction": "Academia preta e laranja, iluminação de cinema, atletas reais, formas 3D esportivas e tipografia condensada",
+    "font": "Display condensada atlética extra-bold e inclinada",
+    "direction": "Academia preta e laranja, iluminação de cinema, atletas reais, formas 3D esportivas e tipografia condensada; display condensada atlética, letras em caixa alta pretas brancas e laranja, títulos em diagonal ou laterais, energia. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Sua força, seu ritmo",
@@ -433,8 +433,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#202322",
     "accent": "#ff642e",
     "foreground": "#fff5e9",
-    "font": "bold",
-    "direction": "Arquitetura residencial premium, laranja queimado e carvão, recortes de maquete e fotografias arquitetônicas realistas",
+    "font": "Sans geométrica arquitetônica, contraste de peso",
+    "direction": "Arquitetura residencial premium, laranja queimado e carvão, recortes de maquete e fotografias arquitetônicas realistas; sans geométrica arquitetônica, linhas de grade, contraste de peso e escala, títulos elegantes e integrados à fotografia. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Uma visão ganha forma",
@@ -540,8 +540,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#50157b",
     "accent": "#ffdc32",
     "foreground": "#fff8f3",
-    "font": "rounded",
-    "direction": "Roxo vibrante e amarelo tropical, produto 3D apetitosa fotografia macro, formas curvas e tipografia divertida",
+    "font": "Display arredondada bold, lettering lúdico",
+    "direction": "Roxo vibrante e amarelo tropical, produto 3D apetitosa fotografia macro, formas curvas e tipografia divertida; display arredondada bold, lúdica roxo-amarelo, acentos gráficos fluidos, tipografia de produto em camadas. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Pausa com sabor",
@@ -643,8 +643,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#17171a",
     "accent": "#e64636",
     "foreground": "#f7f1e9",
-    "font": "bold",
-    "direction": "Preto carvão, branco e vermelho vermelhão, fotografia japonesa macro, composição minimalista e recortes 3D",
+    "font": "Display condensada moderna + serif editorial",
+    "direction": "Preto carvão, branco e vermelho vermelhão, fotografia japonesa macro, composição minimalista e recortes 3D; sans display condensada e serif editorial japonesa contemporânea, vermelho e branco, fotográfico e minimalista (sem escrita japonesa inventada). Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Uma mesa de sabores",
@@ -745,8 +745,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#17191b",
     "accent": "#cf9d5f",
     "foreground": "#f8efdd",
-    "font": "serif",
-    "direction": "Gastronomia de luxo, carvão e bronze, iluminação lateral dramática, textura de pedra e tipografia serifada",
+    "font": "Serif editorial de alto contraste, refinada",
+    "direction": "Gastronomia de luxo, carvão e bronze, iluminação lateral dramática, textura de pedra e tipografia serifada; serif editorial de alto contraste, tracking sofisticado, champanhe e bronze, gastronomia luxuosa. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Uma mesa de possibilidades",
@@ -846,8 +846,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#251d19",
     "accent": "#f27937",
     "foreground": "#fff2dd",
-    "font": "serif",
-    "direction": "Restaurante contemporâneo acolhedor, laranja terroso e preto, comida em close e cenas reais de convivência",
+    "font": "Serif editorial acolhedora + sans humanista",
+    "direction": "Restaurante contemporâneo acolhedor, laranja terroso e preto, comida em close e cenas reais de convivência; serif editorial acolhedora e sans humanista, destaques laranja-terra e creme, alternância de posição. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "O prazer de estar à mesa",
@@ -947,8 +947,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#211b18",
     "accent": "#d34a32",
     "foreground": "#fff1dc",
-    "font": "condensed",
-    "direction": "Açougue premium, preto, vermelho e madeira, fotografia macro de carnes e brasa, tipografia condensada",
+    "font": "Display condensada de pôster, textura discreta",
+    "direction": "Açougue premium, preto, vermelho e madeira, fotografia macro de carnes e brasa, tipografia condensada; display condensada de pôster robusta com textura discreta, vermelho e creme, produto em close. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Grelha em foco",
@@ -1048,8 +1048,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#221d19",
     "accent": "#ffbd39",
     "foreground": "#fff4de",
-    "font": "condensed",
-    "direction": "Pub dourado e carvão, retratos descontraídos, petiscos, bebidas sem marca e letras robustas",
+    "font": "Sans condensada robusta, contraste dourado",
+    "direction": "Pub dourado e carvão, retratos descontraídos, petiscos, bebidas sem marca e letras robustas; sans condensada robusta, destaque amarelo/dourado, personalidade de pub com alto contraste. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Encontro marcado",
@@ -1149,8 +1149,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#85291e",
     "accent": "#f8ac45",
     "foreground": "#fff2df",
-    "font": "bold",
-    "direction": "Terracota e vermelho, pizza artesanal em 3D realista, caixas kraft neutras, fotografia de produto quente",
+    "font": "Display condensada robusta + lettering editorial",
+    "direction": "Terracota e vermelho, pizza artesanal em 3D realista, caixas kraft neutras, fotografia de produto quente; display condensada robusta e lettering editorial, terracota, creme, laranja, sobreposição gostosa e dinâmica. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "O momento da pizza",
@@ -1250,8 +1250,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#d9531d",
     "accent": "#ffb04d",
     "foreground": "#fff8ed",
-    "font": "condensed",
-    "direction": "Laranja mandarina, frango frito coreano caramelizado, molhos e migalhas suspensas, volume 3D e tipografia grande",
+    "font": "Display condensada extra-bold levemente inclinada",
+    "direction": "Laranja mandarina, frango frito coreano caramelizado, molhos e migalhas suspensas, volume 3D e tipografia grande; display condensada extra-bold levemente inclinada, laranja e creme, crocância visual com recortes e formas. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Crocância em movimento",
@@ -1350,8 +1350,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
     "background": "#b84d24",
     "accent": "#f9a449",
     "foreground": "#fff8eb",
-    "font": "rounded",
-    "direction": "Laranja pêssego e branco, fotografia imobiliária clara, famílias reais, maquetes 3D de casas",
+    "font": "Sans geométrica arredondada + serif editorial suave",
+    "direction": "Laranja pêssego e branco, fotografia imobiliária clara, famílias reais, maquetes 3D de casas; sans geométrica arredondada moderna e serif editorial suave, branco e laranja, composições claras e acolhedoras. Hierarquia tipográfica integrada à fotografia: manchetes expressivas, contraste de pesos e cor, escala variável e respiro; evitar texto em faixa retangular genérica. Composições originais, acentuação correta, sem marca externa.",
     "posts": [
       {
         "title": "Seu sonho merece o primeiro passo",
@@ -1450,7 +1450,7 @@ export function premiumPostDirection(segment: string, index: number, collectionI
   const concept = board.posts[slot];
   const refSlot = slot % board.referenceCount;
   return { board, concept, referenceId: premiumAssetId(board, refSlot), previewUrl: premiumAssetUrl(board, refSlot),
-    composition: ['Hero editorial com foco central e título em faixa superior', 'Composição dividida assimétrica com fotografia dominante', 'Close macro e título de alto contraste', 'Recorte editorial com fundo gráfico e volume 3D', 'Imagem de página inteira com gradiente suave e texto claro'][slot % 5] };
+    composition: ['Fotografia de página inteira com manchete expressiva integrada ao cenário e contraste cromático', 'Composição assimétrica, título escalonado em pesos contrastantes e fotografia dominante', 'Close macro com manchete de alta hierarquia em espaço negativo', 'Recorte editorial em camadas, palavra-chave em escala monumental e elemento 3D', 'Imagem imersiva, tipografia lateral ou central com contraste e margens de segurança'][slot % 5] };
 }
 export function isBundledPremiumAssetUrl(url: string): boolean {
   return PREMIUM_SOCIAL_BOARDS.some(board => Array.from({length: board.referenceCount}, (_, i) => premiumAssetUrl(board, i)).includes(url));
