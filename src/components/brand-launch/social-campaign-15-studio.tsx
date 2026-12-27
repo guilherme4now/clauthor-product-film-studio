@@ -18,6 +18,8 @@ import {
 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { evaluateBrandConsistency } from '@/lib/branding/brand-consistency-checker';
+import { loadSocialCampaignDraftFn, saveSocialCampaignDraftFn } from '@/lib/branding/social-campaign-draft.functions';
+import { mergePendingSocialMatrix, serializeSocialCampaignDraft, type SocialCampaignDraft, type ArtVersionRecord } from '@/lib/branding/social-campaign-draft';
 import {
   SOCIAL_CAMPAIGN_FORMATS,
   SOCIAL_FORMAT_LABELS,
@@ -60,13 +62,6 @@ const btnGhost =
 
 type CampaignChannelPreset = 'all' | 'feed' | 'story' | 'reels' | 'carrossel';
 
-type ArtVersionRecord = {
-  version: number;
-  imageUrl: string;
-  assetId?: string | null;
-  at: string;
-};
-
 function triggerDownload(content: string, mime: string, fileName: string) {
   const blob = new Blob([content], { type: mime });
   const url = URL.createObjectURL(blob);
@@ -98,6 +93,16 @@ export function SocialCampaign15Studio({
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
   const runEnhanceCopy = useServerFn(enhanceSocialPostCopyFn);
+  const loadDraft = useServerFn(loadSocialCampaignDraftFn);
+  const saveDraft = useServerFn(saveSocialCampaignDraftFn);
+  const draftApi = useRef({ loadDraft, saveDraft });
+  draftApi.current = { loadDraft, saveDraft };
+  const [draftStatus, setDraftStatus] = useState<'loading'|'ready'|'saving'|'saved'|'error'|'load_error'>('loading');
+  const [loadAttempt, setLoadAttempt] = useState(0);
+  const savedSnapshot = useRef('');
+  const queuedSnapshot = useRef<string | null>(null);
+  const saveQueue = useRef<Promise<void>>(Promise.resolve());
+  const [draftDnaVersion, setDraftDnaVersion] = useState(dna.version);
   const { entitlement, setEntitlement, downloadLockError, requestAuthorizedDownload } =
     useBrandingEntitlement();
 
@@ -145,15 +150,81 @@ export function SocialCampaign15Studio({
 
   useEffect(() => {
     let active = true;
+    setDraftStatus('loading');
+    void draftApi.current.loadDraft({ data: { projectId } }).then(draft => {
+      if (!active) return;
+      if (draft) {
+        setSegment(draft.segment);
+        setCampaignTheme(draft.campaignTheme);
+        setChannelPreset(draft.channelPreset);
+        setArtQuantity(draft.artQuantity);
+        setToneOfVoice(draft.toneOfVoice);
+        setIncludeHashtags(draft.includeHashtags);
+        setSelectedCollectionId(draft.selectedCollectionId);
+        setBusinessFactsRaw(draft.businessFactsRaw);
+        setDraftDnaVersion(draft.dnaVersion);
+        setItems(draft.items);
+        setVersionHistory(Object.fromEntries(Object.entries(draft.versionHistory).map(([id, versions]) =>
+          [id, versions.map(version => ({ ...version, imageUrl: version.imageUrl ?? '' }))])));
+      }
+      setDraftStatus('ready');
+    }).catch(() => { if (active) setDraftStatus('load_error'); });
+    return () => { active = false; };
+  }, [projectId, loadAttempt]);
+
+  const draft = useMemo<SocialCampaignDraft>(() => ({
+    schemaVersion: 1, dnaVersion: draftDnaVersion, segment, campaignTheme,
+    channelPreset, artQuantity, toneOfVoice, includeHashtags, selectedCollectionId,
+    businessFactsRaw, items, versionHistory,
+  }), [draftDnaVersion, segment, campaignTheme, channelPreset, artQuantity, toneOfVoice,
+    includeHashtags, selectedCollectionId, businessFactsRaw, items, versionHistory]);
+
+  const persistDraft = useCallback((snapshot: SocialCampaignDraft) => {
+    let normalized: SocialCampaignDraft;
+    try { normalized = serializeSocialCampaignDraft(snapshot); }
+    catch { setDraftStatus('error'); return; }
+    const serialized = JSON.stringify(normalized);
+    if (serialized === queuedSnapshot.current || (queuedSnapshot.current === null && serialized === savedSnapshot.current)) return;
+    queuedSnapshot.current = serialized;
+    setDraftStatus('saving');
+    saveQueue.current = saveQueue.current.catch(() => {}).then(async () => {
+      try {
+        if (serialized !== savedSnapshot.current) {
+          const result = await draftApi.current.saveDraft({ data: { projectId, draft: normalized } });
+          if (!result.saved) throw new Error('Salvamento não confirmado.');
+          savedSnapshot.current = serialized;
+        }
+        if (queuedSnapshot.current === serialized) { queuedSnapshot.current = null; setDraftStatus('saved'); }
+      } catch {
+        if (queuedSnapshot.current === serialized) { queuedSnapshot.current = null; setDraftStatus('error'); }
+      }
+    });
+  }, [projectId]);
+
+  const canEditDraft = draftStatus !== 'loading' && draftStatus !== 'load_error';
+  const latestDraft = useRef({ canEditDraft, draft });
+  latestDraft.current = { canEditDraft, draft };
+  useEffect(() => () => {
+    if (latestDraft.current.canEditDraft) persistDraft(latestDraft.current.draft);
+  }, [persistDraft]);
+  useEffect(() => {
+    if (!canEditDraft) return;
+    const timeout = window.setTimeout(() => persistDraft(draft), 500);
+    return () => window.clearTimeout(timeout);
+  }, [canEditDraft, draft, persistDraft]);
+
+  useEffect(() => {
+    if (!canEditDraft) return;
+    let active = true;
     void fetchCollections({ data: { segment: segmentProfile.label } })
       .then((res) => {
         if (!active) return;
         setCollections(res.collections);
-        setSelectedCollectionId(current => res.collections.some(c => c.id === current) ? current : res.collections[0]?.id ?? '');
+        setSelectedCollectionId(current => current || res.collections[0]?.id || '');
       })
-      .catch(() => { if (active) { setCollections([]); setSelectedCollectionId(''); } });
+      .catch(() => { if (active) { setCollections([]); } });
     return () => { active = false; };
-  }, [fetchCollections, segmentProfile.label]);
+  }, [fetchCollections, segmentProfile.label, canEditDraft]);
 
   const effectiveVisualDirection = useMemo(() => {
     const savedRefs = readSavedReferenceSummary(projectId);
@@ -202,12 +273,9 @@ export function SocialCampaign15Studio({
               : nextChannel === 'carrossel'
                 ? 'feed-1-1'
                 : null;
-      setItems(
-        base.map((it) => ({
-          ...it,
-          format: formatOverride ?? it.format,
-        })),
-      );
+      setItems(current => mergePendingSocialMatrix(current,
+        base.map((it) => ({ ...it, format: formatOverride ?? it.format }))));
+      setDraftDnaVersion(dna.version);
     },
     [dna, segment, selectedCollectionId, toneOfVoice, includeHashtags, effectiveVisualDirection, channelPreset, businessFactsRaw],
   );
@@ -228,8 +296,11 @@ export function SocialCampaign15Studio({
     setItems((prev) =>
       prev.map((item) => {
         if (item.id !== id) return item;
-        const merged = { ...item, ...patch };
-        const report = evaluateBrandConsistency({
+        const changed = Object.entries(patch).some(([key, value]) =>
+          key !== 'approvalStatus' && key !== 'consistencyReport' && key !== 'brandAdherenceScore' &&
+          item[key as keyof SocialCampaignPostItem] !== value);
+        const merged = { ...item, ...patch, ...(changed ? { approvalStatus: 'pending' as const } : {}) };
+        const report = patch.consistencyReport ?? evaluateBrandConsistency({
           dna,
           usedColors: dna.colorPalette.map((c) => c.hex),
           backgroundColor: dna.colors?.background || dna.colorPalette[1]?.hex,
@@ -237,8 +308,8 @@ export function SocialCampaign15Studio({
           usedFonts: [dna.typography.headings, dna.typography.body],
           hasLogo: Boolean(brandLogoUrl),
           format: merged.format,
-          artText: merged.artText,
-          captionText: merged.caption,
+          artText: [merged.artText, merged.subtitle].join(' '),
+          captionText: [merged.caption, merged.cta, merged.hook, merged.shortVariation, merged.storyVariation, ...merged.hashtags].join(' '),
           visualDirectionUsed: effectiveVisualDirection || dna.visualDirection,
           knownBusinessFacts: businessFactsRaw
             .split('\n')
@@ -247,6 +318,7 @@ export function SocialCampaign15Studio({
         });
         return {
           ...merged,
+          approvalStatus: merged.approvalStatus === 'approved' && (!merged.imageUrl || !report.passed) ? 'pending' : merged.approvalStatus,
           brandAdherenceScore: report.score,
           consistencyReport: report,
         };
@@ -278,6 +350,9 @@ export function SocialCampaign15Studio({
     editInstruction?: string,
   ): Promise<string | null> => {
     if (inFlightIds.current.size > 0) return null;
+    if (draftDnaVersion !== dna.version) { setError('O DNA mudou. Atualize o planejamento antes de gerar novas artes.'); return null; }
+    if (item.generatedAssetId && !item.imageUrl) { setError('A imagem salva está indisponível. Recarregue a campanha antes de gerar novamente.'); return null; }
+
     if (editInstruction && !item.generatedAssetId) { setError('Esta versão não tem uma imagem original disponível para edição por IA. Use o Canvas.'); return null; }
 
     const currentVarCount = getItemVariationCount(item.id);
@@ -294,6 +369,7 @@ export function SocialCampaign15Studio({
       const res = await runGenerateArt({
         data: {
           projectId,
+          expectedDnaVersion: draftDnaVersion,
           campaignSegment: segment,
           collectionId: selectedCollection?.id,
           visualDirectionDoc: effectiveVisualDirection,
@@ -425,7 +501,7 @@ export function SocialCampaign15Studio({
     }
   };
 
-  const missingItems = visibleItems.filter(item => !item.imageUrl);
+  const missingItems = visibleItems.filter(item => !item.imageUrl && !item.generatedAssetId);
   const handleGenerateMissing = async () => {
     if (batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
     batchInFlight.current = true;
@@ -451,7 +527,7 @@ export function SocialCampaign15Studio({
         (acc, it) => ({
           spent: acc.spent + it.estimatedCostUsd,
           saved: acc.saved + it.savedCostUsd,
-          approved: acc.approved + (it.approvalStatus === 'approved' ? 1 : 0),
+          approved: acc.approved + (it.imageUrl && it.approvalStatus === 'approved' ? 1 : 0),
         }),
         { spent: 0, saved: 0, approved: 0 },
       ),
@@ -460,8 +536,23 @@ export function SocialCampaign15Studio({
   const slug = (dna.brandName || dna.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
   const activeCanvasItem = canvasArtId ? items.find((i) => i.id === canvasArtId) ?? null : null;
 
+  if (!canEditDraft) return (
+    <div className="rounded-xl border border-white/10 p-4 text-sm text-white/80" role="status">
+      {draftStatus === 'loading' ? 'Recuperando campanha salva…' : <>
+        Não foi possível recuperar a campanha. Nenhuma arte foi substituída.
+        <button type="button" className={btnGhost + ' ml-2'} onClick={() => setLoadAttempt(n => n + 1)}>Tentar novamente</button>
+      </>}
+    </div>
+  );
   return (
     <div className="space-y-4">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/65" role="status">
+        <span>{draftStatus === 'saving' ? 'Salvando campanha…' : draftStatus === 'saved' ? 'Campanha salva no projeto' : draftStatus === 'error' ? 'Não foi possível salvar. Tente novamente antes de sair.' : 'Campanha em edição'}</span>
+        <button type="button" className={btnGhost} disabled={draftStatus === 'saving'} onClick={() => persistDraft(draft)}>Salvar campanha</button>
+      </div>
+      {draftDnaVersion !== dna.version && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-200">O DNA da marca foi atualizado. As artes existentes foram preservadas. Atualize o planejamento antes de gerar outras artes.
+        <button type="button" className={btnGhost + ' ml-2'} disabled={Boolean(busyId) || batchRunning} onClick={() => rebuildMatrix()}>Atualizar planejamento</button>
+      </p>}
       <BrandingEntitlementBar
         entitlement={entitlement}
         operationCost={1}
@@ -478,7 +569,7 @@ export function SocialCampaign15Studio({
             </h2>
             <p className="mt-0.5 text-xs text-white/60">
               Escolha segmento, tema, formato (Feed, Story, Reels, Carrossel), quantidade (1–15) e tom de voz.
-              Todas as artes seguem as referências enviadas e você pode editar ou refazer cada arte individualmente (máx. 2 variações por arte).
+              O briefing usa o DNA e as referências escolhidas. A nota verifica o planejamento; revise a imagem final, texto e produto antes de aprovar. Você pode refazer cada arte individualmente (máx. 2 variações).
             </p>
           </div>
           <div className="flex flex-wrap gap-1.5">
@@ -553,7 +644,7 @@ export function SocialCampaign15Studio({
               onChange={(e) => {
                 const nextSeg = e.target.value as BrandingSegmentId;
                 if (nextSeg === segment) return;
-                if (items.some(item => item.imageUrl) && !window.confirm('Trocar de segmento prepara outra matriz. As artes já geradas permanecem no histórico. Continuar?')) return;
+                if (items.some(item => item.imageUrl || item.generatedAssetId)) { setError('Esta campanha contém artes prontas. Preserve-as antes de trocar o segmento.'); return; }
                 const profile = BRANDING_SEGMENT_PROFILES[nextSeg];
                 setSegment(nextSeg);
                 setCollections([]);
@@ -572,6 +663,7 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Tema da campanha</span>
             <input
               value={campaignTheme}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => setCampaignTheme(e.target.value)}
               placeholder="Ex.: Lançamento de cardápio"
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
@@ -602,6 +694,7 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Quantidade de artes ({artQuantity} de 15)</span>
             <select
               value={artQuantity}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => setArtQuantity(Number(e.target.value))}
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
@@ -641,7 +734,7 @@ export function SocialCampaign15Studio({
               value={selectedCollectionId}
               disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => {
-                if (items.some(item => item.imageUrl) && !window.confirm('Escolher outra direção prepara uma nova matriz. Continuar?')) return;
+                if (items.some(item => item.imageUrl || item.generatedAssetId)) { setError('Esta campanha contém artes prontas. A direção visual foi preservada.'); return; }
                 setSelectedCollectionId(e.target.value);
                 const col = collections.find((c) => c.id === e.target.value);
                 rebuildMatrix(toneOfVoice, includeHashtags, col?.visualDirectionDoc, channelPreset, segment, e.target.value);
@@ -675,6 +768,7 @@ export function SocialCampaign15Studio({
               <input
                 type="checkbox"
                 checked={consentForLibrary}
+                disabled={batchRunning || Boolean(busyId)}
                 onChange={(e) => setConsentForLibrary(e.target.checked)}
                 className="h-3.5 w-3.5 accent-[#E5484D]"
               />
@@ -690,6 +784,7 @@ export function SocialCampaign15Studio({
           <textarea
             rows={2}
             value={businessFactsRaw}
+            disabled={batchRunning || Boolean(busyId)}
             onChange={(e) => setBusinessFactsRaw(e.target.value)}
             placeholder={`Ex.: ${segmentProfile.defaultServices[0]?.title}. Atendimento com agendamento.`}
             className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-xs text-white"
@@ -776,7 +871,7 @@ export function SocialCampaign15Studio({
           {visibleItems.map((item) => {
             const usedVariations = getItemVariationCount(item.id);
             const limitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
-            const history = versionHistory[item.id] ?? [];
+            const history = (versionHistory[item.id] ?? []).filter(version => Boolean(version.imageUrl));
             const isComparing = comparingId === item.id && history.length >= 2;
             const prevVersion = history.length >= 2 ? history[history.length - 2] : null;
 
@@ -807,14 +902,14 @@ export function SocialCampaign15Studio({
                       <GenerationCacheBadge state={item.generationStatus} />
                     )}
                     <span
-                      title={item.consistencyReport.plainLanguageSummary}
+                      title={'Validação do briefing, não da imagem final. ' + item.consistencyReport.plainLanguageSummary}
                       className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[10px] font-semibold ${
                         item.consistencyReport.passed
                           ? 'border-emerald-400/35 bg-emerald-500/15 text-emerald-200'
                           : 'border-amber-400/35 bg-amber-500/15 text-amber-200'
                       }`}
                     >
-                      <ShieldCheck size={11} /> Marca {item.brandAdherenceScore}/100
+                      <ShieldCheck size={11} /> Briefing {item.brandAdherenceScore}/100
                     </span>
                   </div>
                 </div>
@@ -828,6 +923,7 @@ export function SocialCampaign15Studio({
                   />
                   <select
                     value={item.format}
+                    disabled={Boolean(item.imageUrl || item.generatedAssetId) || batchRunning || Boolean(busyId)}
                     onChange={(e) =>
                       updateItem(item.id, { format: e.target.value as SocialCampaignFormat })
                     }
@@ -943,11 +1039,11 @@ export function SocialCampaign15Studio({
                       <button
                         type="button"
                         className={btnPrimary}
-                        disabled={batchRunning || Boolean(busyId)}
+                        disabled={batchRunning || Boolean(busyId) || Boolean(item.generatedAssetId)}
                         onClick={() => void handleGenerateOne(item, false)}
                       >
                         {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                        Gerar arte (1 crédito)
+                        {item.generatedAssetId ? 'Arte salva indisponível' : 'Gerar arte (1 crédito)'}
                       </button>
                     ) : (
                       <button
@@ -992,7 +1088,7 @@ export function SocialCampaign15Studio({
                     <button
                       type="button"
                       className={btnGhost}
-                      disabled={busyId === `copy-${item.id}`}
+                      disabled={Boolean(busyId) || batchRunning}
                       onClick={() => void handleEnhanceCopy(item)}
                     >
                       {busyId === `copy-${item.id}` ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
@@ -1004,6 +1100,7 @@ export function SocialCampaign15Studio({
                     <button
                       type="button"
                       className={`${btnGhost} ${item.approvalStatus === 'approved' ? 'border-emerald-400/50 bg-emerald-500/20 text-emerald-100' : ''}`}
+                      disabled={!item.imageUrl || !item.consistencyReport.passed || Boolean(busyId) || batchRunning}
                       onClick={() => updateItem(item.id, { approvalStatus: 'approved' })}
                     >
                       <Check size={11} className="text-emerald-300" /> Aprovar

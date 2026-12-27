@@ -198,6 +198,7 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     z
       .object({
         projectId: z.string().min(1).max(80),
+        expectedDnaVersion: z.number().int().nonnegative().optional(),
         campaignSegment: z.enum(BRANDING_SEGMENT_IDS).optional(),
         collectionId: z.string().max(80).optional(),
         visualDirectionDoc: z.string().max(2400).optional(),
@@ -239,6 +240,9 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     const repo = getServerBrandRepository();
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de gerar artes sociais.');
+    if (data.expectedDnaVersion !== undefined && dna.version !== data.expectedDnaVersion) {
+      throw new Error('O DNA da marca foi atualizado. Recarregue a campanha e revise o planejamento antes de gerar.');
+    }
 
     const campaignDna = data.campaignSegment
       ? { ...dna, segment: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label, category: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label }

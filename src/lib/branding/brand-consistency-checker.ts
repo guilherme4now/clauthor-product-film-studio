@@ -300,12 +300,15 @@ export function evaluateBrandConsistency(input: ConsistencyCheckInput): BrandCon
     return clean.length >= 2 && combinedNorm.includes(clean);
   });
 
-  const factsNorm = norm((input.knownBusinessFacts ?? []).join(' '));
-  const inventedPrice =
-    dna.socialRules?.doNotInventData !== false &&
-    /r\$\s*\d+|\b\d{1,2}%\s*(off|de desconto)\b/i.test(combinedText) &&
-    !factsNorm.includes('r$') &&
-    !factsNorm.includes('%');
+  // Validate each explicit monetary amount and percentage, not merely the existence
+  // of some price/discount anywhere in the supplied facts.
+  const extractClaims = (value: string) => Array.from(
+    norm(value).matchAll(/r\$\s*\d+(?:[.,]\d+)*|\b\d+(?:[.,]\d+)?\s*%/g),
+    match => match[0].replace(/\s+/g, ''),
+  );
+  const confirmedClaims = new Set(extractClaims((input.knownBusinessFacts ?? []).join(' ')));
+  const inventedPrice = dna.socialRules?.doNotInventData !== false &&
+    extractClaims(combinedText).some(claim => !confirmedClaims.has(claim));
 
   let forbiddenScore = 100;
   if (hitForbiddenWord) {
@@ -356,8 +359,8 @@ export function evaluateBrandConsistency(input: ConsistencyCheckInput): BrandCon
   const passed = issues.length === 0 && avgScore >= 75;
 
   const plainLanguageSummary = passed
-    ? `Peça consistente com a marca (${avgScore}/100): paleta, tipografia, contraste e regras do Brand DNA estão alinhados.`
-    : `A peça atingiu ${avgScore}/100 e precisa de ajustes antes da publicação: ${[...issues, ...warnings].slice(0, 2).join(' ')}`;
+    ? `Briefing consistente com a marca (${avgScore}/100): paleta, tipografia, contraste e regras do Brand DNA estão alinhados.`
+    : `O briefing atingiu ${avgScore}/100 e precisa de ajustes antes da publicação: ${[...issues, ...warnings].slice(0, 2).join(' ')}`;
 
   return {
     score: avgScore,

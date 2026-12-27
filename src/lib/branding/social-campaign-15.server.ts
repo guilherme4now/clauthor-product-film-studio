@@ -200,6 +200,26 @@ export async function generateSocialCampaignArtServer(input: {
   ].join(' ');
   const aspect = FORMAT_TO_ASPECT[input.post.format];
 
+  const consistencyReport = evaluateBrandConsistency({
+    dna: input.dna,
+    usedColors: input.dna.colorPalette.map((c) => c.hex),
+    backgroundColor: input.dna.colors?.background || input.dna.colorPalette[1]?.hex,
+    textColor: input.dna.colors?.text || input.dna.colorPalette[0]?.hex,
+    usedFonts: [input.dna.typography.headings, input.dna.typography.body],
+    hasLogo: Boolean(logo),
+    format: input.post.format,
+    artText: [input.post.artText, input.post.subtitle].join(' '),
+    captionText: [input.post.caption, input.post.cta, input.post.hook, input.post.shortVariation, input.post.storyVariation, ...input.post.hashtags, input.editInstruction].filter(Boolean).join(' '),
+    visualDirectionUsed: input.visualDirectionDoc || input.dna.visualDirection,
+    knownBusinessFacts: input.knownBusinessFacts,
+    referenceTextsToAvoidCopying: input.referenceTextsToAvoidCopying,
+  });
+
+  const forbidden = consistencyReport.checks.find(check => check.key === 'forbidden_elements');
+  if (forbidden && !forbidden.passed) {
+    throw new Error('Revise os termos proibidos e confirme preços/descontos nos fatos do negócio antes de gerar a arte.');
+  }
+
   const genRes = await executeRetrievalFirstImageGenerationServer({
     userId: input.userId,
     projectId: input.projectId,
@@ -231,20 +251,6 @@ export async function generateSocialCampaignArtServer(input: {
     providerOverride: input.providerOverride,
   });
 
-  const consistencyReport = evaluateBrandConsistency({
-    dna: input.dna,
-    usedColors: input.dna.colorPalette.map((c) => c.hex),
-    backgroundColor: input.dna.colors?.background || input.dna.colorPalette[1]?.hex,
-    textColor: input.dna.colors?.text || input.dna.colorPalette[0]?.hex,
-    usedFonts: [input.dna.typography.headings, input.dna.typography.body],
-    hasLogo: Boolean(logo),
-    format: input.post.format,
-    artText: input.post.artText,
-    captionText: input.post.caption,
-    visualDirectionUsed: input.visualDirectionDoc || input.dna.visualDirection,
-    knownBusinessFacts: input.knownBusinessFacts,
-    referenceTextsToAvoidCopying: input.referenceTextsToAvoidCopying,
-  });
 
   return {
     ok: genRes.ok,
