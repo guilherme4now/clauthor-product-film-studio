@@ -15,9 +15,9 @@ const brandName = 'EMPRESA FICTICIA EXCLUSIVA';
 afterEach(() => { setAdminBrandingAdapterForTests(null); setReferenceLibraryStoreForTests(null); });
 
 describe('Original premium social references', () => {
-  it('contains 133 individually rendered assets, with 15 distinct editorial concepts per collection', () => {
-    expect(PREMIUM_SOCIAL_BOARDS).toHaveLength(14);
-    expect(new Set(PREMIUM_SOCIAL_BOARDS.map(b => b.segment)).size).toBe(13);
+  it('contains 211 individually rendered assets, with 15 distinct editorial concepts per collection', () => {
+    expect(PREMIUM_SOCIAL_BOARDS).toHaveLength(23);
+    expect(new Set(PREMIUM_SOCIAL_BOARDS.map(b => b.segment)).size).toBe(20);
     const urls = new Set<string>();
     for (const board of PREMIUM_SOCIAL_BOARDS) {
       expect(board.posts).toHaveLength(15);
@@ -47,7 +47,20 @@ describe('Original premium social references', () => {
       expect(plan.every(p => p.editorialSubtitle && !p.caption.includes(brandName))).toBe(true);
       expect(buildBrandPostNanoBananaPrompt(plan[0]!, {brandName,category:label},'feed-4-5',true)).toContain('ZERO text');
     }
-    expect(urls.size).toBe(133);
+    expect(urls.size).toBe(211);
+  });
+  it('keeps the nine new collections separate and preserves all 78 new individual references', () => {
+    const expected = { marketplace: 9, finance: 9, 'burger-smoke': 8, 'burger-bold': 9, donuts: 9, pastry: 8, 'barber-classic': 8, 'barber-modern': 9, 'creative-agency': 9 };
+    for (const [key, expectedCount] of Object.entries(expected)) {
+      const board = PREMIUM_SOCIAL_BOARDS.find(b => b.key === key)!;
+      expect(board.referenceCount).toBe(expectedCount);
+      expect(board.posts).toHaveLength(15);
+      expect(premiumPostDirection(board.segment, 1, premiumCollectionId(board))?.referenceId).toBe(premiumAssetId(board,0));
+    }
+    expect(PREMIUM_SOCIAL_BOARDS.filter(b => b.segment === 'barbearia')).toHaveLength(2);
+    expect(PREMIUM_SOCIAL_BOARDS.filter(b => b.segment === 'hamburgueria')).toHaveLength(2);
+    expect(PREMIUM_SOCIAL_BOARDS.find(b => b.key === 'donuts')?.segment).toBe('donuteria');
+    expect(PREMIUM_SOCIAL_BOARDS.find(b => b.key === 'finance')?.segment).toBe('consultoria-financeira');
   });
   it('shows individual segment-specific references on both customer surfaces and loads a trusted matching image', async () => {
     setAdminBrandingAdapterForTests(createMemoryAdminBrandingAdapter());

@@ -1,4 +1,5 @@
 /** Original Clauthor campaign directions. No imported logo, text, price or contact information. */
+import { PREMIUM_SOCIAL_NEW_BATCH } from './premium-social-new-batch';
 import { detectSegmentFromFilenameOrText, type BrandingSegmentId } from './segment-intelligence';
 
 export type PremiumPostConcept = { title: string; support: string; scene: string };
@@ -1428,7 +1429,8 @@ export const PREMIUM_SOCIAL_BOARDS: readonly PremiumSocialBoard[] = [
         "scene": "residência luminosa e jardim"
       }
     ]
-  }
+  },
+  ...PREMIUM_SOCIAL_NEW_BATCH,
 ];
 export const PREMIUM_SOCIAL_PREFIX = 'premium-social-';
 export const PREMIUM_SOCIAL_ROOT = '/brand-references/social-premium/';

@@ -8,6 +8,7 @@ export const BRANDING_SEGMENT_GROUPS = [
     ['hamburgueria','Hamburguerias','hambúrguer artesanal, grelha, delivery','Hambúrgueres, Combos, Pedidos'],
     ['pizzaria','Pizzarias','pizza artesanal, forno, caixa de pizza','Pizzas, Combos, Delivery'],
     ['cafeteria','Cafeterias','café especial, xícaras, grãos','Cafés, Lanches, Cardápio'],
+    ['donuteria','Donuterias','donuts coloridos, cobertura, caixas de doces','Sabores, Caixas, Pedidos','donuts, donuteria, rosquinha, rosquinhas'],
     ['confeitaria','Confeitarias','bolos, doces finos, confeitaria','Bolos, Doces, Encomendas'],
     ['padaria','Padarias','pães artesanais, vitrine, forno','Pães, Salgados, Encomendas'],
     ['acai','Açaí e bowls','tigela de açaí, frutas frescas, granola, textura roxa','Açaís, Bowls, Acompanhamentos, Pedidos','açaí, acai, açaiteria'],
@@ -101,6 +102,7 @@ export const BRANDING_SEGMENT_GROUPS = [
   { id: 'profissionais', label: 'Serviços profissionais', base: 'imobiliaria', entries: [
     ['advocacia','Advocacia','papelaria jurídica, escritório, tipografia sóbria','Áreas de atuação, Equipe, Contato','advogado'],
     ['contabilidade','Contabilidade','documentos, demonstrativos, escritório','Serviços, Consultoria, Contato'],
+    ['consultoria-financeira','Consultorias financeiras','planejamento financeiro, gráficos abstratos, documentos, metas','Planejamento, Educação financeira, Contato','consultoria financeira, educação financeira, planejamento financeiro, gestão financeira'],
     ['consultoria','Consultorias','reunião estratégica, relatórios, apresentações','Especialidades, Projetos, Contato'],
     ['rh','Recursos humanos','equipe, entrevistas, ambiente corporativo','Recrutamento, Gestão, Contato'],
     ['design-digital','Estúdios de design digital','interfaces, protótipos, arte digital tridimensional, identidade visual','Identidade, UI/UX, Sites, Portfólio','agência digital, web3, design digital, agência de design'],
