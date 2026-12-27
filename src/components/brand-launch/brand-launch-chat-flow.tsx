@@ -110,34 +110,45 @@ type RunData = {
 };
 
 type ProjectItem = { project: BrandProject; run: BrandRun | null; approvedName: string | null };
+type SegmentAttempt = {
+  prompt: string;
+  segmentId?: BrandingSegmentId;
+  runId?: string;
+  executionCompleted?: boolean;
+};
 
 const STARTER_CARDS = [
   {
     icon: Shirt,
+    segmentId: 'moda-fitness' as BrandingSegmentId,
     title: 'Moda & Fitness',
     desc: 'Roupas esportivas premium e minimalistas',
     prompt: 'Marca de roupas fitness femininas premium, minimalista e forte para mulheres de 25 a 40 anos',
   },
   {
     icon: Coffee,
+    segmentId: 'cafeteria' as BrandingSegmentId,
     title: 'Cafeteria & Food',
     desc: 'Torra artesanal e experiência acolhedora',
     prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista',
   },
   {
     icon: Cpu,
+    segmentId: 'saas' as BrandingSegmentId,
     title: 'Tech & SaaS',
     desc: 'Software inteligente e plataforma com IA',
     prompt: 'SaaS de gestão financeira com inteligência artificial para pequenas empresas brasileiras',
   },
   {
     icon: Droplets,
+    segmentId: 'cosmeticos' as BrandingSegmentId,
     title: 'Beleza & Skincare',
     desc: 'Cosméticos botânicos e clean beauty',
     prompt: 'Marca de skincare botânico vegano, clean beauty, embalagem sofisticada e minimalista',
   },
   {
     icon: HeartPulse,
+    segmentId: 'clinica' as BrandingSegmentId,
     title: 'Saúde & Clínicas',
     desc: 'Atendimento humanizado e estética clean',
     prompt: 'Clínica moderna de saúde, estética e bem-estar com atendimento humanizado e visual minimalista',
@@ -223,6 +234,9 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
   const [directSegment, setDirectSegment] = useState('');
   const [customSegmentOpen, setCustomSegmentOpen] = useState(false);
   const [customSegmentText, setCustomSegmentText] = useState('');
+  const [customSegmentId, setCustomSegmentId] = useState<BrandingSegmentId | null>(null);
+  const [segmentRecovery, setSegmentRecovery] = useState<SegmentAttempt | null>(null);
+  const segmentStartLock = useRef(false);
   const [sitePreviewDevice, setSitePreviewDevice] = useState<'desktop' | 'mobile'>('desktop');
   const [siteChatInput, setSiteChatInput] = useState('');
   const [siteEditBusy, setSiteEditBusy] = useState(false);
@@ -363,6 +377,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       }
       setError('');
       setNotice('');
+      setSegmentRecovery(null);
       setBusyLabel(onlyLogo ? `Preparando a identidade de ${cleanName}…` : `Consultando INPI e domínios para "${cleanName}"…`);
       try {
         const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo } });
@@ -380,9 +395,10 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
     [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun],
   );
 
-  /** Starts a brand-new 1-click run from a single chat prompt (works with any segment or short idea). */
+  /** Start or resume the same owner-scoped naming run. Never discard the selected briefing on failure. */
   const startFromPrompt = useCallback(
-    async (rawPrompt: string) => {
+    async (rawPrompt: string, selectedSegment?: BrandingSegmentId, retry?: SegmentAttempt) => {
+      if (segmentStartLock.current || busyLabel) return;
       const clean = rawPrompt.trim();
       if (clean.length < 2) {
         setError('Digite o nome da marca ou o segmento do negócio para começar.');
@@ -390,29 +406,52 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
       }
       const normalizedBrief =
         clean.length < 10 ? `Marca própria moderna e diferenciada no segmento de ${clean}` : clean;
+      const segmentId = selectedSegment ?? findExactBrandingSegment(clean) ?? undefined;
+      let attempt: SegmentAttempt = retry ?? (segmentRecovery?.prompt === clean && segmentRecovery.segmentId === segmentId ? segmentRecovery : { prompt: clean, segmentId });
+      segmentStartLock.current = true;
       setError('');
       setNotice('');
-      setInput('');
-      setCustomSegmentOpen(false);
-      setCustomSegmentText('');
-      setBusyLabel('Entendendo sua ideia e gerando 10 nomes + domínios + INPI…');
+      setSegmentRecovery(null);
+      setBusyLabel(attempt.runId ? 'Retomando a criação da sua marca…' : 'Preparando o seu segmento e criando o projeto…');
       try {
-        const segmentId = findExactBrandingSegment(clean);
-        const brief = brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
-        const { runId: createdRunId } = await createRun({ data: brief });
-        setRunId(createdRunId);
-        setHistoryOpen(false);
-        await refreshRun(createdRunId);
-        await execRun({ data: { id: createdRunId } });
-        await refreshRun(createdRunId);
-        void loadHistory();
+        if (!attempt.runId) {
+          const brief = brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
+          const { runId: createdRunId } = await createRun({ data: brief });
+          attempt = { ...attempt, runId: createdRunId };
+          setRunId(createdRunId);
+          setData(null);
+          setHistoryOpen(false);
+        }
+        const target = attempt.runId!;
+        // Loading an auxiliary project snapshot must not prevent naming from starting.
+        if (!attempt.executionCompleted) {
+          setBusyLabel('Gerando nomes e verificando domínios e INPI…');
+          await execRun({ data: { id: target } });
+          attempt = { ...attempt, executionCompleted: true };
+        }
+        const result = await refreshRun(target);
+        if (result.run.status === 'failed') {
+          attempt = { ...attempt, executionCompleted: false };
+          throw new Error(result.run.steps.find(step => step.status === 'failed')?.error || result.run.error || 'Uma etapa da criação falhou. Retome o mesmo projeto.');
+        }
+        if (result.names.length === 0) {
+          if (result.run.status === 'queued') attempt = { ...attempt, executionCompleted: false };
+          throw new Error(result.run.status === 'running' ? 'A criação ainda está em andamento. Atualize o progresso deste projeto.' : 'Nenhum nome foi carregado. Retome o projeto para verificar o resultado.');
+        }
+        setInput('');
+        setCustomSegmentOpen(false);
+        setCustomSegmentText('');
+        setCustomSegmentId(null);
       } catch (e) {
+        setSegmentRecovery(attempt);
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
       } finally {
+        if (attempt.runId) void loadHistory();
+        segmentStartLock.current = false;
         setBusyLabel(null);
       }
     },
-    [createRun, execRun, loadHistory, refreshRun],
+    [busyLabel, createRun, execRun, loadHistory, refreshRun, segmentRecovery],
   );
 
   const handleSwitchSiteTheme = useCallback(
@@ -766,10 +805,12 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
           )}
           {runId && (
             <button
+              disabled={Boolean(busyLabel)}
               type="button"
               onClick={() => {
                 setRunId(null);
                 setData(null);
+                setSegmentRecovery(null);
                 setError('');
                 setNotice('');
               }}
@@ -781,7 +822,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
           )}
           <button
             type="button"
-            onClick={() => openWorkspace(runId ? 'overview' : 'overview', 'list')}
+            disabled={Boolean(busyLabel)}
+            onClick={() => openWorkspace('overview', 'list')}
             title="Abrir Estúdio Completo (Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores)"
             className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98]"
           >
@@ -810,10 +852,26 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                 <button
                   key={p.project.id}
                   type="button"
+                  disabled={Boolean(busyLabel)}
                   onClick={async () => {
+                    setSegmentRecovery(null);
+                    setError('');
+                    setNotice('');
                     setRunId(p.run!.id);
+                    setData(null);
                     setHistoryOpen(false);
-                    await refreshRun(p.run!.id);
+                    setBusyLabel('Carregando sua marca…');
+                    try {
+                      const result = await refreshRun(p.run!.id);
+                      if (!result.names.some(n => n.approved) && (result.run.status === 'failed' || result.names.length === 0)) {
+                        setSegmentRecovery({ prompt: result.run.brief.brief, segmentId: findExactBrandingSegment(result.run.brief.segment ?? '') ?? undefined, runId: result.run.id, executionCompleted: result.run.status === 'running' });
+                        setError(result.run.error || 'A criação ainda não terminou. Retome este projeto.');
+                      }
+                    } catch (err) {
+                      setError(err instanceof Error ? err.message : 'Não foi possível carregar a marca. Tente novamente no histórico.');
+                    } finally {
+                      setBusyLabel(null);
+                    }
                   }}
                   className="group flex items-center gap-2.5 rounded-2xl bg-black/30 px-3.5 py-2 text-left text-xs ring-1 ring-white/[0.08] transition hover:bg-white/[0.07] hover:ring-white/[0.18]"
                 >
@@ -841,16 +899,34 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
           </div>
         )}
 
+        {/* Keep errors visible even if the project could not be created or loaded. */}
+        {error && (
+          <div className="space-y-2 rounded-2xl bg-red-500/10 px-4 py-3 text-xs text-red-200 ring-1 ring-red-400/25">
+            <p role="alert">{error}</p>
+            {segmentRecovery && !busyLabel && (
+              <button type="button" onClick={() => void startFromPrompt(segmentRecovery.prompt, segmentRecovery.segmentId, segmentRecovery)}
+                className="rounded-full bg-white px-3 py-1.5 font-semibold text-[#0A0A0C]">
+                {segmentRecovery.runId ? (segmentRecovery.executionCompleted ? 'Atualizar projeto' : 'Retomar criação') : 'Tentar novamente'}
+              </button>
+            )}
+          </div>
+        )}
+        {notice && (
+          <p role="status" className="rounded-2xl bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 ring-1 ring-emerald-400/25">
+            {notice}
+          </p>
+        )}
+
         {!data && !busyLabel ? (
           <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
             <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              {logoOnly ? 'Crie seu logo' : 'Da ideia à primeira venda no Pix em 5 minutos.'}
+              {logoOnly ? 'Crie seu logo' : 'Crie uma marca completa com inteligência artificial.'}
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              {logoOnly ? 'Informe o nome e o estilo. Gere apenas a identidade e o logo, sem mockups ou site.' : 'Naming inteligente, Brand DNA versionado, Logo em 2 Fases, 15 Artes + Verificador de Consistência, Mockups e Site — tudo conectado.'}
+              {logoOnly ? 'Informe o nome e o estilo. Gere apenas a identidade e o logo, sem mockups ou site.' : 'Nome, identidade visual, logo, 15 artes para redes sociais, mockups e site em um só lugar.'}
             </p>
 
             {/* Apple iOS/macOS Segmented Control */}
@@ -945,7 +1021,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                       <button
                         key={card.title}
                         type="button"
-                        onClick={() => void startFromPrompt(card.prompt)}
+                        onClick={() => void startFromPrompt(card.prompt, card.segmentId)}
                         className="group flex items-center gap-3.5 rounded-[20px] bg-white/[0.03] p-3.5 ring-1 ring-white/[0.07] transition duration-200 hover:-translate-y-0.5 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99]"
                       >
                         <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
@@ -1001,13 +1077,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
-                      void startFromPrompt(customSegmentText);
+                      void startFromPrompt(customSegmentText, customSegmentId ?? undefined);
                     }}
                     className="flex flex-col gap-2 rounded-[22px] bg-white/[0.04] p-2.5 text-left ring-1 ring-white/[0.12]"
                   >
                     <select aria-label="Escolher segmento do catálogo"
-                      value={findExactBrandingSegment(customSegmentText) ?? ''}
-                      onChange={e => setCustomSegmentText(e.target.value ? BRANDING_SEGMENT_PROFILES[e.target.value as BrandingSegmentId].label : '')}
+                      value={customSegmentId ?? findExactBrandingSegment(customSegmentText) ?? ''}
+                      onChange={e => {
+                        const id = e.target.value as BrandingSegmentId;
+                        setCustomSegmentId(id || null);
+                        setCustomSegmentText(id ? BRANDING_SEGMENT_PROFILES[id].label : '');
+                      }}
                       className="w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15">
                       <option value="">Selecione o segmento</option>
                       <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
@@ -1056,18 +1136,6 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose,
                 <Loader2 size={14} strokeWidth={1.8} className="animate-spin text-white/80" aria-hidden="true" />
                 <span>{busyLabel}</span>
               </div>
-            )}
-
-            {/* Error / Notice banners */}
-            {error && (
-              <p role="alert" className="rounded-2xl bg-red-500/10 px-4 py-2.5 text-xs text-red-200 ring-1 ring-red-400/25">
-                {error}
-              </p>
-            )}
-            {notice && (
-              <p className="rounded-2xl bg-emerald-500/10 px-4 py-2.5 text-xs text-emerald-200 ring-1 ring-emerald-400/25">
-                {notice}
-              </p>
             )}
 
             {/* Step 1: Effortless Apple-style Brand Name Cards */}
