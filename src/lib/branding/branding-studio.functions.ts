@@ -15,6 +15,7 @@ import {
   type SocialCampaignPostItem,
 } from './social-campaign-15';
 import { generateSocialCampaignArtServer, generateSocialPostCopyServer } from './social-campaign-15.server';
+import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES } from './segment-intelligence';
 
 export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -159,6 +160,7 @@ export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
     z
       .object({
         projectId: z.string().min(1).max(80),
+        campaignSegment: z.enum(BRANDING_SEGMENT_IDS).optional(),
         toneOfVoice: z.enum(SOCIAL_TONES_OF_VOICE),
         knownBusinessFacts: z.array(z.string().max(240)).max(12).optional(),
         post: z.object({
@@ -183,7 +185,7 @@ export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de gerar legendas.');
     return generateSocialPostCopyServer({
-      dna,
+      dna: data.campaignSegment ? { ...dna, segment: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label, category: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label } : dna,
       post: data.post,
       toneOfVoice: data.toneOfVoice,
       knownBusinessFacts: data.knownBusinessFacts,
@@ -196,6 +198,8 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     z
       .object({
         projectId: z.string().min(1).max(80),
+        campaignSegment: z.enum(BRANDING_SEGMENT_IDS).optional(),
+        collectionId: z.string().max(80).optional(),
         visualDirectionDoc: z.string().max(2400).optional(),
         referenceIds: z.array(z.string().max(80)).max(12).optional(),
         clientReferenceImageDataUrl: z.string().max(8_000_000).optional(),
@@ -236,6 +240,9 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Gere o Brand DNA antes de gerar artes sociais.');
 
+    const campaignDna = data.campaignSegment
+      ? { ...dna, segment: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label, category: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label }
+      : dna;
     const identity = await repo.getVisualIdentity(context.userId, data.projectId);
     const activeLogoUrl = identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl;
     const isVariation = Boolean(data.editInstruction || (data.isVariation ?? data.forceNewGeneration));
@@ -273,7 +280,8 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
       const result = await generateSocialCampaignArtServer({
         userId: context.userId,
         projectId: data.projectId,
-        dna,
+        dna: campaignDna,
+        collectionId: data.collectionId,
         post: fullPost,
         visualDirectionDoc: data.visualDirectionDoc,
         referenceIds: data.referenceIds,

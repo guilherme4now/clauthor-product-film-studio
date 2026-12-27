@@ -67,6 +67,8 @@ export type BrandCanvasEditorProps = {
   title: string;
   brandName: string;
   brandSlogan?: string;
+  initialHeadline?: string;
+  preserveFinishedArtwork?: boolean;
   initialCta?: string;
   brandPalette: string[];
   brandLogoUrl?: string;
@@ -102,6 +104,7 @@ const FONT_OPTIONS = [
 
 function makeInitialLayers(props: BrandCanvasEditorProps): CanvasLayer[] {
   const layers: CanvasLayer[] = [];
+  if (props.preserveFinishedArtwork && props.initialBackgroundUrl) return layers;
   if (props.brandLogoUrl) {
     layers.push({
       id: 'layer-logo',
@@ -126,7 +129,7 @@ function makeInitialLayers(props: BrandCanvasEditorProps): CanvasLayer[] {
     height: 14,
     rotation: 0,
     opacity: 1,
-    text: props.brandName,
+    text: props.initialHeadline ?? props.brandName,
     fontFamily: 'Space Grotesk',
     fontSize: 54,
     fontWeight: 700,
@@ -223,7 +226,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   useEffect(() => {
     if (!open) return;
     const init = makeInitialLayers(props);
-    if (props.initialCta) {
+    if (props.initialCta && !props.preserveFinishedArtwork) {
       init.push({
         id: 'layer-cta',
         kind: 'text',

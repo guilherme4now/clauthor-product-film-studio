@@ -37,6 +37,9 @@ import {
   type GridCropDraftItem,
 } from './reference-grid-splitter';
 import { analyzeReferenceCropServer } from './reference-analyzer.server';
+import { listPublishedBrandingCatalogServer } from './admin-branding-catalog.server';
+import { PREMIUM_SOCIAL_BOARDS, premiumCollectionId, premiumAssetUrl } from './premium-social-directions';
+import { BRANDING_SEGMENT_PROFILES } from './segment-intelligence';
 
 const STORE_PATH = 'system/branding-references/store.json';
 const MEDIA_PREFIX = 'system/branding-references/media/';
@@ -185,11 +188,62 @@ async function tryEmbedText(text: string): Promise<number[] | null> {
   return null;
 }
 
-function mergeWithSeedReferences(storedAssets: readonly BrandReferenceAsset[]): BrandReferenceAsset[] {
+/** Reference-library views share the published Admin catalog; deleting/unpublishing a piece
+ * removes it from both surfaces and generation retrieval without duplicating persistence. */
+async function readPublishedPremiumSocialLibrary(): Promise<{ assets: BrandReferenceAsset[]; collections: BrandReferenceCollection[] }> {
+  try {
+    const published = await listPublishedBrandingCatalogServer({ surface: 'social', kind: 'reference' });
+    const assets: BrandReferenceAsset[] = [];
+    const collections: BrandReferenceCollection[] = [];
+    for (const board of PREMIUM_SOCIAL_BOARDS) {
+      const catalog = published.find(c => c.id === premiumCollectionId(board) && c.segment === board.segment);
+      if (!catalog) continue;
+      const label = BRANDING_SEGMENT_PROFILES[board.segment].label;
+      const palette = [board.background, board.accent, board.foreground];
+      const matching = catalog.items.filter(item => item.segment === board.segment && item.license && item.usageAuthorization &&
+        (item.storagePath || board.posts.slice(0,board.referenceCount).some((_,i)=>premiumAssetUrl(board,i)===item.src)));
+      if (!matching.length) continue;
+      for (const item of matching) {
+        assets.push({
+          id:item.id, projectId:null, clientUserId:null, collectionId:catalog.id,
+          title:item.title, type:'social_post', category:'Redes Sociais', segment:label,
+          referenceRoles:['composition','palette','typography','photography'],
+          tags:[board.segment,board.title,'premium','3d','post',item.theme],
+          style:board.direction, predominantColors:palette, format:'4:5', purpose:'campanha_social',
+          origin:'clauthor_curated',author:'Clauthor Design Studio',license:item.license,licenseStatus:'inspiration_only',
+          usageStatus:'active', promptUsed:item.prompt, provider:null, model:null,
+          createdAt:item.createdAt, updatedAt:catalog.updatedAt, version:1,
+          contentHash:createAssetContentHash(item.id + ':' + item.src),embedding:null,
+          semanticKeywords:extractSemanticTokens(item.title+' '+item.theme+' '+label+' '+board.direction),
+          approvalStatus:'approved', visibility:'platform_reference',managedBy:'admin',consentForPlatformLibrary:false,
+          storagePath:item.storagePath??null,previewUrl:item.src,cropRect:null,
+          analysis:{aspectRatio:'4:5',palette,structure:'Composição editorial independente; fotografia em destaque, elementos gráficos com profundidade.',
+            textHierarchy:'Título curto, subtítulo legível',approximateTypography:board.font,
+            logoPosition:'Área reservada para assinatura do cliente, nenhuma marca de terceiros',
+            imageType:item.theme,lighting:'Luz publicitária com contraste e profundidade volumétrica',
+            texture:'Material realista, acabamento 3D premium',density:'media',ctaStyle:'Texto curto sem preço ou promoção fictícia',
+            photographicStyle:board.direction,recurringElements:[item.theme],summary:item.description},
+        });
+      }
+      collections.push({
+        id:catalog.id,title:catalog.title,segment:label,description:catalog.subtitle,originalStoragePath:null,originalUrl:null,
+        rows:board.rows,cols:board.cols,status:'published',visualDirectionDoc:board.direction+
+          '. Criar novas composições, aplicar exclusivamente a paleta e identidade do cliente; jamais reproduzir logo, texto, ofertas ou contato das referências.',
+        visualAttributes:{dominantPalette:palette,recurringTypography:[board.font],recurringLighting:['luz publicitária volumétrica'],recurringElements:[board.direction],formats:['4:5']},
+        assetIds:matching.map(item=>item.id),createdBy:'clauthor',confirmedByAdmin:true,publishedAt:catalog.updatedAt,
+        createdAt:catalog.updatedAt,updatedAt:catalog.updatedAt,
+      });
+    }
+    return {assets,collections};
+  } catch { return {assets:[],collections:[]}; }
+}
+
+function mergeWithSeedReferences(storedAssets: readonly BrandReferenceAsset[], premiumAssets: readonly BrandReferenceAsset[] = []): BrandReferenceAsset[] {
   const byId = new Map<string, BrandReferenceAsset>();
   for (const seed of PLATFORM_SEED_REFERENCES) {
     byId.set(seed.id, seed);
   }
+  for (const asset of premiumAssets) byId.set(asset.id, asset);
   for (const asset of storedAssets) {
     byId.set(asset.id, asset);
   }
@@ -204,7 +258,8 @@ export async function searchReferencesServer(
   totalAccessible: number;
 }> {
   const store = await readStore();
-  const merged = mergeWithSeedReferences(store.assets);
+  const premium = await readPublishedPremiumSocialLibrary();
+  const merged = mergeWithSeedReferences(store.assets, premium.assets);
   const queryEmbedding =
     filters.query && !filters.queryEmbedding
       ? (await tryEmbedText(filters.query)) ?? undefined
@@ -228,7 +283,8 @@ export async function searchReferencesServer(
 /** Resolve explicit reference IDs using the same viewer permissions as search. */
 export async function resolveReferenceAssetsServer(viewer: ReferenceViewerContext, ids: string[]): Promise<BrandReferenceAsset[]> {
   const store = await readStore();
-  const assets = mergeWithSeedReferences(store.assets);
+  const premium = ids.some(id=>id.startsWith("premium-social-")) ? await readPublishedPremiumSocialLibrary() : {assets:[]};
+  const assets = mergeWithSeedReferences(store.assets, premium.assets);
   return ids.flatMap((id) => {
     const asset = assets.find((item) => item.id === id);
     if (!asset || !canAccessReferenceAsset(asset, viewer) || asset.usageStatus !== 'active') return [];
@@ -534,7 +590,8 @@ export async function listReferenceCollectionsServer(
 ): Promise<BrandReferenceCollection[]> {
   const store = await readStore();
   const segLow = opts.segment ? opts.segment.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase() : '';
-  return store.collections.filter((c) => {
+  const premium = await readPublishedPremiumSocialLibrary();
+  return [...premium.collections, ...store.collections].filter((c) => {
     if (!viewer.isAdmin && c.status !== 'published') return false;
     if (segLow) {
       const cSeg = c.segment.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();

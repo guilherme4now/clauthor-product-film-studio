@@ -16,6 +16,8 @@ export const BRANDING_SEGMENT_GROUPS = [
     ['bar','Bares e pubs','balcão, coquetel, luz ambiente','Bebidas, Porções, Reservas'],
     ['delivery-alimentos','Delivery de alimentos','embalagem de entrega, comida, cardápio','Cardápio, Pedidos, Entregas'],
     ['sushi','Sushi e culinária japonesa','sushi, sashimi, louça japonesa','Combinados, Reservas, Pedidos'],
+    ['acougue','Açougues e casas de carne','cortes de carne, balcão, grelha, tábuas','Cortes, Pedidos, Atendimento','açougue, acougue, casa de carnes, boutique de carnes'],
+    ['frango-frito','Frango frito e culinária coreana','frango crocante, molhos, embalagens neutras','Porções, Combos, Delivery','frango frito, korean fried chicken, frango coreano'],
   ]},
   { id: 'saude', label: 'Saúde', base: 'clinica', entries: [
     ['clinica','Clínicas médicas','consultório, recepção, equipe de saúde','Especialidades, Consultas, Contato'],

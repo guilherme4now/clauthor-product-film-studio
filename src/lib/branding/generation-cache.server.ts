@@ -27,6 +27,7 @@ import type { GenerationRecord } from './generation-history';
 import type { BrandReferenceAsset, ReferenceAssetType } from './reference-library';
 import { saveGeneratedResultAssetServer, searchReferencesServer, resolveReferenceAssetsServer } from './reference-library.server';
 import { loadAdminArtReferences, loadCuratedArtReferences } from './brand-art-references.server';
+import { resolveStrictReferenceSegment } from './admin-branding-upload-rules';
 
 const CACHE_STORE_PATH = 'system/branding-cache/store.json';
 
@@ -153,10 +154,13 @@ export async function executeRetrievalFirstImageGenerationServer(
   const explicitAssets = isSocialArtwork && input.referenceIds?.length
     ? await resolveReferenceAssetsServer({ userId: input.userId, isAdmin: false, projectId: input.projectId }, input.referenceIds)
     : retrievedReferences.filter((asset) => inputReferenceIds.includes(asset.id));
-  const [curatedImages, adminImages] = isSocialArtwork
-    ? await Promise.all([loadCuratedArtReferences(explicitAssets.filter((asset) => asset.visibility === 'platform_reference' || (asset.clientUserId === input.userId && asset.projectId === input.projectId && asset.visibility === 'client_private'))), loadAdminArtReferences(input.segment)])
-    : [[], []];
-  const styleImages = [...adminImages, ...curatedImages].slice(0, 4);
+  const canonical = resolveStrictReferenceSegment(input.segment);
+  const curatedImages = isSocialArtwork ? await loadCuratedArtReferences(explicitAssets.filter(asset =>
+    (asset.visibility === 'platform_reference' && Boolean(canonical && resolveStrictReferenceSegment(asset.segment) === canonical)) ||
+    (asset.clientUserId === input.userId && asset.projectId === input.projectId && asset.visibility === 'client_private'))) : [];
+  const postIndex = typeof input.params?.postIndex === 'number' ? input.params.postIndex : undefined;
+  const adminImages = isSocialArtwork && !curatedImages.length ? await loadAdminArtReferences(input.segment, 3, postIndex) : [];
+  const styleImages = [...curatedImages, ...adminImages].slice(0, 4);
   const generationReferenceIds = isSocialArtwork ? styleImages.map((image) => image.id) : effectiveReferenceIds;
   const generationPrompt = isSocialArtwork && styleImages.length
     ? input.brief + '\nThe appended style references are for composition and lighting only. Never copy their brand, prices, text or colors; the customer Brand DNA and official logo take precedence.'
@@ -171,7 +175,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     referenceIds: generationReferenceIds,
     provider: provider.id,
     model,
-    params: isSocialArtwork ? { ...input.params, projectId: input.projectId, referencePipeline: 2 } : input.params,
+    params: isSocialArtwork ? { ...input.params, projectId: input.projectId, referencePipeline: 3 } : input.params,
     format: input.format,
     outputType: input.outputType,
   });

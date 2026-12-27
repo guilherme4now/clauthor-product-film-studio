@@ -14,6 +14,8 @@ import {
   type BrandingSegmentId,
 } from './segment-intelligence';
 
+import { PREMIUM_SOCIAL_BOARDS, premiumCollectionId, premiumAssetId, premiumAssetUrl } from './premium-social-directions';
+
 export const ADMIN_BRANDING_ASSET_KINDS = [
   'visual_art',
   'reference',
@@ -184,7 +186,26 @@ export const BRAND_IDENTITY_BOARD_COLLECTIONS: AdminBrandingCollection[] = ident
   };
 });
 
+export const PREMIUM_SOCIAL_CATALOG: AdminBrandingCollection[] = PREMIUM_SOCIAL_BOARDS.map(board => ({
+  id: premiumCollectionId(board), slug: premiumCollectionId(board),
+  title: board.title, subtitle: 'Direção de arte social 3D · peças autorais individuais',
+  segment: board.segment, category: 'referencias', coverSrc: premiumAssetUrl(board, 0),
+  showInBranding: true, showInSocial: true, showInWebsite: false, isPublished: true, isBuiltIn: true,
+  updatedAt: '2026-12-27T00:00:00.000Z',
+  items: board.posts.slice(0, board.referenceCount).map((post, i) => ({
+    id: premiumAssetId(board, i), title: post.title, description: post.support,
+    segment: board.segment, kind: 'reference', format: 'feed', style: board.direction,
+    campaign: board.title, theme: post.scene, prompt: post.scene + '. ' + board.direction,
+    src: premiumAssetUrl(board, i), mimeType: 'image/webp',
+    sourceName: 'Clauthor · criação original', sourceUrl: '',
+    license: 'Criação visual original Clauthor, referência de direção de arte',
+    usageAuthorization: 'Uso como inspiração; não reproduzir literalmente imagem, textos ou composição',
+    observation: post.support, isPublished: true, createdAt: '2026-12-27T00:00:00.000Z',
+  })),
+}));
+
 export const BUILTIN_BRANDING_COLLECTIONS: AdminBrandingCollection[] = [
+  ...PREMIUM_SOCIAL_CATALOG,
   ...BRAND_IDENTITY_BOARD_COLLECTIONS,
   {
     id: 'builtin-branding-segments-refs',

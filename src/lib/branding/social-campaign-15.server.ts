@@ -16,6 +16,7 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { evaluateBrandConsistency, type BrandConsistencyReport } from './brand-consistency-checker';
 import { executeRetrievalFirstImageGenerationServer } from './generation-cache.server';
 import type { GenerationCacheState } from './generation-cache';
+import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
 import {
   SOCIAL_TONE_LABELS,
   buildSocialArtVisualPrompt,
@@ -34,7 +35,7 @@ const FORMAT_TO_ASPECT: Record<SocialCampaignFormat, ImageAspectRatioOption> = {
 const COPY_SYSTEM_PROMPT = `Você é redator sênior de branding e redes sociais da CLauthor.
 Regras obrigatórias:
 1. Siga rigorosamente o Brand DNA e o tom de voz escolhido.
-2. NUNCA invente preços, percentuais de desconto, promoções, depoimentos fictícios, métricas ou resultados não fornecidos.
+2. NUNCA invente preços, percentuais de desconto, promoções, depoimentos fictícios, métricas ou resultados não fornecidos. Nas campanhas com direção social premium, escreva sobre o assunto do post, sem mencionar nome da empresa na legenda, CTA, texto da arte ou hashtags.
 3. Responda EXCLUSIVAMENTE em JSON válido com as chaves:
 {"hook":"","caption":"","cta":"","shortVariation":"","storyVariation":"","hashtags":["#tag1","#tag2"]}`;
 
@@ -69,13 +70,15 @@ export async function generateSocialPostCopyServer(input: {
     return fallback;
   }
 
+  const isPremium = Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
   const userPrompt = [
-    `Marca: ${input.dna.brandName || input.dna.name} (${input.dna.segment || input.dna.category})`,
+    isPremium ? `Segmento: ${input.dna.segment || input.dna.category}` : `Marca: ${input.dna.brandName || input.dna.name} (${input.dna.segment || input.dna.category})`,
     `Público: ${input.dna.audience}`,
     `Posicionamento: ${input.dna.positioning}`,
     `Tom de voz selecionado: ${SOCIAL_TONE_LABELS[input.toneOfVoice]}`,
     input.dna.wordsToUse.length ? `Palavras desejadas: ${input.dna.wordsToUse.join(', ')}` : '',
     input.dna.wordsToAvoid.length ? `Palavras proibidas: ${input.dna.wordsToAvoid.join(', ')}` : '',
+    isPremium ? "Conteúdo editorial: não cite o nome de nenhuma empresa, nem use hashtag do nome da marca. Mantenha o assunto específico, sem propaganda genérica da empresa." : "",
     `Pilar: ${input.post.pillar} · Objetivo: ${input.post.objective}`,
     `Título: ${input.post.title} · Subtítulo: ${input.post.subtitle}`,
     `Texto da arte: ${input.post.artText}`,
@@ -105,6 +108,11 @@ export async function generateSocialPostCopyServer(input: {
     return fallback;
   }
 
+  if (isPremium) {
+    const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+    const name = normalize(input.dna.brandName || input.dna.name || '');
+    if (name.length >= 3 && normalize(JSON.stringify(res.data)).includes(name)) return fallback;
+  }
   return {
     hook: res.data.hook?.trim() || fallback.hook,
     caption: res.data.caption?.trim() || fallback.caption,
@@ -127,6 +135,7 @@ export async function generateSocialCampaignArtServer(input: {
   post: SocialCampaignPostItem;
   visualDirectionDoc?: string;
   referenceIds?: string[];
+  collectionId?: string;
   activeLogoUrl?: string;
   editInstruction?: string;
   sourceAssetId?: string;
@@ -157,11 +166,14 @@ export async function generateSocialCampaignArtServer(input: {
       !input.clientReferenceImageDataUrl.startsWith('data:image/svg+xml'),
   );
 
+  const curated = premiumPostDirection(input.dna.segment || input.dna.category, input.post.index,
+    input.collectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.collectionId : undefined);
   const basePrompt = buildSocialArtVisualPrompt({
     item: input.post,
     dna: input.dna,
     visualDirectionDoc: input.visualDirectionDoc,
     hasClientReferenceImage: hasClientRef,
+    premiumArtwork: Boolean(curated),
   });
 
   const logo = await resolveImageAsDataUrl(input.activeLogoUrl);
@@ -182,6 +194,7 @@ export async function generateSocialCampaignArtServer(input: {
     input.editInstruction
       ? `EDIT ONLY the first attached image. Preserve composition, layout, all unchanged copy and the customer's logo. Apply only this requested change: ${input.editInstruction}. Do not invent prices or promotions. Ignore the default layout if it conflicts with the original image.`
       : basePrompt,
+    !input.editInstruction && curated ? `Original segment art direction: ${curated.board.direction}. Scene: ${curated.concept.scene}. Composition: ${curated.composition}. Use the customer palette, not the example palette.` : "",
     `Customer approved palette ONLY: ${input.dna.colorPalette.map((c) => c.hex).join(', ')}.`,
     logo ? `The ${sourceImage ? 'second' : 'first'} attached image is the official customer logo. Preserve it exactly, never copy a logo from style references.` : 'Never copy a logo from style references.',
   ].join(' ');
@@ -198,7 +211,7 @@ export async function generateSocialCampaignArtServer(input: {
     outputType: 'social_post',
     assetType: input.post.format === 'reel-cover-9-16' ? 'reel_cover' : 'social_post',
     format: aspect,
-    referenceIds: input.referenceIds,
+    referenceIds: input.referenceIds?.length ? input.referenceIds : !input.editInstruction && curated ? [curated.referenceId] : undefined,
     referenceImageDataUrls: [
       ...(sourceImage ? [sourceImage] : []),
       ...(logo ? [logo] : []),
@@ -211,6 +224,7 @@ export async function generateSocialCampaignArtServer(input: {
       tone: input.post.toneOfVoice,
       logo: input.activeLogoUrl ?? '',
       sourceAssetId: input.sourceAssetId ?? '',
+      collectionId: input.collectionId ?? '',
     },
     forceNewGeneration: Boolean(input.editInstruction || input.forceNewGeneration),
     consentForPlatformLibrary: Boolean(input.consentForPlatformLibrary === true),

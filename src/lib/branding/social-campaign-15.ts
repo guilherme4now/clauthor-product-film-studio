@@ -20,6 +20,7 @@ import {
 } from './brand-consistency-checker';
 import type { GenerationCacheState } from './generation-cache';
 import type { AssetApprovalStatus } from './reference-library';
+import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
 
 export const SOCIAL_CAMPAIGN_PILLARS = [
   'Institucional',
@@ -88,6 +89,8 @@ export type SocialCampaignPostItem = {
   toneOfVoice: SocialToneOfVoice;
   imageSuggestion: string;
   visualPrompt: string;
+  referenceAssetId?: string;
+  referencePreviewUrl?: string;
   generationStatus: 'idle' | GenerationCacheState;
   approvalStatus: AssetApprovalStatus;
   feedback?: string;
@@ -388,6 +391,7 @@ export function buildSocialArtVisualPrompt(input: {
   dna: BrandDNA;
   visualDirectionDoc?: string;
   hasClientReferenceImage?: boolean;
+  premiumArtwork?: boolean;
 }): string {
   const palette = input.dna.colorPalette.map((c) => `${c.name} (${c.hex})`).join(', ');
   const formatDesc =
@@ -400,17 +404,19 @@ export function buildSocialArtVisualPrompt(input: {
           : '9:16 vertical Story composition with clean breathing room at top and bottom';
 
   const parts = [
-    `Brand social artwork for "${input.dna.brandName || input.dna.name}" (${input.dna.segment || input.dna.category}).`,
+    input.premiumArtwork ? `Editorial social artwork for the ${input.dna.segment || input.dna.category} segment.` : `Brand social artwork for "${input.dna.brandName || input.dna.name}" (${input.dna.segment || input.dna.category}).`,
     `Content pillar: ${input.item.pillar}. Concept: ${input.item.title} — ${input.item.subtitle}.`,
     `Visual scene: ${input.item.imageSuggestion}.`,
     `Format: ${formatDesc}.`,
     `Approved brand palette ONLY: ${palette}.`,
-    `Typography mood (applied separately in overlay): heading ${input.dna.typography.headings}, body ${input.dna.typography.body}.`,
+    `Typography mood: heading ${input.dna.typography.headings}, body ${input.dna.typography.body}.`,
     `Brand visual direction: ${input.dna.visualDirection || input.dna.visualStyle?.aesthetic || 'Clean editorial contemporary'}.`,
     input.visualDirectionDoc
       ? `Platform reference visual direction (NEVER copy literal text, logos or identical layouts): ${input.visualDirectionDoc}`
       : '',
-    `STRICT ANTI-TEXT RULE: Leave clean negative space for typography overlay; do NOT render garbled AI text or watermarks.`,
+    input.premiumArtwork
+      ? `DESIGN A FINISHED PREMIUM SOCIAL POST, not just a photo. Set the exact Portuguese headline “${input.item.artText}” in crisp legible designed typography; and the exact supplied subtitle “${input.item.subtitle}”. Use editorial type hierarchy, realistic 3D hero elements, polished depth, lighting and clean margins. No company names in the headline, caption or visual copy, no invented text, brands, prices, testimonials or watermarks; only a supplied customer logo may appear as visual signature. Never copy words from inspiration images. Proofread both lines for Brazilian Portuguese accents and spelling, leaving clear space around the text.`
+      : `STRICT ANTI-TEXT RULE: Leave clean negative space for typography overlay; do NOT render garbled AI text or watermarks.`,
     input.hasClientReferenceImage
       ? `CLIENT ASSET FIDELITY: Preserve the exact product/logo/person from the client's attached asset. ${MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE}`
       : MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE,
@@ -432,6 +438,7 @@ export function buildEditable15SocialMatrix(input: {
   knownBusinessFacts?: string[];
   referenceTextsToAvoidCopying?: string[];
   preferredFormat?: SocialCampaignFormat;
+  premiumCollectionId?: string;
 }): SocialCampaignPostItem[] {
   const brand = input.dna.brandName || input.dna.name || 'Sua Marca';
   const seg = input.dna.segment || input.dna.category || 'Negócios';
@@ -447,21 +454,23 @@ export function buildEditable15SocialMatrix(input: {
 
   return STANDARD_15_BLUEPRINTS.map((bp, idx) => {
     const format = input.preferredFormat ?? bp.format;
-    const title = bp.title(brand, seg);
-    const subtitle = bp.subtitle(brand, seg);
-    const artText = bp.artText(brand, seg);
-    const cta = mod.ctaVerb;
-    const hook = `${mod.hookPrefix} ${title}`;
-    const body = bp.bodyBuilder(brand, seg, input.dna.positioning, input.dna.slogan);
+    const curated = premiumPostDirection(seg, idx + 1, input.premiumCollectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.premiumCollectionId : undefined);
+    const title = curated?.concept.title ?? bp.title(brand, seg);
+    const subtitle = curated?.concept.support ?? bp.subtitle(brand, seg);
+    const artText = curated?.concept.title ?? bp.artText(brand, seg);
+    const cta = curated ? (curated.board.segment === 'advocacia' ? 'Saiba mais' : ['Confira as opções','Conheça mais','Envie sua dúvida','Explore os detalhes'][idx % 4]) : mod.ctaVerb;
+    const hook = curated ? title : `${mod.hookPrefix} ${title}`;
+    const body = curated ? subtitle : bp.bodyBuilder(brand, seg, input.dna.positioning, input.dna.slogan);
     const caption = `${hook}\n\n${body}\n\n${cta}.`;
-    const shortVariation = `${title}. ${cta} com ${brand}.`;
+    const shortVariation = curated ? `${title}. ${cta}.` : `${title}. ${cta} com ${brand}.`;
     const storyVariation = `${title} · ${subtitle} → ${cta}`;
-    const imageSuggestion = bp.imageSuggestion(brand, seg);
+    const imageSuggestion = curated ? `${curated.concept.scene}. ${curated.composition}. ${curated.board.direction}` : bp.imageSuggestion(brand, seg);
 
     const visualPrompt = buildSocialArtVisualPrompt({
       item: { title, subtitle, artText, pillar: bp.pillar, format, imageSuggestion },
       dna: input.dna,
       visualDirectionDoc: input.visualDirectionDoc,
+      premiumArtwork: Boolean(curated),
     });
 
     const consistencyReport = evaluateBrandConsistency({
@@ -493,13 +502,15 @@ export function buildEditable15SocialMatrix(input: {
       caption,
       shortVariation,
       storyVariation,
-      hashtags: includeHashtags ? defaultHashtags : [],
+      hashtags: includeHashtags ? (curated ? [`#${segTag}`, "#conteudo", "#dicas"] : defaultHashtags) : [],
       includeHashtags,
       calendarDay: bp.calendarDay,
       calendarStage: bp.calendarStage,
       toneOfVoice: tone,
       imageSuggestion,
       visualPrompt,
+      referenceAssetId: curated?.referenceId,
+      referencePreviewUrl: curated?.previewUrl,
       generationStatus: 'idle',
       approvalStatus: 'pending',
       imageUrl: null,

@@ -32,6 +32,7 @@ import {
   type SocialToneOfVoice,
 } from '@/lib/branding/social-campaign-15';
 import type { BrandReferenceCollection } from '@/lib/branding/reference-library';
+import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from '@/lib/branding/premium-social-directions';
 import { listReferenceCollectionsFn } from '@/lib/branding/reference-library.functions';
 import {
   enhanceSocialPostCopyFn,
@@ -124,6 +125,8 @@ export function SocialCampaign15Studio({
   const [comparingId, setComparingId] = useState<string | null>(null);
   const [canvasArtId, setCanvasArtId] = useState<string | null>(null);
   const inFlightIds = useRef<Set<string>>(new Set());
+  const batchInFlight = useRef(false);
+  const [batchRunning,setBatchRunning] = useState(false);
 
   const segmentProfile = BRANDING_SEGMENT_PROFILES[segment];
 
@@ -141,12 +144,15 @@ export function SocialCampaign15Studio({
   const [notice, setNotice] = useState('');
 
   useEffect(() => {
+    let active = true;
     void fetchCollections({ data: { segment: segmentProfile.label } })
       .then((res) => {
+        if (!active) return;
         setCollections(res.collections);
-        if (res.collections[0]) setSelectedCollectionId(res.collections[0].id);
+        setSelectedCollectionId(current => res.collections.some(c => c.id === current) ? current : res.collections[0]?.id ?? '');
       })
-      .catch(() => {});
+      .catch(() => { if (active) { setCollections([]); setSelectedCollectionId(''); } });
+    return () => { active = false; };
   }, [fetchCollections, segmentProfile.label]);
 
   const effectiveVisualDirection = useMemo(() => {
@@ -170,17 +176,21 @@ export function SocialCampaign15Studio({
       nextHashtags = includeHashtags,
       dirDoc = effectiveVisualDirection,
       nextChannel: CampaignChannelPreset = channelPreset,
+      nextSegment = segment,
+      nextCollectionId = selectedCollectionId,
     ) => {
+      const nextProfile = BRANDING_SEGMENT_PROFILES[nextSegment];
       const facts = businessFactsRaw
         .split('\n')
         .map((s) => s.trim())
         .filter(Boolean);
       const base = buildEditable15SocialMatrix({
-        dna: { ...dna, segment: segmentProfile.label, category: segmentProfile.label },
+        dna: { ...dna, segment: nextProfile.label, category: nextProfile.label },
         toneOfVoice: nextTone,
         includeHashtags: nextHashtags,
         visualDirectionDoc: dirDoc,
         knownBusinessFacts: facts,
+        premiumCollectionId: nextCollectionId,
       });
       const formatOverride: SocialCampaignFormat | null =
         nextChannel === 'feed'
@@ -199,7 +209,7 @@ export function SocialCampaign15Studio({
         })),
       );
     },
-    [dna, segmentProfile.label, toneOfVoice, includeHashtags, effectiveVisualDirection, channelPreset, businessFactsRaw],
+    [dna, segment, selectedCollectionId, toneOfVoice, includeHashtags, effectiveVisualDirection, channelPreset, businessFactsRaw],
   );
 
   const visibleItems = useMemo(() => items.slice(0, Math.max(1, Math.min(15, artQuantity))), [items, artQuantity]);
@@ -284,8 +294,12 @@ export function SocialCampaign15Studio({
       const res = await runGenerateArt({
         data: {
           projectId,
+          campaignSegment: segment,
+          collectionId: selectedCollection?.id,
           visualDirectionDoc: effectiveVisualDirection,
-          referenceIds: selectedCollection?.assetIds.slice(0, 10),
+          referenceIds: editInstruction ? undefined : selectedCollection?.assetIds.length
+            ? [selectedCollection.assetIds.includes(item.referenceAssetId ?? '') ? item.referenceAssetId! : selectedCollection.assetIds[(item.index - 1) % selectedCollection.assetIds.length]!]
+            : item.referenceAssetId ? [item.referenceAssetId] : undefined,
           editInstruction,
           sourceAssetId: editInstruction ? item.generatedAssetId ?? undefined : undefined,
           knownBusinessFacts: businessFactsRaw
@@ -373,6 +387,7 @@ export function SocialCampaign15Studio({
       const res = await runEnhanceCopy({
         data: {
           projectId,
+          campaignSegment: segment,
           toneOfVoice,
           knownBusinessFacts: businessFactsRaw
             .split('\n')
@@ -407,6 +422,25 @@ export function SocialCampaign15Studio({
       setError(e instanceof Error ? e.message : 'Erro ao atualizar legenda.');
     } finally {
       setBusyId(null);
+    }
+  };
+
+  const missingItems = visibleItems.filter(item => !item.imageUrl);
+  const handleGenerateMissing = async () => {
+    if (batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
+    batchInFlight.current = true;
+    setBatchRunning(true);
+    let completed = 0;
+    try {
+      for (const item of missingItems) {
+        const image = await handleGenerateOne(item, false);
+        if (!image) break;
+        completed++;
+      }
+      if (completed === missingItems.length) setNotice(`${completed} artes geradas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
+    } finally {
+      batchInFlight.current = false;
+      setBatchRunning(false);
     }
   };
 
@@ -515,10 +549,18 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Segmento (regra principal)</span>
             <select
               value={segment}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => {
                 const nextSeg = e.target.value as BrandingSegmentId;
+                if (nextSeg === segment) return;
+                if (items.some(item => item.imageUrl) && !window.confirm('Trocar de segmento prepara outra matriz. As artes já geradas permanecem no histórico. Continuar?')) return;
+                const profile = BRANDING_SEGMENT_PROFILES[nextSeg];
                 setSegment(nextSeg);
-                setCampaignTheme(BRANDING_SEGMENT_PROFILES[nextSeg].socialCampaignThemes[0] || '');
+                setCollections([]);
+                setSelectedCollectionId('');
+                setCampaignTheme(profile.socialCampaignThemes[0] || '');
+                setVariationCounts({}); setVersionHistory({}); setComparingId(null); setCanvasArtId(null);
+                rebuildMatrix(toneOfVoice,includeHashtags,`SEGMENTO: ${profile.label}. ${profile.visualMotifs.join(', ')}`,channelPreset,nextSeg,'');
               }}
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
@@ -540,6 +582,7 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Formato principal</span>
             <select
               value={channelPreset}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => {
                 const next = e.target.value as CampaignChannelPreset;
                 setChannelPreset(next);
@@ -576,6 +619,7 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Tom de comunicação</span>
             <select
               value={toneOfVoice}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => {
                 const next = e.target.value as SocialToneOfVoice;
                 setToneOfVoice(next);
@@ -595,14 +639,16 @@ export function SocialCampaign15Studio({
             <span className="text-white/65">Direção visual da biblioteca</span>
             <select
               value={selectedCollectionId}
+              disabled={batchRunning || Boolean(busyId)}
               onChange={(e) => {
+                if (items.some(item => item.imageUrl) && !window.confirm('Escolher outra direção prepara uma nova matriz. Continuar?')) return;
                 setSelectedCollectionId(e.target.value);
                 const col = collections.find((c) => c.id === e.target.value);
-                rebuildMatrix(toneOfVoice, includeHashtags, col?.visualDirectionDoc);
+                rebuildMatrix(toneOfVoice, includeHashtags, col?.visualDirectionDoc, channelPreset, segment, e.target.value);
               }}
               className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
             >
-              <option value="" className="bg-[#121216]">Direção do segmento + 10 referências</option>
+              <option value="" className="bg-[#121216]">Direção automática do segmento</option>
               {collections.map((c) => (
                 <option key={c.id} value={c.id} className="bg-[#121216]">
                   {c.title} ({c.segment})
@@ -616,6 +662,7 @@ export function SocialCampaign15Studio({
               <input
                 type="checkbox"
                 checked={includeHashtags}
+                disabled={batchRunning || Boolean(busyId)}
                 onChange={(e) => {
                   setIncludeHashtags(e.target.checked);
                   rebuildMatrix(toneOfVoice, e.target.checked);
@@ -649,6 +696,25 @@ export function SocialCampaign15Studio({
           />
         </label>
 
+        {selectedCollection?.id.startsWith(PREMIUM_SOCIAL_PREFIX) && (
+          <div className="rounded-xl border border-white/10 bg-black/20 p-3">
+            <p className="text-sm font-semibold text-white">{selectedCollection.title} · {selectedCollection.assetIds.length} referências originais</p>
+            <p className="mb-2 text-xs text-white/60">As referências orientam a composição. Cada arte será criada com conteúdo do segmento e a identidade aprovada do projeto.</p>
+            <div className="grid grid-cols-4 gap-1.5 sm:grid-cols-6 lg:grid-cols-9">
+              {Array.from({length:15},(_,i)=>premiumPostDirection(segment,i+1,selectedCollection.id))
+                .filter((entry,i,all)=>entry && selectedCollection.assetIds.includes(entry.referenceId) && all.findIndex(other=>other?.referenceId===entry.referenceId)===i)
+                .map(entry=><img key={entry!.referenceId} src={entry!.previewUrl} alt={entry!.concept.title} loading="lazy" className="aspect-[4/5] w-full rounded-md object-cover"/>)}
+            </div>
+          </div>
+        )}
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={btnPrimary} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
+            onClick={()=>void handleGenerateMissing()}>
+            {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
+            {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes pendentes (${missingItems.length} créditos)`}
+          </button>
+          {entitlement && missingItems.length > entitlement.availableCredits && <span className="text-xs text-amber-300">Saldo insuficiente para gerar todas de uma vez; você pode gerar individualmente.</span>}
+        </div>
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-white/65">
           <span>
             Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong>
@@ -787,6 +853,12 @@ export function SocialCampaign15Studio({
                   />
                 </div>
 
+                {!item.imageUrl && item.referencePreviewUrl && selectedCollection?.assetIds.includes(item.referenceAssetId ?? '') && (
+                  <figure className="rounded-xl border border-white/10 bg-black/20 p-2">
+                    <img src={item.referencePreviewUrl} alt="Referência de composição — não é a arte gerada" className="h-48 w-full rounded-lg object-contain" loading="lazy"/>
+                    <figcaption className="mt-1 text-[10px] text-white/55">Referência visual · a arte será gerada com novo conteúdo e composição.</figcaption>
+                  </figure>
+                )}
                 {isComparing && prevVersion && item.imageUrl ? (
                   <div className="grid grid-cols-2 gap-2 rounded-xl border border-white/15 bg-black/40 p-2">
                     <div className="space-y-1">
@@ -871,7 +943,7 @@ export function SocialCampaign15Studio({
                       <button
                         type="button"
                         className={btnPrimary}
-                        disabled={Boolean(busyId)}
+                        disabled={batchRunning || Boolean(busyId)}
                         onClick={() => void handleGenerateOne(item, false)}
                       >
                         {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
@@ -882,7 +954,7 @@ export function SocialCampaign15Studio({
                         type="button"
                         data-testid={`btn-regenerate-art-${item.id}`}
                         className={btnPrimary}
-                        disabled={Boolean(busyId) || limitReached}
+                        disabled={batchRunning || Boolean(busyId) || limitReached}
                         onClick={() => void handleGenerateOne(item, true)}
                       >
                         {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <RefreshCw size={12} />}
@@ -960,7 +1032,9 @@ export function SocialCampaign15Studio({
           mockupId={activeCanvasItem.id}
           title={`Arte #${activeCanvasItem.index} · ${activeCanvasItem.title}`}
           brandName={dna.brandName || dna.name}
-          brandSlogan={activeCanvasItem.artText}
+          initialHeadline={activeCanvasItem.referenceAssetId ? activeCanvasItem.artText : undefined}
+          preserveFinishedArtwork={Boolean(activeCanvasItem.referenceAssetId)}
+          brandSlogan={activeCanvasItem.referenceAssetId ? activeCanvasItem.subtitle : activeCanvasItem.artText}
           initialCta={activeCanvasItem.cta}
           brandPalette={dna.colorPalette.map((c) => c.hex)}
           brandLogoUrl={brandLogoUrl}

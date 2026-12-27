@@ -153,6 +153,7 @@ export async function composeAgencyBrandPost(input: ComposeBrandPostInput): Prom
     }
 
     // Top brand header bar (brand mark + post number)
+    if (!input.post.editorialSubtitle) {
     const headerY = isTop ? height - pad - 34 : pad;
     ctx.save();
     ctx.fillStyle = accent;
@@ -179,13 +180,17 @@ export async function composeAgencyBrandPost(input: ComposeBrandPostInput): Prom
     ctx.fillText(pillText, width - pad - pillW / 2, headerY + 13);
     ctx.restore();
 
+    }
+
     // Headline + Subtitle block
     const headlineSize = input.format === 'stories' || input.format === 'reels' ? 66 : 58;
     ctx.font = `800 ${headlineSize}px Inter, system-ui, -apple-system, sans-serif`;
     const headlineLines = wrapText(ctx, input.post.headline, contentW - (style === 'card-glass' ? 64 : 0), 3);
     const lineH = Math.round(headlineSize * 1.12);
-    const subText = (input.slogan || input.post.title).slice(0, 72);
-    const blockHeight = headlineLines.length * lineH + 92;
+    const subText = input.post.editorialSubtitle || (input.slogan || input.post.title).slice(0, 72);
+    ctx.font = '500 28px Inter, system-ui, -apple-system, sans-serif';
+    const subLines = wrapText(ctx, subText, contentW - (style === 'card-glass' ? 64 : 0), 3);
+    const blockHeight = headlineLines.length * lineH + 56 + subLines.length * 34;
 
     const blockY = isTop
       ? pad + 32
@@ -222,7 +227,7 @@ export async function composeAgencyBrandPost(input: ComposeBrandPostInput): Prom
     const subY = blockY + 28 + headlineLines.length * lineH;
     ctx.fillStyle = 'rgba(255, 255, 255, 0.82)';
     ctx.font = '500 28px Inter, system-ui, -apple-system, sans-serif';
-    ctx.fillText(subText, textX, subY);
+    subLines.forEach((line, index) => ctx.fillText(line, textX, subY + index * 34));
 
     return canvas.toDataURL('image/png');
   } catch {

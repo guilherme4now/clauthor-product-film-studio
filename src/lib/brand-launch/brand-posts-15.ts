@@ -3,6 +3,7 @@ import {
   MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE,
 } from '@/lib/studio/biometric-fidelity-rule';
 import type { StudioOutputFormat } from '@/lib/studio/format-export';
+import { premiumPostDirection } from '@/lib/branding/premium-social-directions';
 
 export type BrandPostPillar =
   | 'Lançamento'
@@ -20,6 +21,7 @@ export interface BrandPostBriefItem {
   title: string;
   pillar: BrandPostPillar;
   headline: string;
+  editorialSubtitle?: string;
   visualDirection: string;
   caption: string;
   hashtags: string;
@@ -214,16 +216,19 @@ export function build15BrandPostsPlan(input: BrandPostsPlanInput): BrandPostBrie
   const catTag = slugifyTag(category) || 'marca';
   const baseHashtags = `#${brandTag} #${catTag} #marketingdigital #conteudo #clauthor`;
 
-  return POST_BLUEPRINTS.map((bp, idx) => ({
+  return POST_BLUEPRINTS.map((bp, idx) => {
+    const curated = premiumPostDirection(category, idx+1);
+    return ({
     index: idx + 1,
     id: `post-${String(idx + 1).padStart(2, '0')}-${bp.slug}`,
-    title: bp.title,
+    title: curated?.concept.title ?? bp.title,
     pillar: bp.pillar,
-    headline: bp.headlineTemplate(brand, category),
-    visualDirection: bp.directionTemplate(brand, category),
-    caption: bp.captionTemplate(brand, category, slogan),
-    hashtags: baseHashtags,
-  }));
+    headline: curated?.concept.title ?? bp.headlineTemplate(brand, category),
+    ...(curated ? { editorialSubtitle: curated.concept.support } : {}),
+    visualDirection: curated ? `${curated.concept.scene}. ${curated.composition}. ${curated.board.direction}` : bp.directionTemplate(brand, category),
+    caption: curated ? `${curated.concept.title}. ${curated.concept.support}` : bp.captionTemplate(brand, category, slogan),
+    hashtags: curated ? `#${catTag} #conteudo #dicas` : baseHashtags,
+  }); });
 }
 
 export function buildBrandPostNanoBananaPrompt(
@@ -251,7 +256,7 @@ export function buildBrandPostNanoBananaPrompt(
     : '';
 
   return [
-    `AWARD-WINNING COMMERCIAL ADVERTISING PHOTOGRAPHY FOR "${brand.brandName}" (${brand.category}).`,
+    post.editorialSubtitle ? `AWARD-WINNING COMMERCIAL ADVERTISING PHOTOGRAPHY for the ${brand.category} segment. Original 3D artwork; do not copy reference lettering, brand marks or claims.` : `AWARD-WINNING COMMERCIAL ADVERTISING PHOTOGRAPHY FOR "${brand.brandName}" (${brand.category}).`,
     `Campaign Post #${post.index}/15 — Pillar: ${post.pillar} — Concept: ${post.title}.`,
     `Art Direction: ${post.visualDirection}.`,
     'CINEMATOGRAPHY & CRAFT: Shot on Hasselblad X2D 100C / 85mm f/1.8 prime lens, ultra-clean commercial studio or architectural daylight, tactile authentic materials, sculpted rim lighting, rich contrast, zero generic stock-photo look, zero plastic CGI skin or surfaces.',
