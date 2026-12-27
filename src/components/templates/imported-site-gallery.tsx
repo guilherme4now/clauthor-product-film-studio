@@ -20,7 +20,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().trim();
     const search = normalize(query);
     return [...VISIBLE_IMPORTED_SITE_TEMPLATES]
-      .sort((a, b) => Number(b.segment === segment) - Number(a.segment === segment))
+      .sort((a, b) => segment ? Number(b.segment === segment) - Number(a.segment === segment) : Number("collection" in b) - Number("collection" in a))
       .filter((template) => (!category || template.id === category || template.segment === category) && (!search || normalize(template.name+' '+template.label).includes(search)));
   }, [segmentContext, category, query]);
   const sourceUrl = selected ? importedSiteSourceUrl(selected.id) : null;

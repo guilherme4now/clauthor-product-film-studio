@@ -1,0 +1,117 @@
+/* Original Clauthor collection. Responsive, local assets, and editable brand tokens. */
+html{scroll-behavior:smooth;scroll-padding-top:20px}
+body.nc-site{margin:0;background:var(--paper);color:var(--ink);font:400 16px/1.65 "DM Sans",system-ui,sans-serif;overflow-x:hidden}
+.nc-site *{box-sizing:border-box}.nc-site a{color:inherit;text-decoration:none}.nc-site a:hover{text-decoration:none}
+.nc-site :is(h1,h2,h3){font-family:var(--display-font),"DM Sans",sans-serif;line-height:1.04;color:var(--ink);margin:0;overflow-wrap:break-word}
+.nc-site h1{font-size:clamp(3rem,6.8vw,6.7rem);letter-spacing:-.047em;font-weight:700}
+.nc-site h2{font-size:clamp(2.1rem,4.3vw,4rem);letter-spacing:-.035em}
+.nc-site h3{font-size:clamp(1.4rem,2.3vw,2rem);letter-spacing:-.02em}
+.nc-site p{margin:0;color:var(--muted)}.nc-site figure{margin:0;overflow:hidden}.nc-site img{display:block;width:100%;height:100%;object-fit:cover}
+.nc-site [hidden]{display:none!important}
+.nc-wrap{width:min(1200px,calc(100% - 10vw));margin-inline:auto}
+.nc-header{position:relative;z-index:4;border-bottom:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+.nc-nav{min-height:80px;display:flex;align-items:center;gap:30px;justify-content:space-between}
+.nc-site .wordmark{font:700 clamp(1.2rem,2vw,1.7rem)/1 var(--display-font),sans-serif;letter-spacing:.035em;white-space:nowrap}
+.nc-nav nav{display:flex;gap:clamp(16px,2.3vw,36px);align-items:center;font-size:.9rem}.nc-nav nav a:hover,.nc-link:hover{color:var(--brand)}
+.nc-button{display:inline-flex;align-items:center;justify-content:center;gap:12px;padding:13px 22px;border:1px solid var(--brand);background:var(--brand);color:var(--button-ink)!important;font-weight:700;font-size:.94rem;line-height:1.2;min-height:46px;transition:transform .2s,background .2s,box-shadow .2s}
+.nc-button:hover{transform:translateY(-2px);box-shadow:0 6px 28px color-mix(in srgb,var(--brand) 22%,transparent)}
+.nc-button:focus-visible,.nc-filter button:focus-visible,.nc-link:focus-visible{outline:2px solid var(--brand);outline-offset:4px}
+.nc-outline{background:transparent;color:var(--ink)!important;border-color:color-mix(in srgb,var(--ink) 40%,transparent)}
+.nc-kicker{color:var(--brand)!important;font-size:.78rem;letter-spacing:.15em;font-weight:700;margin-bottom:15px!important}
+.nc-hero{position:relative;isolation:isolate}.nc-hero-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-items:center;min-height:clamp(440px,50vw,680px);position:relative;width:min(1450px,100%);margin:auto}
+.nc-hero-copy{position:relative;z-index:2;padding:clamp(32px,5vw,88px) 0 clamp(32px,5vw,88px) clamp(22px,6vw,90px);min-width:0}
+.nc-intro{font-size:clamp(1rem,1.4vw,1.2rem);line-height:1.65;margin-top:24px!important;max-width:45ch}
+.nc-actions{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-top:32px}
+.nc-hero-visual{height:100%;min-height:440px;width:100%;position:relative}.nc-hero-visual img{position:absolute;inset:0;object-fit:cover}
+.nc-section{padding-block:clamp(54px,7vw,100px)}.nc-section-heading{display:flex;align-items:flex-end;justify-content:space-between;gap:22px;margin-bottom:32px}
+.nc-section-heading h2{max-width:17ch}.nc-filter{display:flex;gap:8px;flex-wrap:wrap}
+.nc-filter button{font:600 .82rem/1.2 "DM Sans",sans-serif;border:1px solid color-mix(in srgb,var(--ink) 20%,transparent);background:transparent;color:var(--ink);padding:9px 15px;min-height:40px;cursor:pointer;border-radius:50px}
+.nc-filter button[aria-pressed="true"]{background:var(--brand);border-color:var(--brand);color:var(--button-ink)}
+.nc-cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:20px}
+.nc-card{background:var(--panel);border:1px solid color-mix(in srgb,var(--ink) 10%,transparent);overflow:hidden;min-width:0}
+.nc-card figure{aspect-ratio:1.26}.nc-card figure img{transition:transform .6s cubic-bezier(.2,.7,.3,1)}.nc-card:hover img{transform:scale(1.05)}
+.nc-card-copy{padding:clamp(20px,2.5vw,35px)}.nc-card p{margin-top:9px;margin-bottom:18px;font-size:.94rem}
+.nc-link{font-size:.94rem;font-weight:700;display:inline-flex;gap:12px;align-items:center;color:var(--brand)!important;border-bottom:1px solid color-mix(in srgb,var(--brand) 50%,transparent)}
+.nc-feature{background:var(--panel);padding-block:clamp(48px,6vw,90px)}
+.nc-feature-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(30px,6vw,95px)}
+.nc-feature-grid figure{aspect-ratio:1.1}.nc-feature-grid p{margin:22px 0 26px;max-width:48ch}
+.nc-contact{border-top:1px solid color-mix(in srgb,var(--ink) 12%,transparent)}
+.nc-contact-grid{display:grid;grid-template-columns:1fr 1fr;gap:clamp(24px,5vw,72px);align-items:start}
+.nc-contact-grid p{margin:18px 0}.nc-contact-info details{padding:14px 0;border-bottom:1px solid color-mix(in srgb,var(--ink) 20%,transparent)}.nc-contact-info summary{cursor:pointer;font-weight:600}.nc-contact-info details p{margin:8px 0 0;font-size:.9rem}
+.nc-footer{padding:28px 0;border-top:1px solid color-mix(in srgb,var(--ink) 13%,transparent);background:var(--panel)}.nc-footer .nc-wrap{display:flex;justify-content:space-between;gap:20px;flex-wrap:wrap;align-items:center}.nc-footer p{flex-basis:100%;font-size:.77rem}
+.nc-site .nc-index{display:block;color:var(--brand);font:700 2.5rem/1 var(--display-font),sans-serif;margin-bottom:22px}
+/* WATCH — gallery of objects, low-key bronze, sculptural panorama */
+.nc-watch .nc-hero-inner{display:flex;flex-direction:column;align-items:stretch;min-height:0;text-align:center}
+.nc-watch .nc-hero-copy{padding:62px 22px 26px}.nc-watch .nc-intro{margin-inline:auto;max-width:60ch}.nc-watch .nc-actions{justify-content:center}
+.nc-watch .nc-hero-visual{height:clamp(220px,30vw,380px);min-height:0}.nc-watch .nc-hero-visual img{object-position:center 47%}
+.nc-watch .nc-hero-visual:after{content:"";position:absolute;inset:0;background:linear-gradient(var(--paper),transparent 37%);pointer-events:none}
+.nc-watch h1{font-weight:400;letter-spacing:.025em;font-size:clamp(3rem,6.7vw,6rem)}
+.nc-watch .nc-card figure{aspect-ratio:.95}.nc-watch .nc-card-copy{text-align:center}.nc-watch .nc-feature-grid figure{filter:saturate(.68)}
+/* FASHION — warm campaign, large editorial word shapes, compact categories. */
+.nc-fashion .nc-hero{background:linear-gradient(125deg,#dfc0a1,#edc09e 50%,#bd7357)}
+.nc-fashion .nc-hero-inner{grid-template-columns:.95fr 1.05fr}.nc-fashion .nc-hero-copy h1{font-size:clamp(3.8rem,8vw,8.4rem);line-height:.93;text-transform:uppercase;letter-spacing:-.065em}
+.nc-fashion .nc-hero-copy p{color:#382a24}.nc-fashion .nc-kicker{color:#4e3023!important}.nc-fashion .nc-hero-visual{margin:24px 24px 24px 0;min-height:520px;height:calc(100% - 48px)}.nc-fashion .nc-hero-visual img{object-position:50% 28%}
+.nc-fashion .nc-cards{gap:12px}.nc-fashion .nc-card figure{aspect-ratio:.9}.nc-fashion .nc-card-copy{border-top:3px solid var(--brand)}
+.nc-fashion .nc-feature{background:#36251f}.nc-fashion .nc-feature h2,.nc-fashion .nc-feature p{color:#fff4e1}
+/* Cinematic hero overlays, distinct photography takes the full stage. */
+@media(min-width:801px){
+ :is(.nc-luxcar,.nc-dining,.nc-electric,.nc-build,.nc-church,.nc-realty,.nc-archlux,.nc-brutal) .nc-hero-inner{display:block;min-height:clamp(500px,48vw,690px)}
+ :is(.nc-luxcar,.nc-dining,.nc-electric,.nc-build,.nc-church,.nc-realty,.nc-archlux,.nc-brutal) .nc-hero-copy{width:53%;min-height:inherit;display:flex;flex-direction:column;justify-content:center;align-items:flex-start}
+ :is(.nc-luxcar,.nc-dining,.nc-electric,.nc-build,.nc-church,.nc-realty,.nc-archlux,.nc-brutal) .nc-hero-visual{position:absolute;inset:0 0 0 auto;width:72%;height:100%}
+ :is(.nc-luxcar,.nc-dining,.nc-electric,.nc-build,.nc-church,.nc-realty,.nc-archlux,.nc-brutal) .nc-hero-visual:after{position:absolute;inset:0;content:"";background:linear-gradient(90deg,var(--paper) 0%,color-mix(in srgb,var(--paper) 85%,transparent) 14%,color-mix(in srgb,var(--paper) 25%,transparent) 45%,transparent 70%);pointer-events:none}
+ .nc-dining .nc-hero-visual img{object-position:center 60%}
+ .nc-electric .nc-hero-visual img{object-fit:contain;object-position:right center;background:#091418}
+ .nc-church .nc-hero-visual{width:100%}.nc-church .nc-hero-visual:after{background:linear-gradient(90deg,#13213bdd, #13213b76,transparent)}
+ .nc-church .nc-hero-copy{width:56%}.nc-church .nc-hero-copy :is(h1,p){color:#fff!important}.nc-church .nc-hero-copy .nc-outline{color:#fff!important;border-color:#fff}
+}
+.nc-luxcar .nc-hero h1{font-weight:400}.nc-luxcar .nc-card figure{aspect-ratio:1.6}.nc-luxcar .nc-card-copy{border-top:1px solid var(--brand)}.nc-luxcar .nc-feature{background:#0e0f10}
+.nc-dining .nc-hero h1{font-style:italic;font-weight:400}.nc-dining .nc-section-heading{justify-content:center;text-align:center;flex-direction:column;align-items:center}.nc-dining .nc-section-heading h2{max-width:24ch}.nc-dining .nc-card{border:0}.nc-dining .nc-card figure{aspect-ratio:1.2}.nc-dining .nc-card-copy{text-align:center}
+.nc-electric .nc-hero h1{font-weight:400}.nc-electric .nc-button{border-radius:32px}.nc-electric .nc-card{border-radius:0 20px 20px 20px;border-top:2px solid var(--brand)}.nc-electric .nc-feature-grid figure{border-radius:24px}
+.nc-build .nc-hero h1{font-weight:700;letter-spacing:-.04em}.nc-build .nc-hero-visual:after{background:linear-gradient(90deg,var(--paper),#1f232b66,transparent)!important}.nc-build .nc-card{border-bottom:5px solid var(--brand)}.nc-build .nc-card:nth-child(2){background:var(--brand)}.nc-build .nc-card:nth-child(2) :is(h3,p,a){color:var(--button-ink)!important}.nc-build .nc-button{border-radius:40px}
+.nc-church .nc-card,.nc-realty .nc-card{border:0;border-radius:14px;box-shadow:0 10px 35px #17213a12}.nc-church .nc-feature{background:#122642;color:#fff}.nc-church .nc-feature :is(h2,p){color:#fff}.nc-church .nc-section-heading{align-items:center;flex-direction:column;text-align:center}.nc-church .nc-section-heading h2{max-width:none}
+.nc-realty .nc-hero h1{font-weight:700}.nc-realty .nc-hero-visual:after{background:linear-gradient(90deg,var(--paper),#f4f0e966,transparent)!important}.nc-realty .nc-card figure{aspect-ratio:1.55}.nc-realty .nc-feature-grid figure{border-radius:20px}.nc-realty .nc-button{border-radius:5px}
+.nc-archlux .nc-card figure{aspect-ratio:.96}.nc-archlux .nc-collection{background:#eeeae2}.nc-archlux .nc-collection h2{color:#25292b}.nc-archlux .nc-collection .nc-filter button:not([aria-pressed=true]){color:#242a2c;border-color:#aaa}.nc-archlux .nc-card{background:#1e2528;border:0}.nc-archlux .nc-feature-grid figure{aspect-ratio:1.4}
+.nc-brutal h1{font-weight:400;text-transform:uppercase;letter-spacing:.035em;font-size:clamp(4rem,9.5vw,9rem)}
+.nc-brutal .nc-button{background:transparent;color:var(--ink)!important;border-color:#d0d0c9}.nc-brutal .nc-card{background:transparent;border:0;border-bottom:1px solid #555}.nc-brutal .nc-card-copy{padding:24px 0}.nc-brutal .nc-card figure{aspect-ratio:.92}.nc-brutal .nc-card h3{text-transform:uppercase;letter-spacing:.06em;font-weight:400}
+.nc-brutal .nc-feature-grid figure{aspect-ratio:1.6}.nc-brutal .nc-feature h2{text-transform:uppercase;font-weight:400}
+/* Course pages — compact conversion experience; no fictitious scarcity or earnings. */
+:is(.nc-leader,.nc-design,.nc-launch) .nc-hero{background:radial-gradient(ellipse at 72% 40%,color-mix(in srgb,var(--brand) 18%,var(--paper)),var(--paper) 65%)}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-hero-inner{width:min(1200px,100%);grid-template-columns:1fr 1fr}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-hero-visual{mask-image:linear-gradient(90deg,transparent 0%,#000 16%),linear-gradient(0deg,transparent 0%,#000 20%);mask-composite:intersect}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-card{padding:12px;border:1px solid color-mix(in srgb,var(--brand) 26%,transparent);background:linear-gradient(155deg,var(--panel),var(--paper))}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-section-heading{justify-content:center;align-items:center;text-align:center}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-section-heading h2{max-width:24ch}
+:is(.nc-leader,.nc-design,.nc-launch) .nc-feature-grid figure{aspect-ratio:1.05}
+.nc-leader h1{font-size:clamp(3.1rem,6vw,5.8rem)}.nc-leader .nc-button{border-radius:4px}.nc-leader .nc-collection{border-top:4px solid var(--brand)}
+.nc-design h1{font-size:clamp(4rem,7.2vw,7rem);text-transform:uppercase;letter-spacing:-.025em}
+.nc-design .nc-card{border-radius:16px}.nc-design .nc-contact{background:#0e2f42}.nc-design .nc-button{border-radius:7px}
+.nc-launch .nc-hero-copy h1{font-size:clamp(3rem,6.5vw,6rem);font-weight:700}
+.nc-launch .nc-cards{grid-template-columns:1fr;max-width:820px;margin:auto;gap:18px}.nc-launch .nc-card:nth-child(2){margin-left:12%}.nc-launch .nc-card:nth-child(odd){margin-right:12%}.nc-launch .nc-card-copy{display:grid;grid-template-columns:62px 1fr;align-items:center;gap:5px 20px}.nc-launch .nc-card-copy .nc-index{grid-row:span 3;margin:0}.nc-launch .nc-card-copy p,.nc-launch .nc-card-copy a{grid-column:2}.nc-launch .nc-card-copy a{justify-self:start}
+.nc-launch .nc-feature{background:radial-gradient(ellipse at 20% 70%,#26431b,var(--paper) 75%)}.nc-launch .nc-contact{border-top:2px solid var(--brand)}
+/* Marketing mascot — large display, orange halo, center composition */
+.nc-mascot .nc-hero{background:radial-gradient(ellipse at center,#773b13 0%,#30190e 45%,var(--paper) 80%)}
+.nc-mascot .nc-hero-inner{display:flex;flex-direction:column;min-height:0;text-align:center}.nc-mascot .nc-hero-copy{padding:42px 22px 0}.nc-mascot h1{font-size:clamp(4rem,11vw,10.5rem);font-weight:400;color:var(--brand);text-transform:uppercase;letter-spacing:.01em}.nc-mascot .nc-intro{margin-inline:auto;max-width:58ch}.nc-mascot .nc-actions{justify-content:center}.nc-mascot .nc-hero-visual{width:min(530px,85%);height:380px;min-height:0;mask-image:radial-gradient(ellipse,#000 48%,transparent 78%)}.nc-mascot .nc-card{border-radius:20px}.nc-mascot .nc-card figure{aspect-ratio:1.5}
+/* Modular housing and footwear — white-space-led product browsing. */
+.nc-modular .nc-hero,.nc-shoe .nc-hero{padding:20px 5vw}.nc-modular .nc-hero-inner,.nc-shoe .nc-hero-inner{background:var(--panel);border-radius:28px;overflow:hidden;min-height:0}.nc-modular .nc-hero-copy,.nc-shoe .nc-hero-copy{padding:clamp(26px,4vw,60px)}
+.nc-modular h1{font-size:clamp(3rem,5.2vw,5rem)}.nc-modular .nc-button,.nc-shoe .nc-button{border-radius:100px}.nc-modular .nc-hero-visual{border-radius:24px;margin:12px;width:calc(100% - 24px);height:calc(100% - 24px)}.nc-modular .nc-card,.nc-shoe .nc-card{border-radius:20px}.nc-modular .nc-card figure{aspect-ratio:.95}
+.nc-shoe .nc-hero{padding-top:25px}.nc-shoe .nc-hero-inner{background:#e9eae4}.nc-shoe .nc-hero-copy h1{font-size:clamp(3.2rem,6.6vw,6.1rem);text-transform:uppercase;line-height:.95}
+.nc-shoe .nc-hero-visual{min-height:450px}.nc-shoe .nc-card figure{aspect-ratio:1.1}.nc-shoe .nc-card{border:0;box-shadow:0 8px 26px #293b2210}.nc-shoe .nc-feature-grid figure{border-radius:24px}
+@media(max-width:800px){
+ .nc-wrap{width:calc(100% - 36px)}.nc-header .nc-nav{min-height:64px;gap:12px;flex-wrap:wrap;padding-block:12px}.nc-header .nc-nav>.nc-button{display:none}.nc-nav nav{gap:14px;font-size:.85rem}.nc-site .wordmark{white-space:normal}
+ .nc-site .nc-hero-inner{display:flex;flex-direction:column;min-height:0;align-items:stretch}.nc-site .nc-hero-copy{padding:30px 22px 22px}.nc-site .nc-hero-copy h1{font-size:clamp(2.8rem,9vw,4.9rem)}.nc-site .nc-hero-visual{position:relative;inset:auto;width:100%;height:clamp(260px,73vw,460px);min-height:0;margin:0}.nc-site .nc-hero-visual img{object-position:center}
+ .nc-site .nc-actions{margin-top:24px}.nc-site .nc-intro{margin-top:15px!important}.nc-section-heading{align-items:flex-start;flex-direction:column}.nc-cards{grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}.nc-feature-grid,.nc-contact-grid{grid-template-columns:1fr;gap:24px}
+ .nc-watch .nc-hero-visual{height:300px}.nc-fashion .nc-hero-visual img{object-position:center 25%}.nc-site .nc-card-copy{padding:17px}.nc-launch .nc-card:nth-child(n){margin:0}.nc-launch .nc-card-copy{grid-template-columns:40px 1fr;gap:8px}
+ .nc-mascot .nc-hero-visual{width:min(420px,100%);margin:auto}.nc-modular .nc-hero,.nc-shoe .nc-hero{padding:12px}.nc-modular .nc-hero-visual{border-radius:0}
+}
+@media(max-width:460px){.nc-cards{grid-template-columns:1fr}.nc-card figure{aspect-ratio:1.3!important}.nc-nav{justify-content:flex-start}.nc-nav nav{margin-left:auto}.nc-nav .wordmark{max-width:45%}.nc-button{padding:12px 15px;font-size:.86rem}.nc-site h2{font-size:2.3rem}.nc-site .nc-actions{align-items:stretch;gap:8px}.nc-site .nc-actions .nc-button{flex:1}.nc-site .nc-footer .nc-wrap{gap:14px}.nc-site .nc-hero-visual{height:300px}}
+@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}.nc-site *{transition:none!important;animation:none!important}}
+/* Keep supporting images editable and visible in the course photography layout. */
+.nc-feature-grid .nc-course-visual{position:relative;overflow:visible}
+.nc-feature-grid .nc-course-visual>img:first-child{width:89%;height:89%;object-fit:cover;border-radius:12px}
+.nc-feature-grid .nc-course-visual .nc-course-detail{position:absolute;bottom:0;right:0;width:50%;height:50%;border:5px solid var(--panel);border-radius:12px;box-shadow:0 10px 32px #0005}
+@media(prefers-reduced-motion:no-preference){
+ .nc-hero-copy{animation:nc-arrive .68s cubic-bezier(.2,.75,.3,1) both}
+ .nc-hero-visual>img{animation:nc-reveal 1.05s cubic-bezier(.2,.75,.3,1) both}
+ @keyframes nc-arrive{from{opacity:.52;transform:translateY(14px)}to{opacity:1;transform:translateY(0)}}
+ @keyframes nc-reveal{from{opacity:.65;transform:scale(1.035)}to{opacity:1;transform:scale(1)}}
+}
