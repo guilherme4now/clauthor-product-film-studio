@@ -1,6 +1,6 @@
 /** Original Clauthor campaign directions. No imported logo, text, price or contact information. */
 import { PREMIUM_SOCIAL_NEW_BATCH } from './premium-social-new-batch';
-import { detectSegmentFromFilenameOrText, type BrandingSegmentId } from './segment-intelligence';
+import { detectSegmentFromFilenameOrText, findExactBrandingSegment, type BrandingSegmentId } from './segment-intelligence';
 
 export type PremiumPostConcept = { title: string; support: string; scene: string };
 export type PremiumSocialBoard = {
@@ -1443,6 +1443,12 @@ export function findPremiumBoard(segment: string, collectionId?: string): Premiu
   const matches = PREMIUM_SOCIAL_BOARDS.filter(b => b.segment === canonical);
   return collectionId ? matches.find(b => premiumCollectionId(b) === collectionId) : matches[0];
 }
+/** A specialty that is merely the segment label must not disable its own reference board. */
+export function isDistinctPremiumSpecialty(segment: string, specialty?: string): boolean {
+  if (!specialty?.trim()) return false;
+  const segmentId = findExactBrandingSegment(segment);
+  return !segmentId || findExactBrandingSegment(specialty) !== segmentId;
+}
 export function premiumPostDirection(segment: string, index: number, collectionId?: string) {
   const board = findPremiumBoard(segment, collectionId);
   if (!board || !Number.isInteger(index) || index < 1 || index > 15) return undefined;
@@ -1455,3 +1461,4 @@ export function premiumPostDirection(segment: string, index: number, collectionI
 export function isBundledPremiumAssetUrl(url: string): boolean {
   return PREMIUM_SOCIAL_BOARDS.some(board => Array.from({length: board.referenceCount}, (_, i) => premiumAssetUrl(board, i)).includes(url));
 }
+

@@ -10,6 +10,7 @@
  *   → invoke ImageProvider ONLY when needed (or when `forceNewGeneration: true`)
  *   → persist result privately (`consentForPlatformLibrary: false` by default) + update cache + history
  */
+import { createHash } from 'node:crypto';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { resolveActiveImageProvider } from '@/lib/ai/image-providers/registry.server';
 import type { ImageAspectRatioOption, ImageProvider } from '@/lib/ai/image-providers/types';
@@ -175,7 +176,7 @@ export async function executeRetrievalFirstImageGenerationServer(
     referenceIds: generationReferenceIds,
     provider: provider.id,
     model,
-    params: isSocialArtwork ? { ...input.params, projectId: input.projectId, referencePipeline: 3 } : input.params,
+    params: isSocialArtwork ? { ...input.params, projectId: input.projectId, referencePipeline: 4, customerReferenceHashes: (input.referenceImageDataUrls ?? []).map(dataUrl => createHash('sha256').update(dataUrl).digest('hex')).join(':') } : input.params,
     format: input.format,
     outputType: input.outputType,
   });
@@ -439,3 +440,4 @@ export async function executeRetrievalFirstImageGenerationServer(
     notice: genRes.notice,
   };
 }
+

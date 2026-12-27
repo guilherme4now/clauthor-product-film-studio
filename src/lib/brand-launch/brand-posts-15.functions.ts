@@ -39,6 +39,7 @@ const generateBrandPostSchema = z.object({
       'Oferta',
     ]),
     headline: z.string().min(1).max(200),
+    editorialSubtitle: z.string().max(200).optional(),
     visualDirection: z.string().min(1).max(600),
     caption: z.string().min(1).max(1000),
     hashtags: z.string().max(300),
@@ -178,3 +179,4 @@ export const generateBrandPostNanoBanana = createServerFn({ method: 'POST' })
       };
     }
   });
+

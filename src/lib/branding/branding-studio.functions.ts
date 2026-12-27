@@ -230,7 +230,7 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
           calendarDay: z.string().max(60),
           calendarStage: z.string().max(80),
           toneOfVoice: z.enum(SOCIAL_TONES_OF_VOICE),
-          imageSuggestion: z.string().max(400),
+          imageSuggestion: z.string().max(1800),
           visualPrompt: z.string().max(2400),
         }),
       })
@@ -319,3 +319,4 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
       throw err;
     }
   });
+

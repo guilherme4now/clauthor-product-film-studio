@@ -16,7 +16,7 @@ import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { evaluateBrandConsistency, type BrandConsistencyReport } from './brand-consistency-checker';
 import { executeRetrievalFirstImageGenerationServer } from './generation-cache.server';
 import type { GenerationCacheState } from './generation-cache';
-import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
+import { premiumPostDirection, isDistinctPremiumSpecialty, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
 import {
   SOCIAL_TONE_LABELS,
   buildSocialArtVisualPrompt,
@@ -70,7 +70,7 @@ export async function generateSocialPostCopyServer(input: {
     return fallback;
   }
 
-  const isPremium = !input.dna.specialty && Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
+  const isPremium = !isDistinctPremiumSpecialty(input.dna.segment || input.dna.category, input.dna.specialty) && Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
   const userPrompt = [
     isPremium ? `Segmento: ${input.dna.segment || input.dna.category}` : `Marca: ${input.dna.brandName || input.dna.name} (${input.dna.segment || input.dna.category})`,
     input.dna.specialty ? `Especialidade confirmada: ${input.dna.specialty}. Não substitua por outro nicho.` : '',
@@ -168,7 +168,7 @@ export async function generateSocialCampaignArtServer(input: {
       !input.clientReferenceImageDataUrl.startsWith('data:image/svg+xml'),
   );
 
-  const curated = input.dna.specialty ? null : premiumPostDirection(input.dna.segment || input.dna.category, input.post.index,
+  const curated = isDistinctPremiumSpecialty(input.dna.segment || input.dna.category, input.dna.specialty) ? null : premiumPostDirection(input.dna.segment || input.dna.category, input.post.index,
     input.collectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.collectionId : undefined);
   const basePrompt = buildSocialArtVisualPrompt({
     item: input.post,
@@ -199,6 +199,7 @@ export async function generateSocialCampaignArtServer(input: {
     !input.editInstruction && curated ? `Original segment art direction: ${curated.board.direction}. Scene: ${curated.concept.scene}. Composition: ${curated.composition}. Use the customer palette, not the example palette.` : "",
     `Customer approved palette ONLY: ${input.dna.colorPalette.map((c) => c.hex).join(', ')}.`,
     logo ? `The ${sourceImage ? 'second' : 'first'} attached image is the official customer logo. Preserve it exactly, never copy a logo from style references.` : 'Never copy a logo from style references.',
+    hasClientRef ? 'The attached customer photograph (after any source artwork and official logo, before style examples) is the real person or product: preserve facial identity and the real product packaging and shape, never replace them with a stock model. Style references are composition only.' : '',
   ].join(' ');
   const aspect = FORMAT_TO_ASPECT[input.post.format];
 
@@ -270,3 +271,4 @@ export async function generateSocialCampaignArtServer(input: {
     error: genRes.error,
   };
 }
+

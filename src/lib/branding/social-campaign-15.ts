@@ -20,7 +20,7 @@ import {
 } from './brand-consistency-checker';
 import type { GenerationCacheState } from './generation-cache';
 import type { AssetApprovalStatus } from './reference-library';
-import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
+import { premiumPostDirection, isDistinctPremiumSpecialty, PREMIUM_SOCIAL_PREFIX } from './premium-social-directions';
 
 export const SOCIAL_CAMPAIGN_PILLARS = [
   'Institucional',
@@ -297,15 +297,15 @@ const STANDARD_15_BLUEPRINTS: readonly MatrixSlotBlueprint[] = [
   {
     pillar: 'Prova Social',
     format: 'feed-1-1',
-    objective: 'Compartilhar feedback real aprovado pelo cliente',
+    objective: 'Construir confiança sem inventar avaliações',
     calendarDay: 'Dia 22 · Segunda',
     calendarStage: 'Semana 4 · Confiança',
-    title: (b) => `Quem escolhe ${b}`,
-    subtitle: () => 'Espaço reservado para depoimento real',
-    artText: () => '[Inserir depoimento real autorizado pelo cliente]',
-    imageSuggestion: (b, s) => `Card editorial sofisticado para destaque de depoimento real da ${b} (${s}), amplo respiro`,
+    title: () => 'Confiança começa com clareza',
+    subtitle: () => 'Conheça antes de decidir',
+    artText: () => 'Confiança começa com clareza.',
+    imageSuggestion: (b, s) => `Card editorial sofisticado sobre transparência em ${s}, sem avaliação ou depoimento fictício`,
     bodyBuilder: (b) =>
-      `[Inserir relato real autorizado de um cliente da ${b} — nunca utilizar depoimentos fictícios]. A confiança de quem já viveu nossa experiência é o nosso maior indicador.`,
+      `Conheça nossa proposta, tire suas dúvidas e decida com tranquilidade.`,
   },
   {
     pillar: 'Prova Social',
@@ -361,7 +361,7 @@ const STANDARD_15_BLUEPRINTS: readonly MatrixSlotBlueprint[] = [
     artText: () => 'Consulte nossa seleção especial deste período.',
     imageSuggestion: (b, s) => `Campanha sazonal editorial limpa destacando a curadoria especial de ${b} em ${s}`,
     bodyBuilder: (b, s) =>
-      `Preparamos uma seleção especial da ${b} para este período em ${s}. [Insira aqui apenas condições ou datas confirmadas pelo seu negócio — sem valores inventados].`,
+      `Conheça as opções disponíveis em ${s}. Consulte a equipe da ${b} para informações atualizadas, sem compromisso.`,
   },
   {
     pillar: 'Promocional ou Sazonal',
@@ -418,7 +418,7 @@ export function buildSocialArtVisualPrompt(input: {
       : '',
     input.premiumArtwork
       ? `DESIGN A FINISHED PREMIUM SOCIAL POST, not just a photo. Set the exact Portuguese headline “${input.item.artText}” in crisp legible designed typography; and the exact supplied subtitle “${input.item.subtitle}”. Use editorial type hierarchy, realistic 3D hero elements, polished depth, lighting and clean margins. No company names in the headline, caption or visual copy, no invented text, brands, prices, testimonials or watermarks; only a supplied customer logo may appear as visual signature. Never copy words from inspiration images. Proofread both lines for Brazilian Portuguese accents and spelling, leaving clear space around the text.`
-      : `STRICT ANTI-TEXT RULE: Leave clean negative space for typography overlay; do NOT render garbled AI text or watermarks.`,
+      : `DESIGN A FINISHED PREMIUM SOCIAL POST, not just a photo. Typeset the exact Portuguese headline “${input.item.artText}” and subtitle “${input.item.subtitle}” with crisp hierarchy, strong contrast and safe margins. Build an original commercial composition with a product or service hero, authentic photography, depth and deliberate typography. Never invent claims, testimonials, prices, products or watermarks. No placeholder text. Proofread the supplied text.`,
     input.hasClientReferenceImage
       ? `CLIENT ASSET FIDELITY: Preserve the exact product/logo/person from the client's attached asset. ${MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE}`
       : MASTER_HUMAN_BIOMETRIC_FIDELITY_RULE,
@@ -460,7 +460,7 @@ export function buildEditable15SocialMatrix(input: {
     const format = input.preferredFormat ?? bp.format;
     // A pre-written editorial board must not substitute a confirmed specialty's subject.
     // The chosen visual direction remains usable as inspiration via visualDirectionDoc.
-    const curated = specialty ? null : premiumPostDirection(seg, idx + 1, input.premiumCollectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.premiumCollectionId : undefined);
+    const curated = isDistinctPremiumSpecialty(seg, specialty) ? null : premiumPostDirection(seg, idx + 1, input.premiumCollectionId?.startsWith(PREMIUM_SOCIAL_PREFIX) ? input.premiumCollectionId : undefined);
     const title = curated?.concept.title ?? bp.title(brand, subject);
     const subtitle = curated?.concept.support ?? bp.subtitle(brand, subject);
     const artText = curated?.concept.title ?? bp.artText(brand, subject);
@@ -622,3 +622,4 @@ export function exportCampaignJson(input: {
     2,
   );
 }
+

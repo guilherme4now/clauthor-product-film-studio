@@ -116,7 +116,8 @@ export function SocialCampaign15Studio({
     () => BRANDING_SEGMENT_PROFILES[initialSegment].socialCampaignThemes[0] || '',
   );
   const [channelPreset, setChannelPreset] = useState<CampaignChannelPreset>('all');
-  const [artQuantity, setArtQuantity] = useState<number>(15);
+  const artQuantity = 15;
+  const [customerPhotos, setCustomerPhotos] = useState<Record<string, string>>({});
   const [toneOfVoice, setToneOfVoice] = useState<SocialToneOfVoice>('premium');
   const [includeHashtags, setIncludeHashtags] = useState(true);
   const [collections, setCollections] = useState<BrandReferenceCollection[]>([]);
@@ -157,13 +158,18 @@ export function SocialCampaign15Studio({
         setSegment(draft.segment);
         setCampaignTheme(draft.campaignTheme);
         setChannelPreset(draft.channelPreset);
-        setArtQuantity(draft.artQuantity);
         setToneOfVoice(draft.toneOfVoice);
         setIncludeHashtags(draft.includeHashtags);
         setSelectedCollectionId(draft.selectedCollectionId);
         setBusinessFactsRaw(draft.businessFactsRaw);
         setDraftDnaVersion(draft.dnaVersion);
-        setItems(draft.items);
+        // Older drafts allowed partial campaigns. Keep already generated or edited posts, fill missing slots.
+        const fullMatrix = buildEditable15SocialMatrix({
+          dna, toneOfVoice: draft.toneOfVoice, includeHashtags: draft.includeHashtags,
+          premiumCollectionId: draft.selectedCollectionId,
+        });
+        const byIndex = new Map(draft.items.map(item => [item.index, item]));
+        setItems(fullMatrix.map(item => byIndex.get(item.index) ?? item));
         setVersionHistory(Object.fromEntries(Object.entries(draft.versionHistory).map(([id, versions]) =>
           [id, versions.map(version => ({ ...version, imageUrl: version.imageUrl ?? '' }))])));
       }
@@ -340,8 +346,27 @@ export function SocialCampaign15Studio({
       approvalStatus: 'pending',
     };
     setItems((prev) => [...prev, copy]);
-    setArtQuantity((q) => Math.min(15, Math.max(q, items.length + 1)));
     setNotice(`Arte #${source.index} duplicada como #${copy.index} (0 créditos).`);
+  };
+
+  const selectCustomerPhoto = async (id: string, file?: File) => {
+    if (!file) return;
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
+      setError('Escolha uma imagem JPG, PNG ou WebP de até 5 MB.');
+      return;
+    }
+    try {
+      const dataUrl = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => typeof reader.result === 'string' ? resolve(reader.result) : reject(new Error('Imagem inválida.'));
+        reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
+        reader.readAsDataURL(file);
+      });
+      setCustomerPhotos(current => ({ ...current, [id]: dataUrl }));
+      setError('');
+    } catch {
+      setError('Não foi possível abrir a foto. Tente outro arquivo.');
+    }
   };
 
   const handleGenerateOne = async (
@@ -378,6 +403,7 @@ export function SocialCampaign15Studio({
             : item.referenceAssetId ? [item.referenceAssetId] : undefined,
           editInstruction,
           sourceAssetId: editInstruction ? item.generatedAssetId ?? undefined : undefined,
+          clientReferenceImageDataUrl: editInstruction ? undefined : customerPhotos[item.id],
           knownBusinessFacts: businessFactsRaw
             .split('\n')
             .map((s) => s.trim())
@@ -690,21 +716,10 @@ export function SocialCampaign15Studio({
             </select>
           </label>
 
-          <label className="space-y-1 text-xs">
-            <span className="text-white/65">Quantidade de artes ({artQuantity} de 15)</span>
-            <select
-              value={artQuantity}
-              disabled={batchRunning || Boolean(busyId)}
-              onChange={(e) => setArtQuantity(Number(e.target.value))}
-              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
-            >
-              {[3, 6, 9, 12, 15].map((q) => (
-                <option key={q} value={q} className="bg-[#121216]">
-                  {q} artes consistentes
-                </option>
-              ))}
-            </select>
-          </label>
+          <div className="space-y-1 text-xs">
+            <span className="text-white/65">Quantidade de artes</span>
+            <p className="rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white">15 artes por campanha</p>
+          </div>
         </div>
 
         <div className="grid gap-3 sm:grid-cols-3">
@@ -949,6 +964,26 @@ export function SocialCampaign15Studio({
                   />
                 </div>
 
+                {!item.imageUrl && !item.generatedAssetId && (
+                  <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/75">
+                    <label className="block space-y-2">
+                      <span>Foto real do produto ou da pessoa (opcional)</span>
+                      <input type="file" accept="image/jpeg,image/png,image/webp"
+                        aria-label={`Foto própria para arte ${item.index}`}
+                        disabled={batchRunning || Boolean(busyId)}
+                        onChange={event => { void selectCustomerPhoto(item.id, event.target.files?.[0]); event.target.value = ''; }}
+                        className="block w-full text-xs text-white/70 file:mr-2 file:rounded file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-white" />
+                    </label>
+                    {customerPhotos[item.id] && <div className="flex items-center gap-2">
+                      <img src={customerPhotos[item.id]} alt="Foto própria selecionada" className="h-12 w-12 rounded object-cover" />
+                      <button type="button" disabled={batchRunning || Boolean(busyId)}
+                        onClick={() => setCustomerPhotos(current => { const next = { ...current }; delete next[item.id]; return next; })}
+                        className="underline">Remover foto</button>
+                    </div>}
+                    <p className="text-white/45">JPG, PNG ou WebP · até 5 MB. A seleção fica nesta sessão; utilize somente fotos autorizadas.</p>
+                  </div>
+                )}
+
                 {!item.imageUrl && item.referencePreviewUrl && selectedCollection?.assetIds.includes(item.referenceAssetId ?? '') && (
                   <figure className="rounded-xl border border-white/10 bg-black/20 p-2">
                     <img src={item.referencePreviewUrl} alt="Referência de composição — não é a arte gerada" className="h-48 w-full rounded-lg object-contain" loading="lazy"/>
@@ -1164,3 +1199,4 @@ export function SocialCampaign15Studio({
     </div>
   );
 }
+
