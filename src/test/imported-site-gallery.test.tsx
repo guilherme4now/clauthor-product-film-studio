@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all sixty-eight bundled websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(68);
+  it('ships all seventy-nine bundled websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(79);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -28,8 +28,8 @@ describe('locally hosted original site templates', () => {
     }
   });
 
-  it('ships all 70 new pages with local assets, working internal links and shared runtime',()=>{
-    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove','tempo-nobre','trama-urbana','vertice-motors','sal-e-ambar','pulso-lider','design-fora','virada-criativa','orbita-criativa','canteiro-forte','fio-vivo','casa-da-esperanca','vista-casa','modulo-casa','ritmo-step','atelier-norte','concreto-studio'];
+  it('ships all 81 new pages with local assets, working internal links and shared runtime',()=>{
+    const newIds=['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove','tempo-nobre','trama-urbana','vertice-motors','sal-e-ambar','pulso-lider','design-fora','virada-criativa','orbita-criativa','canteiro-forte','fio-vivo','casa-da-esperanca','vista-casa','modulo-casa','ritmo-step','atelier-norte','concreto-studio','cacau-dourado','croca-club','brisa-botanical','grid-zero','eixo-eletrico','ciclo-rua','cume-livre','arco-movimento','marca-em-alta','dado-faro','forca-ativa'];
     const root=resolve('public');
     let total=0;
     for(const id of newIds){
@@ -57,7 +57,7 @@ describe('locally hosted original site templates', () => {
         }
       }
     }
-    expect(total).toBe(70);
+    expect(total).toBe(81);
     expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
   }, 30000);
 
@@ -92,9 +92,9 @@ describe('locally hosted original site templates', () => {
     expect(directions).toContain('.quadra .mv-hero-photo');
     expect(directions).toContain('prefers-reduced-motion:reduce');
   });
-  it('shows the 16 new editorial designs first and keeps the previous catalog intact',()=>{
+  it('shows the 27 campaign and editorial designs first and keeps the previous catalog intact',()=>{
     const models=VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'collection' in t);
-    expect(models).toHaveLength(16);
+    expect(models).toHaveLength(27);
     const families=new Set<string>();
     for(const model of models){
       const root='public/site-models/'+model.id;
@@ -108,7 +108,9 @@ describe('locally hosted original site templates', () => {
       expect(doc.body.textContent).toContain('Demonstração');
     }
     render(<ImportedSiteGallery pageHeading/>);
-    expect(screen.getAllByTitle(/^Miniatura de /).slice(0,16).map(el=>el.getAttribute('title'))).toEqual(models.map(m=>'Miniatura de '+m.name));
+    expect(screen.getAllByTitle(/^Miniatura de /).slice(0,27).map(el=>el.getAttribute('title'))).toEqual(models.map(m=>'Miniatura de '+m.name));
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'biciclet'}});
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'relojoaria'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Tempo Nobre'}));
@@ -165,12 +167,12 @@ describe('locally hosted original site templates', () => {
   it('retires exactly the requested 17 models from both public and Brand discovery', () => {
     const ids=['marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','tavola','havenhomes','meridian','commerce','lantern','stratos','northmark','atelier','drafthouse'];
     expect([...RETIRED_SITE_MODEL_IDS].sort()).toEqual(ids.sort());
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(51);
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(45);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(62);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(56);
     for(const props of [{pageHeading:true},{segmentContext:'Restaurantes'}]){
       const result=render(<ImportedSiteGallery {...props}/>);
-      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(51);
-      expect(screen.getByText(/51 modelos HTML gratuitos/)).toBeTruthy();
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(62);
+      expect(screen.getByText(/62 modelos HTML gratuitos/)).toBeTruthy();
       for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
         expect(screen.queryByTitle('Miniatura de '+model.name)).toBeNull();
         expect(screen.queryByRole('option',{name:model.label})).toBeNull();
@@ -184,7 +186,7 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(51);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(62);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'liftoff'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Liftoff'}));

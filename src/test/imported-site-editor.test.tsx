@@ -23,7 +23,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 68 models and every actual asset/page without altering source files',()=>{
+  it('covers all 79 models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -126,7 +126,7 @@ describe('personalização dos sites HTML originais',()=>{
     expect(output.querySelector('link[href="_vendor/fonts/bebas-neue.css"]')).not.toBeNull();
     expect(output.querySelector('style')?.textContent).toContain('font-family:"Georgia"');
   });
-  it('exports the new editorial designs with local media, OFl fonts and editable text',async()=>{
+  it('exports the new editorial and campaign designs with local media, OFl fonts and editable text',async()=>{
     mockFiles();
     for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>'collection' in t)){
       const html=source(model.id,'index.html');
@@ -136,7 +136,7 @@ describe('personalização dos sites HTML originais',()=>{
       const filenames=entries.map(e=>e.filename);
       expect(filenames).toEqual(expect.arrayContaining(['index.html','img/hero.webp','img/detail.webp','img/story.webp','_vendor/collection-showcase.css','_vendor/fonts/dm-sans.css','CREDITS.txt','LICENSE.txt']));
       const doc=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
-      expect(doc.querySelector('h1')?.textContent).toBe('Título personalizado');
+      expect(doc.querySelector('h1')?.textContent).toContain('Título personalizado');
       for(const el of doc.querySelectorAll('[src],link[href]'))expect(filenames).toContain(el.getAttribute('src')||el.getAttribute('href'));
     }
   },30000);

@@ -5,7 +5,7 @@ const { JSDOM, VirtualConsole } = createRequire(import.meta.url)('jsdom');
 
 const folder = 'public/site-models/';
 const shared = readFileSync(folder + '_vendor/preview-base.js', 'utf8');
-const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove','tempo-nobre','trama-urbana','vertice-motors','sal-e-ambar','pulso-lider','design-fora','virada-criativa','orbita-criativa','canteiro-forte','fio-vivo','casa-da-esperanca','vista-casa','modulo-casa','ritmo-step','atelier-norte','concreto-studio'];
+const newIds = ['liftoff','ledgerline','marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','navalha','linha','patinhas','viva-pet','oficio','bicho-bom','aura-beauty','fala-mundo','pulso-fit','loop-tech','via-motors','brasa-smash','noir-burger','clareza-financeira','ancora-juridica','velora-skin','dente-vivo','refugio-alto','raiz-botanica','grao-e-pausa','alva-botanica','forno-nobre','sora-sushi','mesa-de-brasa','roxo-vivo','fatia-e-fogo','onda-one','prisma-flux','quadra-nove','tempo-nobre','trama-urbana','vertice-motors','sal-e-ambar','pulso-lider','design-fora','virada-criativa','orbita-criativa','canteiro-forte','fio-vivo','casa-da-esperanca','vista-casa','modulo-casa','ritmo-step','atelier-norte','concreto-studio','cacau-dourado','croca-club','brisa-botanical','grid-zero','eixo-eletrico','ciclo-rua','cume-livre','arco-movimento','marca-em-alta','dado-faro','forca-ativa'];
 
 async function withPreview(id: string, page: string, check?: (document: any, window: any) => unknown) {
   const errors: string[] = [];
@@ -32,7 +32,7 @@ async function withPreview(id: string, page: string, check?: (document: any, win
 }
 
 describe('shared runtime for new HTML site previews', () => {
-  it('initializes all 70 pages without JavaScript exceptions', async () => {
+  it('initializes all 81 pages without JavaScript exceptions', async () => {
     let pages = 0;
     for (const id of newIds) {
       for (const page of readdirSync(folder + id).filter(name => name.endsWith('.html'))) {
@@ -40,10 +40,10 @@ describe('shared runtime for new HTML site previews', () => {
         pages++;
       }
     }
-    expect(pages).toBe(70);
+    expect(pages).toBe(81);
   }, 30000);
   it('filters the new product, construction and architecture galleries without network calls',async()=>{
-    for(const [id,filter,count] of [['tempo-nobre','clássico',2],['trama-urbana','feminino',1],['vertice-motors','esportivo',2],['canteiro-forte','obras',2],['fio-vivo','residencial',2],['vista-casa','casas',2],['modulo-casa','estrutura',1],['ritmo-step','corrida',1],['atelier-norte','interiores',1],['concreto-studio','residencial',2]] as const){
+    for(const [id,filter,count] of [['tempo-nobre','clássico',2],['trama-urbana','feminino',1],['vertice-motors','esportivo',2],['canteiro-forte','obras',2],['fio-vivo','residencial',2],['vista-casa','casas',2],['modulo-casa','estrutura',1],['ritmo-step','corrida',1],['atelier-norte','interiores',1],['concreto-studio','residencial',2],['cacau-dourado','gelados',1],['croca-club','ervas',1],['grid-zero','jaquetas',2],['ciclo-rua','gravel',1],['cume-livre','escalada',1],['arco-movimento','motion',1],['dado-faro','analise',1]] as const){
       await withPreview(id,'index.html',doc=>{
         expect(doc.querySelectorAll('[data-nc-category]:not([hidden])')).toHaveLength(3);
         const selected=doc.querySelector('[data-nc-filter="'+filter+'"]');
@@ -52,6 +52,19 @@ describe('shared runtime for new HTML site previews', () => {
         expect(doc.querySelectorAll('[data-nc-category]:not([hidden])')).toHaveLength(count);
         doc.querySelector('[data-nc-filter="todos"]').click();
         expect(doc.querySelectorAll('[data-nc-category]:not([hidden])')).toHaveLength(3);
+      });
+    }
+  });
+  it('switches the botanical drink and electric bike selections locally',async()=>{
+    for(const id of ['brisa-botanical','eixo-eletrico']){
+      await withPreview(id,'index.html',doc=>{
+        expect(doc.querySelector('[data-pop-view="0"]').hidden).toBe(false);
+        doc.querySelector('[data-pop-choice="1"]').click();
+        expect(doc.querySelector('[data-pop-choice="1"]').getAttribute('aria-pressed')).toBe('true');
+        expect(doc.querySelector('[data-pop-view="0"]').hidden).toBe(true);
+        expect(doc.querySelector('[data-pop-view="1"]').hidden).toBe(false);
+        expect(doc.querySelectorAll('[data-pop-view]:not([hidden])')).toHaveLength(1);
+        expect(doc.querySelector('form')).toBeNull();
       });
     }
   });
