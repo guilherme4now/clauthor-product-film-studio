@@ -27,3 +27,14 @@ export function teamModuleVisible(flags: ModuleVisibility, team: { id: string; s
   const mode = team.mode === 'ad-team' ? 'ad-video' : team.mode;
   return moduleVisible(flags, mode ?? '') && moduleVisible(flags, SQUAD_MODULES[team.squadId ?? team.id] ?? team.id);
 }
+
+/** Chat opens Brand and Albums; the public site and administrative flags are unchanged. */
+export function chatModuleVisibility(configured: ModuleVisibility): ModuleVisibility {
+  return { ...configured, influencer: false, propostas: false, reels: false, 'ad-video': false, creatives: false, 'crm-erp': false };
+}
+
+/** Opening an existing workspace must not trigger naming or spend generation credits. */
+export function isOpenBrandChatIntent(text: string): boolean {
+  const normalized = text.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase().replace(/[.!?]+$/, '');
+  return /^(?:(?:quero (?:abrir|acessar|usar)|abrir|acessar|usar|ir para|voltar para)\s+(?:(?:o|a)\s+)?)?(?:brand(?: studio| launch)?|branding|estudio de marca|criar marca|minhas marcas)$/.test(normalized);
+}

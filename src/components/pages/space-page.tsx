@@ -70,7 +70,7 @@ import { ChatTeamSelector } from '@/components/space/chat-team-selector';
 import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
 import { TeamsDirectoryView } from '@/components/space/teams-directory-view';
-import { moduleVisible, teamModuleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
+import { chatModuleVisibility, isOpenBrandChatIntent, moduleVisible, teamModuleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
 import { useModuleVisibility } from '@/lib/space/use-module-visibility';
 import { teamDirectoryHref, type DirectoryAgent } from '@/lib/space/team-directory-links';
 import {
@@ -282,8 +282,8 @@ function composeMessage(need: NeedConfig, values: Record<string, string>, routed
 }
 
 function SpaceContent({ visibility: configuredVisibility }: { visibility: ModuleVisibility }) {
-  // Temporary Christmas launch: preserve account/history and studio, pause other creation modules.
-  const visibility = useMemo<ModuleVisibility>(() => ({ ...configuredVisibility, influencer: false, propostas: false, 'brand-launch': false, reels: false, 'ad-video': false, creatives: false, 'crm-erp': false }), [configuredVisibility]);
+  // Brand is available in chat without changing the public seasonal campaign or exposing paused modules.
+  const visibility = useMemo(() => chatModuleVisibility(configuredVisibility), [configuredVisibility]);
   const searchParams = useSearchParams();
   const router = useRouter();
   const auth = useAuthGuard('optional');
@@ -439,7 +439,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
-  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' }>({ id: 0, text: '' });
+  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
   const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
@@ -1205,6 +1205,18 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
     setPendingLookup(null);
+    if (!explicitWeb && isOpenBrandChatIntent(submittedText)) {
+      if (!isVisible('brand-launch')) { unavailable(); return; }
+      setActiveChatTeamId('');
+      setView('brand-launch');
+      addConversationMessage('assistant', 'Brand Studio aberto. Escolha uma marca existente ou conte sua ideia para criar uma nova.');
+      return;
+    }
+    if (!explicitWeb && view === 'brand-launch' && detectInfluencerIntent(submittedText)) {
+      if (!isVisible('brand-launch') || !configuredVisibility.influencer) { unavailable(); return; }
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'influencer' }));
+      return;
+    }
     if (intent.kind === 'logo') {
       if (!isVisible('brand-launch')) { unavailable(); return; }
       setActiveChatTeamId('');
@@ -2211,6 +2223,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         <BrandLaunchWorkspace
                           embedded
                           externalPrompt={brandLaunchPrompt}
+                          influencerEnabled={configuredVisibility.influencer}
+                          onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
                           onClose={() => setView('home')}
                         />
                       </Suspense>
@@ -2233,12 +2247,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  <p>Nossos agentes estão em recesso. O Estúdio de Natal continua aberto!</p>
-                  <a href="/estudio?colecao=natal" className="ds-btn ds-btn-primary">Criar álbum de Natal</a>
-                  <details className="mt-4 text-sm opacity-70">
-                    <summary>Em recesso · Voltamos em breve</summary>
-                    <p>🔒 Influencer IA · Reels · Vídeo Publicitário · Artes e Carrosséis · Branding · Propostas · CRM</p>
-                  </details>
+                  {isVisible('brand-launch') && (
+                    <div className="flex flex-wrap items-center justify-center gap-3">
+                      <button type="button" className="ds-btn ds-btn-primary" onClick={() => setView('brand-launch')}>Abrir Brand Studio</button>
+                      <span className="text-sm opacity-70">Logo, identidade, referências, 15 artes e site em um só projeto.</span>
+                    </div>
+                  )}
+                  {isVisible('studio') && <a href="/estudio?colecao=natal" className="ds-btn ds-btn-ghost mt-3">Estúdio de Natal</a>}
                 </div>
               )}
 
@@ -2595,7 +2610,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         type="button"
                         className="ms-visual-studio-card"
                         onClick={() => setView('brand-launch')}
-                        title="Jogue sua ideia no chat: nomes, INPI, domínios, logo SVG, mockups e site em 1 clique"
+                        title="Abra o Brand Studio no chat: nomes, INPI, identidade, 15 artes e site"
                       >
                         <div className="ms-photo-portrait" aria-hidden="true">
                           <img
@@ -2607,8 +2622,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </div>
                         <div className="ms-visual-studio-meta">
                           <span className="ms-visual-studio-kicker">NOVIDADE</span>
-                          <strong>Criar Marca</strong>
-                          <span>Nomes, INPI, logo SVG e site</span>
+                          <strong>Brand Studio</strong>
+                          <span>Marca, 15 artes e site</span>
                         </div>
                         <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                       </button>)}

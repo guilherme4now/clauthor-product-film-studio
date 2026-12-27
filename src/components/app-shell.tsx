@@ -49,6 +49,7 @@ import {
 } from '@/components/studio/studio-icons';
 import { useServerFn } from '@tanstack/react-start';
 import { useModuleVisibility } from '@/lib/space/use-module-visibility';
+import { chatModuleVisibility } from '@/lib/space/module-visibility';
 import { OPEN_CREATE_MENU_EVENT, visibleCreationItems, workspaceNavActive } from '@/lib/space/workspace-navigation';
 import { Dialog, DialogContent, DialogTitle, DialogDescription } from '@/components/ui/dialog';
 import { ThemeToggle } from './theme-toggle';
@@ -191,9 +192,9 @@ export function AppShell({
   const [logoError, setLogoError] = useState(false);
   const [createOpen, setCreateOpen] = useState(false);
   const { flags, isLoading: loadingModules } = useModuleVisibility();
-  const creationItems = visibleCreationItems(flags);
   const profileLoaded = useRef(false);
   const pathname = usePathname();
+  const creationItems = visibleCreationItems(pathname === '/space' ? chatModuleVisibility(flags) : flags);
   const router = useRouter();
   const searchParams = useSearchParams();
   const [showAdminAdvanced, setShowAdminAdvanced] = useState(false);

@@ -10,6 +10,7 @@ import {
   saveDraft,
   validateInfluencerStep,
   validateProductStep,
+  type BrandInfluencerContext,
   type InfluencerAnswers,
   type InfluencerDraft,
   type ProductAnswers,
@@ -138,6 +139,7 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
   onWorkspaceActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
   onStepChange?: (step: number) => void;
+  brandContext?: BrandInfluencerContext;
 }
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
@@ -148,14 +150,14 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange }: Props) {
+export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange, brandContext }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
-  const [draft, setDraft] = useState<InfluencerDraft>(emptyDraft);
+  const [draft, setDraft] = useState<InfluencerDraft>(() => emptyDraft(brandContext));
   const [errors, setErrors] = useState<string[]>([]);
   const [message, setMessage] = useState('');
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
-  const [mode, setMode] = useState<'express' | 'custom'>('express');
+  const [mode, setMode] = useState<'express' | 'custom'>(brandContext ? 'custom' : 'express');
   const [selectedAvatarId, setSelectedAvatarId] = useState<string>(AVATAR_PRESETS[0].id);
   const [useOwnFace, setUseOwnFace] = useState(false);
   const [avatarEdits, setAvatarEdits] = useState<Record<string, Partial<InfluencerAnswers>>>({});
@@ -198,8 +200,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setErrors([]);
     setMessage('');
     try {
-      const latestDraft = (await loadLatestDraft()) ?? emptyDraft();
-      setDraft(embedded ? { ...latestDraft, currentStep: 1 } : latestDraft);
+      const latestDraft = (await loadLatestDraft(brandContext?.projectId)) ?? emptyDraft(brandContext);
+      setDraft(embedded && !brandContext ? { ...latestDraft, currentStep: 1 } : latestDraft);
       setPhase('editing');
     } catch (err) {
       setMessage(errorText(err));
@@ -351,7 +353,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setMessage('');
     try {
       await deleteDraft(draft);
-      setDraft(emptyDraft());
+      setDraft(emptyDraft(brandContext));
       setErrors([]);
       setConfirmDelete(false);
       setMessage('Rascunho apagado.');
@@ -748,7 +750,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         <header className="infl-chat-header">
           <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>
           <div>
-            <span>INFLUENCER IA STUDIO · 9:16</span>
+            <span>{brandContext ? `BRAND STUDIO · ${brandContext.brandName}` : 'INFLUENCER IA STUDIO · 9:16'}</span>
             <strong>{draft.product.name ? `${team.name} — ${draft.product.name}` : team.name}</strong>
           </div>
         </header>

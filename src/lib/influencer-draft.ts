@@ -38,6 +38,8 @@ export interface InfluencerAnswers {
 
 export interface InfluencerDraft {
   id: string | null;
+  /** Scope within this user's existing drafts; persisted in the product JSON, not a new database column. */
+  brandProjectId?: string;
   currentStep: number;
   product: ProductAnswers;
   influencer: InfluencerAnswers;
@@ -75,12 +77,30 @@ export const emptyInfluencerAnswers: InfluencerAnswers = {
   aiNoticeAccepted: false,
 };
 
-export function emptyDraft(): InfluencerDraft {
+export type BrandInfluencerContext = {
+  projectId: string;
+  brandName: string;
+  audience: string;
+  tone: string;
+  visualDirection: string;
+  palette: string[];
+};
+
+export function emptyDraft(context?: BrandInfluencerContext): InfluencerDraft {
   return {
     id: null,
+    ...(context ? { brandProjectId: context.projectId } : {}),
     currentStep: 1,
-    product: emptyProductAnswers,
-    influencer: emptyInfluencerAnswers,
+    product: { ...emptyProductAnswers, targetAudience: context?.audience || '' },
+    influencer: {
+      ...emptyInfluencerAnswers,
+      speechStyle: context?.tone || '',
+      extraDetails: context ? [
+        context.visualDirection && `Direção visual do DNA: ${context.visualDirection}`,
+        context.palette.length && `Paleta aprovada: ${context.palette.join(', ')}`,
+        'Personagem virtual; não apresentar como depoimento real nem inventar benefícios ou resultados.',
+      ].filter(Boolean).join('. ') : '',
+    },
     productImagePath: null,
     referenceImagePath: null,
   };
@@ -109,17 +129,19 @@ export function validateInfluencerStep(influencer: InfluencerAnswers, hasReferen
 interface DraftRow {
   id: string;
   current_step: number;
-  product: Partial<ProductAnswers> | null;
+  product: (Partial<ProductAnswers> & { brandProjectId?: string }) | null;
   influencer: Partial<InfluencerAnswers> | null;
   product_image_path: string | null;
   reference_image_path: string | null;
 }
 
 function rowToDraft(row: DraftRow): InfluencerDraft {
+  const { brandProjectId, ...product } = row.product ?? {};
   return {
+    ...(brandProjectId ? { brandProjectId } : {}),
     id: row.id,
     currentStep: row.current_step,
-    product: { ...emptyProductAnswers, ...row.product },
+    product: { ...emptyProductAnswers, ...product },
     influencer: { ...emptyInfluencerAnswers, ...row.influencer },
     productImagePath: row.product_image_path,
     referenceImagePath: row.reference_image_path,
@@ -132,10 +154,11 @@ async function currentUserId(): Promise<string> {
   return data.user.id;
 }
 
-export async function loadLatestDraft(): Promise<InfluencerDraft | null> {
-  const { data, error } = await supabase
+export async function loadLatestDraft(brandProjectId?: string): Promise<InfluencerDraft | null> {
+  const query = supabase
     .from('influencer_drafts')
-    .select('id, current_step, product, influencer, product_image_path, reference_image_path')
+    .select('id, current_step, product, influencer, product_image_path, reference_image_path');
+  const { data, error } = await (brandProjectId ? query.eq('product->>brandProjectId', brandProjectId) : query.is('product->>brandProjectId', null))
     .order('updated_at', { ascending: false })
     .limit(1)
     .maybeSingle();
@@ -146,7 +169,7 @@ export async function loadLatestDraft(): Promise<InfluencerDraft | null> {
 export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft> {
   const payload = {
     current_step: draft.currentStep,
-    product: draft.product as unknown as NonNullable<Json>,
+    product: { ...draft.product, ...(draft.brandProjectId ? { brandProjectId: draft.brandProjectId } : {}) } as unknown as NonNullable<Json>,
     influencer: draft.influencer as unknown as NonNullable<Json>,
     product_image_path: draft.productImagePath,
     reference_image_path: draft.referenceImagePath,
@@ -154,8 +177,9 @@ export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft
   };
 
   if (draft.id) {
-    const { error } = await supabase.from('influencer_drafts').update(payload).eq('id', draft.id);
-    if (error) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');
+    const query = supabase.from('influencer_drafts').update(payload).eq('id', draft.id);
+    const { data, error } = await (draft.brandProjectId ? query.eq('product->>brandProjectId', draft.brandProjectId) : query.is('product->>brandProjectId', null)).select('id').maybeSingle();
+    if (error || !data) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');
     return draft;
   }
 
@@ -169,13 +193,20 @@ export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft
 }
 
 export async function deleteDraft(draft: InfluencerDraft): Promise<void> {
+  // Never delete media if the supplied draft is outside this project or the user's RLS scope.
+  if (draft.id) {
+    const query = supabase.from('influencer_drafts').select('id').eq('id', draft.id);
+    const { data, error } = await (draft.brandProjectId ? query.eq('product->>brandProjectId', draft.brandProjectId) : query.is('product->>brandProjectId', null)).maybeSingle();
+    if (error || !data) throw new Error('Rascunho não encontrado neste projeto.');
+  }
   const paths = [draft.productImagePath, draft.referenceImagePath].filter((p): p is string => !!p);
   if (paths.length > 0) {
     const { error: storageError } = await supabase.storage.from(IMAGE_BUCKET).remove(paths);
     if (storageError) throw new Error('Não foi possível apagar as imagens do rascunho.');
   }
   if (draft.id) {
-    const { error } = await supabase.from('influencer_drafts').delete().eq('id', draft.id);
+    const query = supabase.from('influencer_drafts').delete().eq('id', draft.id);
+    const { error } = await (draft.brandProjectId ? query.eq('product->>brandProjectId', draft.brandProjectId) : query.is('product->>brandProjectId', null));
     if (error) throw new Error('Não foi possível apagar o rascunho.');
   }
 }

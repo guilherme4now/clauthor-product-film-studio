@@ -61,6 +61,7 @@ import { HistoryTab, SettingsTab } from './history-settings-tab';
 import { ClientPrivateAssetsPanel } from './client-private-assets-panel';
 import { GenerationTimelinePanel } from './generation-timeline-panel';
 import { SocialCampaign15Studio } from './social-campaign-15-studio';
+import { BrandInfluencerPanel } from './brand-influencer-panel';
 import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
@@ -84,6 +85,7 @@ export type BrandWorkspaceTab =
   | 'references'
   | 'identity'
   | 'social15'
+  | 'influencer'
   | 'mockups'
   | 'website'
   | 'brandbook'
@@ -95,12 +97,16 @@ export type BrandLaunchWorkspaceProps = {
   initialRunId?: string | null;
   initialTab?: BrandWorkspaceTab;
   initialScreen?: 'list' | 'new';
+  influencerEnabled?: boolean;
+  onCreditsChange?: (credits: number) => void;
 };
 
 export function BrandLaunchWorkspace({
   initialRunId = null,
   initialTab = 'overview',
   initialScreen = 'list',
+  influencerEnabled = false,
+  onCreditsChange,
 }: BrandLaunchWorkspaceProps = {}) {
   const [screen, setScreen] = useState<Screen>(() =>
     initialRunId ? { kind: 'project', runId: initialRunId } : { kind: initialScreen },
@@ -122,7 +128,7 @@ export function BrandLaunchWorkspace({
         <ProjectList
           onNew={() => setScreen({ kind: 'new' })}
           onOpen={(runId) => {
-            setPendingTab('overview');
+            setPendingTab(initialTab === 'influencer' && influencerEnabled ? 'influencer' : 'overview');
             setScreen({ kind: 'project', runId });
           }}
         />
@@ -140,6 +146,8 @@ export function BrandLaunchWorkspace({
         <ProjectView
           runId={screen.runId}
           initialTab={pendingTab}
+          influencerEnabled={influencerEnabled}
+          onCreditsChange={onCreditsChange}
           onBack={() => setScreen({ kind: 'list' })}
         />
       )}
@@ -540,10 +548,14 @@ function ProjectView({
   runId,
   initialTab = 'overview',
   onBack,
+  influencerEnabled = false,
+  onCreditsChange,
 }: {
   runId: string;
   initialTab?: BrandWorkspaceTab;
   onBack: () => void;
+  influencerEnabled?: boolean;
+  onCreditsChange?: (credits: number) => void;
 }) {
   const get = useServerFn(getBrandRunFn);
   const exec = useServerFn(executeBrandRunFn);
@@ -553,8 +565,8 @@ function ProjectView({
   const executing = useRef(false);
 
   useEffect(() => {
-    setTab(initialTab);
-  }, [initialTab]);
+    setTab(initialTab === 'influencer' && !influencerEnabled ? 'overview' : initialTab);
+  }, [initialTab, influencerEnabled]);
 
   const refresh = useCallback(async () => {
     try {
@@ -630,6 +642,7 @@ function ProjectView({
             ['references', 'Referências'],
             ['identity', 'Identidade visual'],
             ['social15', '15 Artes & Social'],
+            ['influencer', 'Influencer IA'],
             ['mockups', 'Mockups'],
             ['website', 'Site'],
             ['brandbook', 'Manual da marca'],
@@ -637,7 +650,7 @@ function ProjectView({
             ['connectors', 'Conectores'],
             ['settings', 'Configurações'],
           ] as const
-        ).map(([k, l]) => (
+        ).filter(([k]) => k !== 'influencer' || influencerEnabled).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} type="button" onClick={() => setTab(k)}
             className={`whitespace-nowrap rounded-lg px-3 py-1.5 text-sm ${tab === k ? 'bg-white/15 font-semibold' : 'text-white/65 hover:bg-white/10'}`}>
             {l}
@@ -723,6 +736,16 @@ function ProjectView({
             calendário editorial.
           </div>
         ))}
+      {tab === 'influencer' && influencerEnabled && (
+        data.brandDna && data.project ? (
+          <BrandInfluencerPanel key={data.project.id} projectId={data.project.id} dna={data.brandDna} onClose={() => setTab('overview')} onCreditsChange={onCreditsChange} />
+        ) : (
+          <div className={`${card} p-6 text-center text-sm text-white/65`}>
+            Gere o DNA da marca primeiro para personalizar a sua Influencer IA.
+            <button type="button" className={`${btnGhost} mt-3`} onClick={() => setTab('dna')}>Abrir DNA da marca</button>
+          </div>
+        )
+      )}
       {tab === 'mockups' && (
         <MockupsTab
           run={data.run}

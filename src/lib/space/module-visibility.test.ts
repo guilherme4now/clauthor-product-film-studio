@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MODULES, defaultModuleVisibility, moduleVisible, teamModuleVisible } from './module-visibility';
+import { MODULES, defaultModuleVisibility, moduleVisible, teamModuleVisible, chatModuleVisibility, isOpenBrandChatIntent } from './module-visibility';
 describe('workspace module visibility', () => {
   it('preserves all existing modules by default', () => {
     const flags = defaultModuleVisibility(true);
@@ -21,5 +21,27 @@ describe('workspace module visibility', () => {
     expect(moduleVisible(flags, 'studio-natal')).toBe(false);
     expect(teamModuleVisible(flags, { id: 'custom-album', mode: 'studio' })).toBe(false);
     expect(teamModuleVisible(flags, { id: 'time-publicitario', mode: 'ad-team' })).toBe(false);
+  });
+});
+
+describe('Brand Studio in the chat', () => {
+  it('restores Brand without reopening paused standalone modules or mutating administrative/public settings', () => {
+    const configured = defaultModuleVisibility(true);
+    const chat = chatModuleVisibility(configured);
+    expect(moduleVisible(chat, 'brand-launch')).toBe(true);
+    expect(moduleVisible(chat, 'studio-natal')).toBe(true);
+    expect(moduleVisible(chat, 'influencer')).toBe(false);
+    expect(moduleVisible(chat, 'reels')).toBe(false);
+    expect(moduleVisible(chat, 'crm-erp')).toBe(false);
+    expect(configured.influencer).toBe(true);
+    expect(moduleVisible(chatModuleVisibility({...configured, 'brand-launch':false}), 'brand-launch')).toBe(false);
+  });
+  it('opens the Brand workspace without treating an open command as a new paid naming request', () => {
+    for (const text of ['Brand', 'Abrir o Brand Studio', 'quero acessar o branding', 'Criar marca', 'minhas marcas']) {
+      expect(isOpenBrandChatIntent(text)).toBe(true);
+    }
+    for (const text of ['Crie uma marca de roupas', 'Quero criar influencer IA', 'Abrir Natal', 'Crie um logo', 'Quanto custa branding?']) {
+      expect(isOpenBrandChatIntent(text)).toBe(false);
+    }
   });
 });

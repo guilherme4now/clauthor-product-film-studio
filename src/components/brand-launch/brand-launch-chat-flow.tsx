@@ -81,7 +81,9 @@ import { BrandLaunchWorkspace, type BrandWorkspaceTab } from './brand-launch-wor
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
-import { BrandPosts15Panel } from './brand-posts-15-panel';
+import { SocialCampaign15Studio } from './social-campaign-15-studio';
+import { BrandInfluencerPanel } from './brand-influencer-panel';
+import { detectInfluencerIntent } from '@/lib/chat/chat-teams';
 import { PublishSiteModal } from './publish-site-modal';
 import {
   InpiRiskHelpButton,
@@ -160,8 +162,10 @@ function downloadFile(content: string, filename: string, mime: string) {
 
 type BrandLaunchChatFlowProps = {
   embedded?: boolean;
-  externalPrompt?: { id: number; text: string; mode?: 'logo' };
+  externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' };
   onClose?: () => void;
+  influencerEnabled?: boolean;
+  onCreditsChange?: (credits: number) => void;
 };
 
 /**
@@ -169,7 +173,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const launchDirect = useServerFn(launchDirectBrandNameFn);
   const execRun = useServerFn(executeBrandRunFn);
@@ -226,7 +230,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
   const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [studioCategory, setStudioCategory] = useState<
-    'marca' | 'identidade' | 'materiais' | 'artes' | 'mockups' | 'website'
+    'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website'
   >('marca');
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
   const [artPrompt, setArtPrompt] = useState('');
@@ -459,6 +463,20 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         return;
       }
 
+      if (detectInfluencerIntent(text)) {
+        if (!influencerEnabled) {
+          setNotice('Influencer IA está temporariamente indisponível.');
+        } else if (data?.brandDna && data.project) {
+          setAdvancedMode(false);
+          setStudioCategory('influencer');
+          setNotice('Influencer IA aberta dentro desta marca. Envie a foto do produto e revise o roteiro.');
+        } else {
+          openWorkspace('influencer', 'list');
+          setNotice('Escolha uma marca com DNA pronto para criar sua influencer.');
+        }
+        setInput('');
+        return;
+      }
       const asksForFreshNames =
         /\b(novos?\s+nomes?|outros?\s+nomes?|quero\s+(uns\s+|alguns\s+|mais\s+)?nomes?|sugir[ae]\s+nomes?|criar\s+(uma\s+)?(nova\s+)?marca|ideias?\s+de\s+nome)\b/i.test(
           text,
@@ -467,7 +485,7 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
 
       // Start a fresh brand run if there is no active run, no names yet, previous run errored,
       // OR the user is asking for new names while a previous brand is already approved/open.
-      if (!runId || !data || data.names.length === 0 || Boolean(error) || (hasApprovedBrand && asksForFreshNames)) {
+      if (!runId || !data || data.names.length === 0 || (!hasApprovedBrand && Boolean(error)) || (hasApprovedBrand && asksForFreshNames)) {
         await startFromPrompt(text);
         return;
       }
@@ -479,12 +497,36 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         return;
       }
 
-      // If the brand's website is already generated (and user is not asking for new names), chat edits the website live!
-      if (data.website) {
-        await handleSiteChatEdit(text);
-        return;
+      if (hasApprovedBrand) {
+        const editSite = /\b(editar|alterar|mudar|ajustar|atualizar)\b.*\b(site|website|página|landing page)\b/i.test(text);
+        if (!editSite && /\b(post|posts|postagem|postagens|artes|instagram|social)\b/i.test(text)) {
+          setStudioCategory('artes');
+          setNotice('Abra a campanha de 15 artes ou use o gerador de artes individuais abaixo.');
+          setInput('');
+          return;
+        }
+        if (!editSite && /\b(referência|referências|referencia|referencias)\b/i.test(text)) {
+          openWorkspace('references', 'list');
+          setInput('');
+          return;
+        }
+        if (!editSite && /\b(logo|logotipo|identidade visual)\b/i.test(text)) {
+          setStudioCategory('marca');
+          setNotice('Revise as opções de logo na seção Marca & Logos.');
+          setInput('');
+          return;
+        }
+        // A website edit is scoped to its tab or an explicit request, never just because a site exists.
+        if ((studioCategory === 'website' || editSite) && data.website) {
+          await handleSiteChatEdit(text);
+          return;
+        }
+        if (!/\b(nome|nomes|naming)\b/i.test(text)) {
+          setNotice('Escolha a seção que deseja editar: Marca & Logos, Artes & 15 Posts, Website ou Estúdio Completo.');
+          setInput('');
+          return;
+        }
       }
-
       setError('');
       setNotice('');
       setInput('');
@@ -513,13 +555,17 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
         setBusyLabel(null);
       }
     },
-    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt, studioCategory],
+    [busyLabel, data, error, handleSiteChatEdit, refreshRun, regenNames, runId, startFromPrompt, studioCategory, influencerEnabled, openWorkspace],
   );
 
   useEffect(() => {
     if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current) return;
     if (!externalPrompt.text.trim()) return;
     lastExternalPromptId.current = externalPrompt.id;
+    if (externalPrompt.mode === 'influencer') {
+      void submitPromptText('Criar Influencer IA');
+      return;
+    }
     if (externalPrompt.mode === 'logo') {
       setAdvancedMode(false);
       setStudioCategory('marca');
@@ -561,6 +607,8 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
           initialRunId={advancedScreen === 'new' ? null : runId}
           initialTab={advancedTab}
           initialScreen={advancedScreen}
+          influencerEnabled={influencerEnabled}
+          onCreditsChange={onCreditsChange}
         />
       </div>
     );
@@ -1298,10 +1346,11 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                         ['identidade', 'Identidade Visual'],
                         ['materiais', 'Materiais Gráficos'],
                         ['artes', 'Artes & 15 Posts'],
+                        ['influencer', 'Influencer IA'],
                         ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`],
                         ['website', 'Website & Templates'],
                       ] as const
-                    ).map(([cat, label]) => (
+                    ).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label]) => (
                       <button
                         key={cat}
                         type="button"
@@ -1961,23 +2010,28 @@ export function BrandLaunchChatFlow({ embedded = false, externalPrompt, onClose 
                   </div>
                 )}
 
+                {studioCategory === 'influencer' && influencerEnabled && (
+                  data.brandDna && data.project ? (
+                    <BrandInfluencerPanel key={data.project.id} projectId={data.project.id} dna={data.brandDna} onClose={() => setStudioCategory('marca')} onCreditsChange={onCreditsChange} />
+                  ) : (
+                    <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/70">
+                      Configure o DNA da marca antes de criar a Influencer IA.
+                      <button type="button" className="ml-2 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-black" onClick={() => openWorkspace('dna', 'list')}>Abrir DNA</button>
+                    </div>
+                  )
+                )}
+
                 {/* CATEGORY 4: ARTES DIGITAIS & 15 POSTS (Instagram, Stories, Anúncios via Nano Banana) */}
                 {studioCategory === 'artes' && data.brandDna && (
                   <div className="space-y-4">
-                    <BrandPosts15Panel
-                      brandName={data.brandDna.name}
-                      category={data.brandDna.category || directSegment || 'Negócios'}
-                      slogan={data.brandDna.slogan}
-                      positioning={data.brandDna.positioning}
-                      primaryColor={
-                        data.visualIdentity?.primaryPalette?.[0]?.hex ?? data.brandDna.colors?.primary
-                      }
-                      accentColor={
-                        data.visualIdentity?.secondaryPalette?.[0]?.hex ??
-                        data.visualIdentity?.primaryPalette?.[1]?.hex ??
-                        data.brandDna.colors?.secondary?.[0]
-                      }
-                    />
+                    {data.project && (
+                      <SocialCampaign15Studio
+                        key={data.project.id}
+                        projectId={data.project.id}
+                        dna={data.brandDna}
+                        brandLogoUrl={data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
+                      />
+                    )}
                     <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div>
                       <p className="text-[11px] font-medium tracking-wide text-white/45">
