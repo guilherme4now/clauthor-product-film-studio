@@ -61,6 +61,37 @@ describe('locally hosted original site templates', () => {
     expect(readFileSync('public/site-models/_vendor/preview-base.css','utf8')).toContain('prefers-reduced-motion:no-preference');
   }, 30000);
 
+  it('uses distinct local licensed display typography on all 29 original models without remote assets',()=>{
+    const families={
+      'onda-one':'bebas-neue','prisma-flux':'space-grotesk','quadra-nove':'manrope',
+      'sora-sushi':'barlow-condensed','mesa-de-brasa':'cormorant-garamond','roxo-vivo':'nunito','fatia-e-fogo':'barlow-condensed',
+      'grao-e-pausa':'nunito','alva-botanica':'manrope','forno-nobre':'barlow-condensed','velora-skin':'manrope','dente-vivo':'manrope',
+      'refugio-alto':'cormorant-garamond','raiz-botanica':'cormorant-garamond','brasa-smash':'barlow-condensed','noir-burger':'cormorant-garamond',
+      'clareza-financeira':'manrope','ancora-juridica':'cormorant-garamond','aura-beauty':'manrope','fala-mundo':'nunito',
+      'pulso-fit':'barlow-condensed','loop-tech':'space-grotesk','via-motors':'manrope','oficio':'cormorant-garamond',
+      'bicho-bom':'nunito','navalha':'cormorant-garamond','linha':'barlow-condensed','patinhas':'nunito','viva-pet':'manrope',
+    };
+    const root='public/site-models/';
+    const original=IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t);
+    expect(Object.keys(families).sort()).toEqual(original.map(t=>t.id).sort());
+    for(const [id,font] of Object.entries(families)){
+      for(const page of readdirSync(root+id).filter(p=>p.endsWith('.html'))){
+        const doc=new DOMParser().parseFromString(readFileSync(root+id+'/'+page,'utf8'),'text/html');
+        expect(doc.querySelector('link[href="../_vendor/reference-direction.css"]')).not.toBeNull();
+        expect(doc.querySelector('link[href="../_vendor/fonts/'+font+'.css"]')).not.toBeNull();
+        expect(doc.querySelector('link[href="../_vendor/fonts/dm-sans.css"]')).not.toBeNull();
+      }
+      const css=readFileSync(root+'_vendor/fonts/'+font+'.css','utf8');
+      expect(css).toContain('data:font/woff2;base64,');
+      expect(css).not.toMatch(/url\(https?:/i);
+      expect(readFileSync(root+'_vendor/font-licenses/'+font+'-OFL.txt','utf8')).toContain('SIL OPEN FONT LICENSE');
+    }
+    const directions=readFileSync(root+'_vendor/reference-direction.css','utf8');
+    expect(directions).toContain('.onda .mv-copy h1');
+    expect(directions).toContain('.prisma .mv-prisma-hero');
+    expect(directions).toContain('.quadra .mv-hero-photo');
+    expect(directions).toContain('prefers-reduced-motion:reduce');
+  });
   it('searches visually browsable sites by name and accent-insensitive segment',()=>{
     render(<ImportedSiteGallery/>);
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'juridica'}});

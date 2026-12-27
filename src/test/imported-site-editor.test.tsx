@@ -111,6 +111,21 @@ describe('personalização dos sites HTML originais',()=>{
       }
     }
   });
+  it('keeps new art direction, local OFL fonts and the editor font override in ZIP and preview',async()=>{
+    mockFiles();
+    const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id==='onda-one')!;
+    const html=source(model.id,'index.html');
+    const draft={...initialSiteDraft(),name:'Teste',font:'Georgia' as const,color:'#123456'};
+    const preview=parse(renderImportedSite(html,model,'index.html',draft,'https://clauthor.com'));
+    expect(preview.querySelector('link[href="https://clauthor.com/site-models/_vendor/reference-direction.css"]')).not.toBeNull();
+    expect(preview.querySelector('link[href="https://clauthor.com/site-models/_vendor/fonts/bebas-neue.css"]')).not.toBeNull();
+    expect(preview.querySelector('style')?.textContent).toContain('Georgia');
+    const entries=await buildImportedSiteZip(model,draft);
+    expect(entries.map(e=>e.filename)).toEqual(expect.arrayContaining(['_vendor/reference-direction.css','_vendor/fonts/bebas-neue.css','_vendor/fonts/dm-sans.css','_vendor/font-licenses/bebas-neue-OFL.txt','_vendor/font-licenses/dm-sans-OFL.txt']));
+    const output=parse(new TextDecoder().decode(entries.find(e=>e.filename==='index.html')!.data));
+    expect(output.querySelector('link[href="_vendor/fonts/bebas-neue.css"]')).not.toBeNull();
+    expect(output.querySelector('style')?.textContent).toContain('font-family:"Georgia"');
+  });
   it('exports the original audio, creative agency and padel templates with editable assets and interactive source',async()=>{
     mockFiles();
     for(const id of ['onda-one','prisma-flux','quadra-nove']){
