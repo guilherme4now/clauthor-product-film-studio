@@ -3,8 +3,11 @@ import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/re
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock('@/lib/chat/brand-lookup.functions', () => ({ runStandaloneBrandLookup: calls.lookup }));
+vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssistant: calls.research }));
+vi.mock('@/components/space/chat-message-renderer', () => ({ ChatMessageBody: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({
   createBrandRunFn: calls.create, executeBrandRunFn: calls.execute, getBrandRunFn: calls.get, listBrandProjectsFn: calls.list,
   analyzeBrandConflictsFn: calls.unused, applyBrandToMockupBoardFn: calls.unused, approveNameFn: calls.unused,
@@ -52,6 +55,7 @@ beforeEach(() => {
   calls.execute.mockResolvedValue({ ok: true });
   calls.get.mockResolvedValue(snapshot());
   calls.list.mockResolvedValue({ items: [] });
+  calls.lookup.mockResolvedValue({ reply: 'Consulta preliminar simulada' });
 });
 afterEach(cleanup);
 
@@ -170,5 +174,64 @@ describe('Brand Studio segment selection and recovery', () => {
     await waitFor(() => expect(calls.create).toHaveBeenCalledTimes(1));
     finish({ runId: 'run-1', projectId: 'project-1' });
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
+  });
+});
+
+describe('brand chat command orchestration', () => {
+  it('asks for the name, then checks domain and INPI together without starting naming', async () => {
+    const props = { embedded: true, influencerEnabled: true };
+    const { rerender } = render(<BrandLaunchChatFlow {...props} externalPrompt={{ id: 1, text: 'analisa essa marca se tem domibio, inpi enfim' }} />);
+    expect(await screen.findByText('Qual é o nome exato da marca que deseja consultar?')).toBeInTheDocument();
+    expect(calls.lookup).not.toHaveBeenCalled();
+    rerender(<BrandLaunchChatFlow {...props} externalPrompt={{ id: 2, text: 'Cedral' }} />);
+    await waitFor(() => expect(calls.lookup).toHaveBeenCalledWith({ data: { kind: 'both', target: 'Cedral', domainTarget: undefined } }));
+    expect(await screen.findByText('Consulta preliminar simulada')).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+  });
+  it('preserves requested follow-up actions and only researches after confirmation', async () => {
+    calls.research.mockResolvedValue({ ok: true, reply: 'Pesquisa com fontes simuladas', usedWebSearch: true, sources: [{ title: 'Fonte', url: 'https://example.com' }] });
+    render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'Analise a marca Cedral, verifique domínio, INPI e concorrentes e crie uma infleuncer' }} />);
+    await waitFor(() => expect(calls.lookup).toHaveBeenCalledWith({ data: { kind: 'both', target: 'Cedral', domainTarget: undefined } }));
+    const research = await screen.findByRole('button', { name: 'Pesquisar concorrentes (confirmar)' });
+    expect(screen.getByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
+    expect(calls.research).not.toHaveBeenCalled();
+    fireEvent.click(research);
+    await waitFor(() => expect(calls.research).toHaveBeenCalledWith({ data: expect.objectContaining({ webSearch: true, message: expect.stringContaining('Cedral') }) }));
+    expect(await screen.findByText('Pesquisa com fontes simuladas')).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+    expect(calls.unused).not.toHaveBeenCalled();
+  });
+  it('prepares a typed restaurant briefing without automatically creating a run', async () => {
+    render(<BrandLaunchChatFlow embedded externalPrompt={{ id: 1, text: 'Quero criar uma marca de restaurante japonês de sushi' }} />);
+    expect(await screen.findByRole('textbox', { name: 'Descreva seu negócio' })).toHaveValue('Quero criar uma marca de restaurante japonês de sushi');
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+  });
+  it('uses the approved brand for a context-dependent lookup and keeps it open', async () => {
+    const name = { id: 'name-1', name: 'Flor do Vale', rationale: 'Nome de teste', approved: true };
+    const project = { id: 'project-1', title: 'Cafeteria de teste' };
+    const result = { ...snapshot('awaiting_approval', [name]), project };
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: name.name }] });
+    const { rerender } = render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Flor do Vale/ }));
+    await waitFor(() => expect(calls.get).toHaveBeenCalledWith({ data: { id: 'run-1' } }));
+    expect(await screen.findByText('Flor do Vale', { exact: true })).toBeInTheDocument();
+    rerender(<BrandLaunchChatFlow embedded externalPrompt={{ id: 1, text: 'analisa essa marca se tem domibio, inpi enfim' }} />);
+    await waitFor(() => expect(calls.lookup).toHaveBeenCalledWith({ data: { kind: 'both', target: 'Flor do Vale', domainTarget: undefined } }));
+    expect(await screen.findByText('Consulta preliminar simulada')).toBeInTheDocument();
+    expect(screen.getByText('Flor do Vale', { exact: true })).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+  });
+  it('opens a creative task from a typo without executing generation', async () => {
+    render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'crie uma infleuncer' }} />);
+    expect(await screen.findByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+    expect(calls.unused).not.toHaveBeenCalled();
   });
 });

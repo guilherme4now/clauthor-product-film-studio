@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { detectUniversalIntent, resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { activeLookupTarget, detectBrandChatActions, detectUniversalIntent, resolveLookupFollowUp } from '@/lib/chat/universal-intent';
 
 describe('universal chat actions', () => {
   it('opens a logo studio without interpreting an editing instruction as a new logo', () => {
@@ -27,5 +27,30 @@ describe('universal chat actions', () => {
     expect(detectUniversalIntent('Analise https://example.com')).toEqual({ kind: 'web' });
     expect(detectUniversalIntent('Como consultar o INPI?')).toEqual({ kind: 'other' });
     expect(resolveLookupFollowUp('Quero criar um álbum de Natal', 'domain')).toEqual({ kind: 'album', subject: undefined, christmas: true });
+  });
+});
+
+describe('brand commands in natural language', () => {
+  it('combines both lookups with typo tolerance and active brand context', () => {
+    const intent = detectUniversalIntent('analisa essa marca se tem domibio, inpi enfim');
+    expect(intent).toEqual({ kind: 'both', target: undefined });
+    expect(activeLookupTarget({ kind: 'both' }, 'Cedral')).toBe('Cedral');
+    expect(activeLookupTarget({ kind: 'both', target: 'Outra' }, 'Cedral')).toBe('Outra');
+    expect(detectUniversalIntent('Analise a marca Cedral, veja domínio, INPI e concorrentes')).toEqual({ kind: 'both', target: 'Cedral' });
+    expect(resolveLookupFollowUp('Cedral', { kind: 'both', domainTarget: 'cedral.com.br' })).toEqual({ kind: 'both', target: 'Cedral', domainTarget: 'cedral.com.br' });
+  });
+  it('keeps domain and trademark targets distinct', () => {
+    expect(detectUniversalIntent('Confira a marca Cedral, INPI e o domínio cedral.com.br')).toEqual({ kind: 'both', target: 'Cedral', domainTarget: 'cedral.com.br' });
+    expect(detectUniversalIntent('Consulte domínio cedral.com.br e INPI')).toEqual({ kind: 'both', target: undefined, domainTarget: 'cedral.com.br' });
+  });
+  it('recognizes creative commands, including multi-step plans, without turning a site edit into a logo request', () => {
+    expect(detectBrandChatActions('crie uma infleuncer')).toEqual(['influencer']);
+    expect(detectBrandChatActions('Crie um logo, uma influencer e um site premium')).toEqual(['logo', 'influencer', 'website']);
+    expect(detectBrandChatActions('Edite o logo no meu site')).toEqual(['edit_website']);
+    expect(detectBrandChatActions('Faça 15 postagens')).toEqual(['posts']);
+    expect(detectBrandChatActions('Crie uma campanha de janeiro')).toEqual(['monthly']);
+    expect(detectBrandChatActions('Analise a marca Cedral, veja domínio, INPI e concorrentes')).toEqual(['research']);
+    expect(detectBrandChatActions('Como criar uma influencer?')).toEqual([]);
+    expect(detectBrandChatActions('Não crie uma influencer')).toEqual([]);
   });
 });

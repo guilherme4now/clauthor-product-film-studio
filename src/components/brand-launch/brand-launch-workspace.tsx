@@ -101,6 +101,8 @@ export type BrandLaunchWorkspaceProps = {
   initialScreen?: 'list' | 'new';
   influencerEnabled?: boolean;
   onCreditsChange?: (credits: number) => void;
+  onRunChange?: (runId: string | null, tab: BrandWorkspaceTab) => void;
+  onSnapshot?: (data: Data) => void;
 };
 
 export function BrandLaunchWorkspace({
@@ -109,10 +111,13 @@ export function BrandLaunchWorkspace({
   initialScreen = 'list',
   influencerEnabled = false,
   onCreditsChange,
+  onRunChange,
+  onSnapshot,
 }: BrandLaunchWorkspaceProps = {}) {
   const [screen, setScreen] = useState<Screen>(() =>
     initialRunId ? { kind: 'project', runId: initialRunId } : { kind: initialScreen },
   );
+  const [autoStartRunId, setAutoStartRunId] = useState<string | null>(null);
   const [pendingTab, setPendingTab] = useState<BrandWorkspaceTab>(initialTab);
 
   useEffect(() => {
@@ -128,10 +133,13 @@ export function BrandLaunchWorkspace({
     <section className="mx-auto w-full max-w-5xl px-4 py-6 text-white" aria-labelledby="bl-title">
       {screen.kind === 'list' && (
         <ProjectList
-          onNew={() => setScreen({ kind: 'new' })}
+          onNew={() => { setAutoStartRunId(null); setScreen({ kind: 'new' }); onRunChange?.(null, 'names'); }}
           onOpen={(runId) => {
-            setPendingTab(initialTab === 'influencer' && influencerEnabled ? 'influencer' : 'overview');
+            const tab = initialTab === 'influencer' && !influencerEnabled ? 'overview' : initialTab;
+            setPendingTab(tab);
+            setAutoStartRunId(null);
             setScreen({ kind: 'project', runId });
+            onRunChange?.(runId, tab);
           }}
         />
       )}
@@ -140,17 +148,22 @@ export function BrandLaunchWorkspace({
           onBack={() => setScreen({ kind: 'list' })}
           onCreated={(runId) => {
             setPendingTab('names');
+            setAutoStartRunId(runId);
             setScreen({ kind: 'project', runId });
+            onRunChange?.(runId, 'names');
           }}
         />
       )}
       {screen.kind === 'project' && (
         <ProjectView
+          key={screen.runId}
           runId={screen.runId}
+          autoStart={autoStartRunId === screen.runId}
+          onSnapshot={onSnapshot}
           initialTab={pendingTab}
           influencerEnabled={influencerEnabled}
           onCreditsChange={onCreditsChange}
-          onBack={() => setScreen({ kind: 'list' })}
+          onBack={() => { setAutoStartRunId(null); setScreen({ kind: 'list' }); onRunChange?.(null, initialTab); }}
         />
       )}
     </section>
@@ -561,8 +574,12 @@ function ProjectView({
   onBack,
   influencerEnabled = false,
   onCreditsChange,
+  autoStart = false,
+  onSnapshot,
 }: {
   runId: string;
+  autoStart?: boolean;
+  onSnapshot?: (data: Data) => void;
   initialTab?: BrandWorkspaceTab;
   onBack: () => void;
   influencerEnabled?: boolean;
@@ -574,6 +591,9 @@ function ProjectView({
   const [error, setError] = useState('');
   const [tab, setTab] = useState<BrandWorkspaceTab>(initialTab);
   const executing = useRef(false);
+  const mounted = useRef(false);
+  const autoStarted = useRef(false);
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
 
   useEffect(() => {
     setTab(initialTab === 'influencer' && !influencerEnabled ? 'overview' : initialTab);
@@ -581,11 +601,12 @@ function ProjectView({
 
   const refresh = useCallback(async () => {
     try {
-      setData((await get({ data: { id: runId } })) as Data);
+      const result = (await get({ data: { id: runId } })) as Data;
+      if (mounted.current) { setData(result); onSnapshot?.(result); }
     } catch (e) {
       setError(errMsg(e));
     }
-  }, [get, runId]);
+  }, [get, runId, onSnapshot]);
 
   const start = useCallback(async () => {
     if (executing.current) return;
@@ -605,21 +626,22 @@ function ProjectView({
     void refresh();
   }, [refresh]);
 
-  // Auto-start when the run still has pending steps and nothing is running.
+  // Only a newly submitted, confirmed briefing may auto-start. Browsing a saved run is read-only.
   const status = data?.run.status;
   const hasPending = data?.run.steps.some((s) => s.status === 'pending');
   useEffect(() => {
-    if (status === 'queued' || (status === 'running' && hasPending && !data?.run.steps.some((s) => s.status === 'processing'))) {
+    if (autoStart && !autoStarted.current && (status === 'queued' || (status === 'running' && hasPending && !data?.run.steps.some((s) => s.status === 'processing')))) {
+      autoStarted.current = true;
       void start();
     }
-  }, [status, hasPending, data?.run.steps, start]);
+  }, [autoStart, status, hasPending, data?.run.steps, start]);
 
   // Poll the real status while the run is active.
   useEffect(() => {
-    if (status !== 'queued' && status !== 'running') return;
+    if (status !== 'running' && (status !== 'queued' || !autoStart)) return;
     const t = setInterval(() => void refresh(), 1500);
     return () => clearInterval(t);
-  }, [status, refresh]);
+  }, [status, refresh, autoStart]);
 
   if (!data) {
     return (
@@ -841,7 +863,7 @@ function Timeline({ run, onRetry, retrying }: { run: BrandRun; onRetry: () => vo
           </li>
         ))}
       </ol>
-      {run.status === 'failed' && (
+      {(run.status === 'failed' || run.status === 'queued' || (run.status === 'running' && !run.steps.some(s => s.status === 'processing'))) && (
         <button type="button" className={`${btnPrimary} mt-4`} onClick={onRetry} disabled={retrying}>
           <RotateCcw size={15} aria-hidden="true" /> Retomar de onde parou
         </button>

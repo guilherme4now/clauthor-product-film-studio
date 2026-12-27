@@ -110,7 +110,7 @@ import {
   toggleSharedAlbumScene,
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
-import { resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, type PendingLookup } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
@@ -440,7 +440,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
-  const [pendingLookup, setPendingLookup] = useState<'domain' | 'inpi' | null>(null);
+  const [pendingLookup, setPendingLookup] = useState<PendingLookup>(null);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
   const [activeStudioAlbumId, setActiveStudioAlbumId] = useState<string | null>(
@@ -1186,18 +1186,33 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     } else {
     const intent = resolveLookupFollowUp(submittedText, pendingLookup);
     const unavailable = () => addConversationMessage('assistant', 'Esta funcionalidade não está disponível no momento. Posso ajudar com outra opção.');
-    if (intent.kind === 'domain' || intent.kind === 'inpi') {
+    const brandActions = detectBrandChatActions(submittedText);
+    const brandCommand = isLookupIntent(intent) || brandActions.length > 0;
+    const brandOutside = brandActions.some(a => a === 'new_brand' || a === 'names') ||
+      (hasBrandContext(submittedText) && brandActions.length > 0) ||
+      (view === 'home' && brandActions.some(a => ['website', 'edit_website', 'posts', 'monthly', 'identity', 'dna', 'brandbook', 'mockups'].includes(a))) ||
+      (isLookupIntent(intent) && brandActions.length > 0);
+    // Keep the active brand mounted for read-only lookups and scoped creative commands.
+    if (intent.kind !== 'album' && ((view === 'brand-launch' && brandCommand) || brandOutside)) {
+      if (!isVisible('brand-launch')) { unavailable(); return; }
+      setPendingLookup(null);
+      setActiveChatTeamId('');
+      setView('brand-launch');
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
+      return;
+    }
+    if (isLookupIntent(intent)) {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setView('home');
       if (!intent.target) {
-        setPendingLookup(intent.kind);
-        addConversationMessage('assistant', intent.kind === 'domain' ? 'Qual domínio ou nome você deseja consultar?' : 'Qual nome de marca você deseja consultar no INPI?');
+        setPendingLookup({ kind: intent.kind, domainTarget: intent.domainTarget });
+        addConversationMessage('assistant', intent.kind === 'domain' ? 'Qual domínio ou nome você deseja consultar?' : intent.kind === 'both' ? 'Qual nome de marca você deseja consultar no INPI e nos domínios?' : 'Qual nome de marca você deseja consultar no INPI?');
         return;
       }
       setPendingLookup(null);
       setRouting(true);
       try {
-        const result = await lookupBrand({ data: { kind: intent.kind, target: intent.target } });
+        const result = await lookupBrand({ data: { kind: intent.kind, target: intent.target, domainTarget: intent.domainTarget } });
         addConversationMessage('assistant', result.reply);
       } catch {
         addConversationMessage('assistant', 'Não consegui concluir a consulta agora. Tente novamente em instantes.');
@@ -2223,6 +2238,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         <BrandLaunchWorkspace
                           embedded
                           externalPrompt={brandLaunchPrompt}
+                          onChatReply={message => addConversationMessage('assistant', message)}
+                          onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
                           influencerEnabled={configuredVisibility.influencer}
                           onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
                           onClose={() => setView('home')}
