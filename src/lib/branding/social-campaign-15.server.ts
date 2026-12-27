@@ -1,3 +1,4 @@
+import { socialEditorialPlanSchema, type SocialEditorialPlan } from './social-editorial-plan';
 /**
  * Social 15-Art Campaign Server Service (Seções 9, 10 e 12).
  *
@@ -128,6 +129,40 @@ export async function generateSocialPostCopyServer(input: {
       : [],
     source: 'ai',
   };
+}
+
+/** Plan all 15 topics together so the campaign is varied, coherent and niche-specific. */
+export async function generateSocialEditorialPlanServer(input: {
+  dna: BrandDNA;
+  theme: string;
+  direction: string;
+  toneOfVoice: SocialToneOfVoice;
+  includeHashtags: boolean;
+  knownBusinessFacts: string[];
+  posts: Array<Pick<SocialCampaignPostItem, 'index' | 'pillar' | 'objective' | 'format' | 'title'>>;
+}): Promise<SocialEditorialPlan> {
+  const response = await textAIProvider.generateJson<unknown>({
+    systemPrompt: `Você é diretor criativo e estrategista editorial sênior da CLAUTHOR. Planeje exatamente 15 publicações únicas em português brasileiro, uma por índice/pilar solicitado. Pense no conjunto antes de escrever: alterne cenas, hierarquia visual, intenção editorial e abordagem comercial, sem repetir slogans. Priorize o nicho e a especialidade reais, mesmo quando não existir coleção do segmento. Use referências apenas como direção estética, nunca copie textos, layouts, marcas ou personagens. Não invente produtos do cardápio, preços, descontos, resultados, depoimentos, endereços, certificações ou diferenciais. Não cite o nome da empresa no texto da arte, subtítulo, legenda, CTA ou hashtags; assinatura visual é separada. Não afirme ter pesquisado a internet. Use os fatos confirmados e não mencione marcas de terceiros. Cada artText deve ser uma manchete curta, natural, com acentos corretos, própria para arte premium; subtitle complementa sem repetir. imageSuggestion descreve cena, enquadramento, iluminação, composição editorial, hierarquia tipográfica, espaço negativo e foco no produto/pessoa real anexado quando houver; nunca peça texto adicional. Responda somente JSON no formato {"posts":[{"index":1,"title":"","subtitle":"","artText":"","hook":"","caption":"","cta":"","shortVariation":"","storyVariation":"","hashtags":[],"imageSuggestion":""}]} com 15 registros, índices 1 a 15. Legenda de 1–3 frases; manchete de até 100 caracteres, subtítulo até 160, CTA até 120, cena até 1000; hashtags até 5.`,
+    userPrompt: JSON.stringify({
+      brand: input.dna.brandName || input.dna.name, segment: input.dna.segment || input.dna.category,
+      specialty: input.dna.specialty, audience: input.dna.audience, positioning: input.dna.positioning,
+      differential: input.dna.differential, typography: input.dna.typography, colorPalette: input.dna.colorPalette,
+      wordsToUse: input.dna.wordsToUse, wordsToAvoid: input.dna.wordsToAvoid,
+      theme: input.theme, referenceDirection: input.direction, tone: SOCIAL_TONE_LABELS[input.toneOfVoice],
+      includeHashtags: input.includeHashtags, knownBusinessFacts: input.knownBusinessFacts, editorialSlots: input.posts,
+    }),
+    maxTokens: 7000,
+    temperature: 0.55,
+  });
+  const validated = socialEditorialPlanSchema.safeParse(response.ok ? response.data : null);
+  if (!validated.success) throw new Error('A IA não retornou os 15 conteúdos completos e distintos. Seu planejamento anterior foi preservado. Tente novamente.');
+  const brand = input.dna.brandName || input.dna.name || '';
+  const normalize = (value: string) => value.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const premium = !isDistinctPremiumSpecialty(input.dna.segment || input.dna.category, input.dna.specialty) && Boolean(premiumPostDirection(input.dna.segment || input.dna.category, 1));
+  if (premium && normalize(brand).length >= 3 && validated.data.posts.some(p => normalize([p.artText, p.subtitle, p.caption, p.cta, ...p.hashtags].join(' ')).includes(normalize(brand)))) {
+    throw new Error('A campanha editorial contém o nome da marca no texto. Tente novamente.');
+  }
+  return { posts: validated.data.posts.map(p => ({ ...p, hashtags: input.includeHashtags ? p.hashtags : [] })) };
 }
 
 export async function generateSocialCampaignArtServer(input: {

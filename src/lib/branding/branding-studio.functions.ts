@@ -1,3 +1,4 @@
+import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -14,7 +15,7 @@ import {
   SOCIAL_TONES_OF_VOICE,
   type SocialCampaignPostItem,
 } from './social-campaign-15';
-import { generateSocialCampaignArtServer, generateSocialPostCopyServer } from './social-campaign-15.server';
+import { generateSocialCampaignArtServer, generateSocialPostCopyServer, generateSocialEditorialPlanServer } from './social-campaign-15.server';
 import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES } from './segment-intelligence';
 
 export const runLogoExplorationPhaseAFn = createServerFn({ method: 'POST' })
@@ -190,6 +191,45 @@ export const enhanceSocialPostCopyFn = createServerFn({ method: 'POST' })
       toneOfVoice: data.toneOfVoice,
       knownBusinessFacts: data.knownBusinessFacts,
     });
+  });
+
+export const planSocialEditorialCampaignFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input: unknown) => z.object({
+    projectId: z.string().min(1).max(80),
+    expectedDnaVersion: z.number().int().nonnegative(),
+    campaignSegment: z.enum(BRANDING_SEGMENT_IDS),
+    toneOfVoice: z.enum(SOCIAL_TONES_OF_VOICE),
+    includeHashtags: z.boolean(),
+    theme: z.string().max(600),
+    direction: z.string().max(2400),
+    knownBusinessFacts: z.array(z.string().max(240)).max(12),
+    posts: z.array(z.object({
+      index: z.number().int().min(1).max(15),
+      pillar: z.enum(SOCIAL_CAMPAIGN_PILLARS),
+      objective: z.string().max(240),
+      format: z.enum(SOCIAL_CAMPAIGN_FORMATS),
+      title: z.string().max(160),
+    })).length(15).refine(posts => new Set(posts.map(p => p.index)).size === 15),
+  }).parse(input))
+  .handler(async ({ data, context }) => {
+    const repo = getServerBrandRepository();
+    const dna = await repo.getBrandDna(context.userId, data.projectId);
+    if (!dna || dna.version !== data.expectedDnaVersion) throw new Error('Atualize o DNA da campanha antes de planejar.');
+    const quota = await acquireAiQuota(context.userId, 'brand_launch');
+    if (!quota.ok) throw new Error(quota.message);
+    try {
+      const result = await generateSocialEditorialPlanServer({
+        dna: { ...dna, segment: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label, category: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label },
+        theme: data.theme, direction: data.direction, toneOfVoice: data.toneOfVoice,
+        includeHashtags: data.includeHashtags, knownBusinessFacts: data.knownBusinessFacts, posts: data.posts,
+      });
+      await settleAiQuota(quota.reservation, 7000);
+      return result;
+    } catch (error) {
+      await releaseAiQuota(quota.reservation);
+      throw error;
+    }
   });
 
 export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })

@@ -26,6 +26,7 @@ import {
   SOCIAL_TONES_OF_VOICE,
   SOCIAL_TONE_LABELS,
   buildEditable15SocialMatrix,
+  buildSocialArtVisualPrompt,
   buildEditorialCalendar15,
   exportCampaignCalendarCsv,
   exportCampaignJson,
@@ -38,6 +39,7 @@ import { premiumPostDirection, PREMIUM_SOCIAL_PREFIX } from '@/lib/branding/prem
 import { listReferenceCollectionsFn } from '@/lib/branding/reference-library.functions';
 import {
   enhanceSocialPostCopyFn,
+  planSocialEditorialCampaignFn,
   generateSocialCampaignArtFn,
 } from '@/lib/branding/branding-studio.functions';
 import {
@@ -92,6 +94,8 @@ export function SocialCampaign15Studio({
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
+  const runPlanEditorial = useServerFn(planSocialEditorialCampaignFn);
+  const planningLock = useRef(false);
   const runEnhanceCopy = useServerFn(enhanceSocialPostCopyFn);
   const loadDraft = useServerFn(loadSocialCampaignDraftFn);
   const saveDraft = useServerFn(saveSocialCampaignDraftFn);
@@ -298,10 +302,10 @@ export function SocialCampaign15Studio({
     [entitlement, projectId, variationCounts],
   );
 
-  const updateItem = (id: string, patch: Partial<SocialCampaignPostItem>) => {
+  const updateItem = (id: string, patch: Partial<SocialCampaignPostItem>, expected?: SocialCampaignPostItem) => {
     setItems((prev) =>
       prev.map((item) => {
-        if (item.id !== id) return item;
+        if (item.id !== id || (expected && item !== expected)) return item;
         const changed = Object.entries(patch).some(([key, value]) =>
           key !== 'approvalStatus' && key !== 'consistencyReport' && key !== 'brandAdherenceScore' &&
           item[key as keyof SocialCampaignPostItem] !== value);
@@ -374,7 +378,7 @@ export function SocialCampaign15Studio({
     isRegeneration = false,
     editInstruction?: string,
   ): Promise<string | null> => {
-    if (inFlightIds.current.size > 0) return null;
+    if (planningLock.current || inFlightIds.current.size > 0) return null;
     if (draftDnaVersion !== dna.version) { setError('O DNA mudou. Atualize o planejamento antes de gerar novas artes.'); return null; }
     if (item.generatedAssetId && !item.imageUrl) { setError('A imagem salva está indisponível. Recarregue a campanha antes de gerar novamente.'); return null; }
 
@@ -527,9 +531,38 @@ export function SocialCampaign15Studio({
     }
   };
 
+  const handlePlanEditorial = async () => {
+    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || busyId || draftDnaVersion !== dna.version) return;
+    planningLock.current = true;
+    setBusyId('editorial-plan');
+    setError('');
+    setNotice('');
+    const snapshot = items;
+    try {
+      const plan = await runPlanEditorial({ data: {
+        projectId, expectedDnaVersion: draftDnaVersion, campaignSegment: segment, toneOfVoice,
+        includeHashtags, theme: campaignTheme.slice(0, 600), direction: effectiveVisualDirection.slice(0, 2400),
+        knownBusinessFacts: businessFactsRaw.split('\n').map(f => f.trim().slice(0, 240)).filter(Boolean).slice(0, 12),
+        posts: snapshot.map(({ index, pillar, objective, format, title }) => ({ index, pillar, objective, format, title })),
+      } });
+      for (const { index, ...patch } of plan.posts) {
+        const original = snapshot.find(item => item.index === index);
+        if (!original || original.imageUrl || original.generatedAssetId || original.approvalStatus === 'approved') continue;
+        const visualPrompt = buildSocialArtVisualPrompt({ item: { ...original, ...patch }, dna, visualDirectionDoc: effectiveVisualDirection }).slice(0, 2390);
+        updateItem(original.id, { ...patch, visualPrompt, toneOfVoice }, original);
+      }
+      setNotice('Planejamento de 15 conteúdos concluído. As artes já geradas ou aprovadas foram preservadas. Revise antes de gerar.');
+    } catch (error) {
+      setError(error instanceof Error ? error.message : 'Não foi possível planejar os conteúdos.');
+    } finally {
+      planningLock.current = false;
+      setBusyId(null);
+    }
+  };
+
   const missingItems = visibleItems.filter(item => !item.imageUrl && !item.generatedAssetId);
   const handleGenerateMissing = async () => {
-    if (batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
+    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
     batchInFlight.current = true;
     setBatchRunning(true);
     let completed = 0;
@@ -591,10 +624,10 @@ export function SocialCampaign15Studio({
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-base font-semibold text-white">
-              Campanha Social Consistente (até 15 Artes · Segmento: {segmentProfile.label})
+              Campanha Social Consistente (15 Artes · Segmento: {segmentProfile.label})
             </h2>
             <p className="mt-0.5 text-xs text-white/60">
-              Escolha segmento, tema, formato (Feed, Story, Reels, Carrossel), quantidade (1–15) e tom de voz.
+              Escolha segmento, tema, formato (Feed, Story, Reels, Carrossel), e tom de voz. São sempre 15 conteúdos.
               O briefing usa o DNA e as referências escolhidas. A nota verifica o planejamento; revise a imagem final, texto e produto antes de aprovar. Você pode refazer cada arte individualmente (máx. 2 variações).
             </p>
           </div>
@@ -818,6 +851,10 @@ export function SocialCampaign15Studio({
           </div>
         )}
         <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
+            {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+            {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Planejar 15 conteúdos com IA'}
+          </button>
           <button type="button" className={btnPrimary} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
             onClick={()=>void handleGenerateMissing()}>
             {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
