@@ -45,7 +45,7 @@ export const Route = createFileRoute('/api/public/site-lead')({
 
         const slug = parsed.data.subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '');
         const found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
-        if (!found) {
+        if (!found || found.website.importedSite?.basicHosting) {
           return Response.json({ ok: false, error: 'Site não encontrado ou ainda não publicado.' }, { status: 404 });
         }
 

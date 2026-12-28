@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from '@/lib/billing/site-hosting-offer';
 import { useCallback, useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -577,7 +578,7 @@ export function BusinessSuiteWorkspace() {
       {tab === 'upgrades' && (
         <div className="space-y-4">
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            {liveAddons.filter((p) => p.active).map((pack) => {
+            {liveAddons.filter((p) => p.id !== BASIC_SITE_HOSTING.id && p.active).map((pack) => {
               const isCombo = pack.id === 'ecosystem-combo';
               const canPix = paymentConfig.pixEnabled && pack.allowedMethods.includes('pix');
               const canCard = paymentConfig.cardEnabled && pack.allowedMethods.includes('card');

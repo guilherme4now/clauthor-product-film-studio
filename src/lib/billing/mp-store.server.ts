@@ -145,6 +145,7 @@ export async function confirmMpStorePayment(paymentId: string, expectedUserId?: 
     userId: parsed.userId,
     userEmail: payment.payer?.email,
     albumTitle: grant.title,
+    productId: grant.kind === 'ecosystem_addon' ? grant.ref : undefined,
     photoCount: photosGranted > 0 ? photosGranted : undefined,
     videoCredits: videoCreditsGranted > 0 ? videoCreditsGranted : undefined,
     amountBrl: Number(payment.transaction_amount ?? 0),

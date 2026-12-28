@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from '@/lib/billing/site-hosting-offer';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -628,7 +629,7 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
           ) : (
             <>
               <div className="grid gap-2.5 sm:grid-cols-2">
-                {liveAddons.filter((p) => p.id !== 'site-publish-49' && p.active).map((pack) => {
+                {liveAddons.filter((p) => p.id !== 'site-publish-49' && p.id !== BASIC_SITE_HOSTING.id && p.active).map((pack) => {
                   const isCombo = pack.id === 'ecosystem-combo';
                   const canPix = paymentConfig.pixEnabled && pack.allowedMethods.includes('pix');
                   const canCard = paymentConfig.cardEnabled && pack.allowedMethods.includes('card');

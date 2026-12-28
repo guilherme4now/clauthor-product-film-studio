@@ -1,3 +1,4 @@
+import type { BasicHostingBinding } from '@/lib/billing/site-hosting-offer';
 import type { BrandRepository } from '@/lib/brand-launch/repository';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { sanitizeSubdomain, type WebsiteProject } from '@/lib/brand-launch/website';
@@ -7,7 +8,7 @@ import type { SitePublicationAccess } from './site-publication-access.server';
 import type { z } from 'zod';
 
 export type ImportedPublishInput=z.infer<typeof importedPublishSchema>;
-export async function publishImportedSite(repo:BrandRepository,userId:string,input:ImportedPublishInput,access:SitePublicationAccess) {
+export async function publishImportedSite(repo:BrandRepository,userId:string,input:ImportedPublishInput,access:SitePublicationAccess, bindHosting?: (projectId:string)=>Promise<BasicHostingBinding>) {
   const data=importedPublishSchema.parse(input);
   if(access!=='active')throw new Error(access==='review'?'Pagamento em conferência. Não faça outro pagamento.':'Ative a publicação de sites pelo Mercado Pago.');
   const template=IMPORTED_SITE_TEMPLATES.find(t=>t.id===data.templateId)!;
@@ -22,12 +23,18 @@ export async function publishImportedSite(repo:BrandRepository,userId:string,inp
   // UUID-based address prevents collisions even in the legacy storage-backed repository.
   const slug=previous?.subdomain||sanitizeSubdomain(data.draft.name).slice(0,6).replace(/-+$/,'')+'-'+run.projectId.replace(/-/g,'');
   const now=new Date().toISOString();
-  const publication:ImportedSitePublication={templateId:template.id,draft:data.draft,domain:previous?.importedSite?.domain};
+  const publication:ImportedSitePublication={templateId:template.id,draft:data.draft,domain:previous?.importedSite?.domain,basicHosting:previous?.importedSite?.basicHosting};
   const website:WebsiteProject={
     brandName:data.draft.name, theme:'dark_luxury', subdomain:slug,customDomain:'',published:true,publishedAt:previous?.publishedAt||now,
     primaryColor:data.draft.color||'#171717',secondaryColor:'#FFFFFF',accentColor:data.draft.color||'#171717',headingsFont:data.draft.font,bodyFont:data.draft.font,googleFontsUrl:'',
     blocks:[],updatedAt:now,version:(previous?.version||0)+1,importedSite:publication,
   };
+  // Persist the draft before claiming the one-site slot so an interrupted first
+  // publication can be recovered from Meus sites without another payment.
+  if (bindHosting) {
+    if (!previous && !await repo.saveWebsite(userId,run.projectId,{...website,published:false,publishedAt:null})) throw new Error('Não foi possível salvar o rascunho.');
+    publication.basicHosting = await bindHosting(run.projectId);
+  }
   const saved=await repo.saveWebsite(userId,run.projectId,website);
   // Do not claim publication unless the public lookup actually sees the saved version.
   const publicSite=saved?await repo.getPublishedWebsiteBySubdomain(slug):null;

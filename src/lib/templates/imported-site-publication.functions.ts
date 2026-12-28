@@ -9,7 +9,11 @@ export const getImportedPublishAccessFn=createServerFn({method:'POST'}).middlewa
     const {readSitePublicationAccess}=await import('./site-publication-access.server');
     const {listImportedSites}=await import('./imported-site-publication.server');
     const {getServerBrandRepository}=await import('@/lib/brand-launch/supabase-repository.server');
-    return {access:await readSitePublicationAccess(context.userId),sites:await listImportedSites(getServerBrandRepository(),context.userId,data.templateId)};
+    const {readBasicHostingAccess}=await import('./basic-site-hosting.server');
+    const legacy=await readSitePublicationAccess(context.userId);
+    const basic=await readBasicHostingAccess(context.userId);
+    const access=legacy==='active'||basic==='active'?'active':legacy==='review'||basic==='review'?'review':'purchase_required';
+    return {access,hostingType:legacy==='active'?'legacy' as const:basic==='active'?'basic' as const:null,sites:await listImportedSites(getServerBrandRepository(),context.userId,data.templateId)};
   });
 export const publishImportedSiteFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>importedPublishSchema.parse(input))
@@ -17,7 +21,12 @@ export const publishImportedSiteFn=createServerFn({method:'POST'}).middleware([r
     const {readSitePublicationAccess}=await import('./site-publication-access.server');
     const {publishImportedSite}=await import('./imported-site-publication.server');
     const {getServerBrandRepository}=await import('@/lib/brand-launch/supabase-repository.server');
-    return publishImportedSite(getServerBrandRepository(),context.userId,data,await readSitePublicationAccess(context.userId));
+    const {readBasicHostingAccess,bindBasicHosting}=await import('./basic-site-hosting.server');
+    const legacy=await readSitePublicationAccess(context.userId);
+    if(legacy==='active') return publishImportedSite(getServerBrandRepository(),context.userId,data,legacy);
+    const basic=await readBasicHostingAccess(context.userId);
+    const access=basic==='active'?'active':legacy==='review'||basic==='review'?'review':'purchase_required';
+    return publishImportedSite(getServerBrandRepository(),context.userId,data,access,projectId=>bindBasicHosting(context.userId,projectId));
   });
 export const loadImportedSiteFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
   .inputValidator((input:unknown)=>z.object({runId:z.string().uuid()}).parse(input))

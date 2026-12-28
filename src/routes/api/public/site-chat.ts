@@ -66,6 +66,7 @@ export const Route = createFileRoute('/api/public/site-chat')({
 
         const slug = (parsed.data.subdomain ?? '').toLowerCase().replace(/[^a-z0-9-]/g, '');
         const published = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
+        if (published?.website.importedSite?.basicHosting) return Response.json({ok:false,reply:'O plano de hospedagem básica não inclui atendimento por IA.'},{status:403});
 
         let brandName = parsed.data.context?.brandName || 'nossa marca';
         let slogan = parsed.data.context?.slogan || '';

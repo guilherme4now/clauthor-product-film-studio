@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from './site-hosting-offer';
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ECOSYSTEM_ADDON_PACKS } from './mp-store-catalog';
@@ -16,12 +17,12 @@ const FALLBACK_PAYMENT_CONFIG: DynamicPaymentConfig = {
 const FALLBACK_ADDONS: DynamicEcosystemAddon[] = ECOSYSTEM_ADDON_PACKS.map((p, idx) => ({
   id: p.id,
   label: p.label,
-  description: p.label,
+  description: p.id === BASIC_SITE_HOSTING.id ? BASIC_SITE_HOSTING.description : p.label,
   priceBrl: p.priceBrl,
   tokens: p.tokens,
   credits: p.credits,
   billingCycle: 'monthly',
-  active: true,
+  active: p.id !== BASIC_SITE_HOSTING.id,
   paymentGateway: 'mercado_pago',
   allowedMethods: ['pix', 'card'],
   isBuiltIn: true,

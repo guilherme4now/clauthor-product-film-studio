@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from './site-hosting-offer';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -106,7 +107,7 @@ export const getPublicPricingCatalog = createServerFn({ method: 'GET' }).handler
     return {
       ok: true,
       plans: catalog.plans.filter((p) => p.status !== 'hidden'),
-      ecosystemAddons: catalog.ecosystemAddons.filter((a) => a.active),
+      ecosystemAddons: catalog.ecosystemAddons.filter((a) => a.active && (a.id !== BASIC_SITE_HOSTING.id || process.env.SITE_BASIC_HOSTING_CHECKOUT_ENABLED === 'true')),
       paymentConfig: catalog.paymentConfig,
       singleAlbumOffer: formatSingleAlbumOffer(catalog.singleAlbumOffer),
       updatedAt: catalog.updatedAt,

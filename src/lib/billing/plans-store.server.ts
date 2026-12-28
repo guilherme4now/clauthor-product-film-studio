@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from './site-hosting-offer';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider } from '@/lib/ai/providers.server';
 import {
@@ -105,6 +106,7 @@ export const DEFAULT_PAYMENT_CONFIG: DynamicPaymentConfig = {
 };
 
 const ADDON_DESCRIPTIONS: Record<string, { description: string; badge?: string }> = {
+  [BASIC_SITE_HOSTING.id]: { description: BASIC_SITE_HOSTING.description, badge: 'Hospedagem somente' },
   'site-publish-49': {
     description: 'Site no ar em subdomínio + domínio próprio (DNS/SSL) + CRM de leads capturados.',
     badge: 'Mais vendido',
@@ -133,7 +135,7 @@ export function buildDefaultEcosystemAddons(): DynamicEcosystemAddon[] {
     tokens: pack.tokens,
     credits: pack.credits,
     billingCycle: 'monthly',
-    active: true,
+    active: pack.id !== BASIC_SITE_HOSTING.id,
     badge: ADDON_DESCRIPTIONS[pack.id]?.badge,
     paymentGateway: 'mercado_pago',
     allowedMethods: ['pix', 'card'],
@@ -280,7 +282,7 @@ export async function readDynamicPricingCatalog(strict = false): Promise<Dynamic
           allowedMethods: p.allowedMethods?.length ? p.allowedMethods : (['pix', 'card'] as PaymentMethodOption[]),
         }))
         .sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
-      ecosystemAddons: mergedAddons.sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
+      ecosystemAddons: mergedAddons.map(a => a.id === BASIC_SITE_HOSTING.id ? { ...a, label: BASIC_SITE_HOSTING.label, description: BASIC_SITE_HOSTING.description, priceBrl: BASIC_SITE_HOSTING.priceBrl, tokens: 0, credits: 0, billingCycle: 'monthly' as const, paymentGateway: 'mercado_pago' as const } : a).sort((a, b) => (a.sortOrder ?? 999) - (b.sortOrder ?? 999)),
     };
     pricingCatalogCache = { catalog: resolved, expiresAt: Date.now() + PRICING_CACHE_TTL_MS };
     return resolved;
@@ -500,6 +502,8 @@ export async function resolveDynamicMpStoreItem(item: MpStoreItem, strict=false,
     const dyn = catalog.ecosystemAddons.find((a) => a.id === item.packId);
     if (dyn) {
       if (!dyn.active) return null;
+      // A fixed-price hosting SKU must never be converted into token or CRM credit.
+      if (dyn.id === BASIC_SITE_HOSTING.id) return resolveMpStoreItem(item);
       return {
         kind: 'ecosystem_addon',
         ref: dyn.id,

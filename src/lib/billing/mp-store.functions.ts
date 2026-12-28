@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from './site-hosting-offer';
 import { isBillingCutoverConfigured, stagingBillingOrigin } from './payment-integrity';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
@@ -37,6 +38,13 @@ export const startMercadoPagoPurchase = createServerFn({ method: 'POST' })
     ]);
     if (catalog.paymentConfig.officialGateway !== 'mercado_pago') return {ok:false,message:'Mercado Pago não está definido como gateway oficial no Admin.'};
     if (!requestedGrant) return { ok: false, message: 'Item inválido ou pausado no painel Admin.' };
+    if (requestedGrant.ref === BASIC_SITE_HOSTING.id && requestedGrant.kind === 'ecosystem_addon') {
+      if (process.env.SITE_BASIC_HOSTING_CHECKOUT_ENABLED !== 'true') return {ok:false,message:'Hospedagem em homologação. Continue editando seu site gratuitamente.'};
+      const {readBasicHostingAccess}=await import('@/lib/templates/basic-site-hosting.server');
+      const access=await readBasicHostingAccess(context.userId);
+      if(access!=='purchase_required')return {ok:false,message:access==='active'?'Sua hospedagem já está ativa. Não pague novamente.':'O pagamento precisa de conferência. Não pague novamente.'};
+      if(requestedGrant.amountBrl!==BASIC_SITE_HOSTING.priceBrl || requestedGrant.tokens!==0 || requestedGrant.credits!==0) return {ok:false,message:'Oferta de hospedagem inválida.'};
+    }
     if (data.method === 'subscription' && requestedGrant.kind !== 'plan') {
       return { ok: false, message: 'Assinatura só vale para planos.' };
     }

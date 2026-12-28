@@ -40,6 +40,7 @@ export interface PaymentLedgerRecord {
   userName?: string;
   userEmail?: string;
   albumId?: string;
+  productId?: string;
   albumTitle?: string;
   photoCount?: number;
   videoCredits?: number;

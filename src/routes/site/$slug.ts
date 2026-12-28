@@ -8,7 +8,12 @@ export const Route = createFileRoute('/site/$slug')({
         const { exportWebsiteHtml } = await import('@/lib/brand-launch/website');
 
         const slug = (params.slug ?? '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-        const found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
+        let found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
+
+        if (found?.website.importedSite?.basicHosting) {
+          const { isBasicSiteOnline } = await import('@/lib/templates/basic-site-hosting.server');
+          if (!await isBasicSiteOnline(found.website.importedSite.basicHosting)) found = null;
+        }
 
         if (!found) {
           const notFoundHtml = `<!doctype html>
@@ -38,6 +43,7 @@ export const Route = createFileRoute('/site/$slug')({
             headers: {
               'Content-Type': 'text/html; charset=utf-8',
               'X-Content-Type-Options': 'nosniff',
+              'Cache-Control': 'no-store',
             },
           });
         }

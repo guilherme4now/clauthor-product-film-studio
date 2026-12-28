@@ -1,3 +1,4 @@
+import { BASIC_SITE_HOSTING } from '@/lib/billing/site-hosting-offer';
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { Copy, ExternalLink, Globe, Loader2 } from 'lucide-react';
@@ -5,7 +6,7 @@ import { supabase } from '@/lib/supabase';
 import { useLiveAddons } from '@/lib/billing/use-live-addons';
 import { startMercadoPagoPurchase, checkMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
 import { getImportedPublishAccessFn, publishImportedSiteFn, loadImportedSiteFn, prepareImportedDomainFn, verifyImportedDomainFn, unpublishImportedSiteFn } from '@/lib/templates/imported-site-publication.functions';
-import { importedSiteHref, SITE_PUBLISH_ADDON, SITE_CNAME_TARGET, SITE_DNS_TXT_PREFIX, siteDraftSchema, importedPublishSchema, type ImportedSiteDomain } from '@/lib/templates/imported-site-publication';
+import { importedSiteHref, SITE_CNAME_TARGET, SITE_DNS_TXT_PREFIX, siteDraftSchema, importedPublishSchema, type ImportedSiteDomain } from '@/lib/templates/imported-site-publication';
 import type { SiteDraft } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
@@ -26,10 +27,11 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   const startPayment=useServerFn(startMercadoPagoPurchase);
   const checkPayment=useServerFn(checkMercadoPagoPurchase);
   const {getAddon,paymentConfig}=useLiveAddons();
-  const addon=getAddon(SITE_PUBLISH_ADDON);
+  const addon=getAddon(BASIC_SITE_HOSTING.id);
   const activeUser=useRef<string|null|undefined>(undefined);
   const [user,setUser]=useState<string|null|undefined>(undefined);
   const [access,setAccess]=useState<Access|null>(null);
+  const [hostingType,setHostingType]=useState<'legacy'|'basic'|null>(null);
   const [sites,setSites]=useState<SiteSummary[]>([]);
   const [current,setCurrent]=useState<SiteSummary|null>(null);
   const [domain,setDomain]=useState<ImportedSiteDomain|undefined>();
@@ -41,7 +43,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   const [checkout,setCheckout]=useState('');
   const [confirmed,setConfirmed]=useState(false);
   const [copied,setCopied]=useState('');
-  const currency=(addon?.priceBrl??49).toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
+  const currency=BASIC_SITE_HOSTING.priceBrl.toLocaleString('pt-BR',{style:'currency',currency:'BRL'});
 
   useEffect(()=>{
     let mounted=true;
@@ -52,12 +54,12 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   const pendingKey=user?'clauthor:site-publish-payment:'+user:'';
   const refresh=async()=>{
     setBusy('Verificando acesso…');setError('');
-    try{const res=await callAccess({data:{templateId:template.id}});if(activeUser.current!==user)return;setAccess(res.access);setSites(res.sites);if(res.access==='active'){setPayment(null);setCheckout('');if(pendingKey)sessionStorage.removeItem(pendingKey);}}
+    try{const res=await callAccess({data:{templateId:template.id}});if(activeUser.current!==user)return;setAccess(res.access);setHostingType(res.hostingType??null);setSites(res.sites);if(res.access==='active'){setPayment(null);setCheckout('');if(pendingKey)sessionStorage.removeItem(pendingKey);}}
     catch(e){setError(e instanceof Error?e.message:'Não foi possível verificar seu acesso.');}
     finally{setBusy('');}
   };
   useEffect(()=>{
-    setCurrent(null);setDomain(undefined);setHostname('');setAccess(null);setSites([]);setPayment(null);setCheckout('');setConfirmed(false);
+    setCurrent(null);setDomain(undefined);setHostname('');setAccess(null);setHostingType(null);setSites([]);setPayment(null);setCheckout('');setConfirmed(false);
     if(!user)return;
     try{const p=JSON.parse(sessionStorage.getItem(pendingKey)||'null');if(p&&typeof p.paymentId==='string'&&/^\d+$/.test(p.paymentId))setPayment(p);else if(p&&typeof p.checkout==='string'){try{const url=new URL(p.checkout);if(url.protocol==='https:'&&/(^|\.)mercadopago\.com(?:\.br)?$/.test(url.hostname))setCheckout(url.href);}catch{/* invalid saved checkout */}}}catch{/* no saved payment */}
     void refresh();
@@ -76,7 +78,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   const start=(method:'pix'|'checkout')=>run('Preparando Mercado Pago…',async()=>{
     importedPublishSchema.parse({templateId:template.id,draft:{...draft,name:draft.name.trim()||template.name}});
     if(!onSaveDraft())throw new Error('Salve seu trabalho antes de iniciar o pagamento.');
-    const res=await startPayment({data:{item:{kind:'ecosystem_addon',packId:SITE_PUBLISH_ADDON},method,returnOrigin:window.location.origin}});
+    const res=await startPayment({data:{item:{kind:'ecosystem_addon',packId:BASIC_SITE_HOSTING.id},method,returnOrigin:window.location.origin}});
     if(!res.ok)throw new Error(res.message);
     if(res.mode==='redirect'){setCheckout(res.url);try{sessionStorage.setItem(pendingKey,JSON.stringify({checkout:res.url}));}catch{/* current tab retains the link */}setMessage('Abra o checkout em outra aba. Após pagar, volte aqui e verifique a liberação.');}
     else{const p={paymentId:res.paymentId,pixCopyPaste:res.pixCopyPaste,qrCodeBase64:res.qrCodeBase64};setPayment(p);try{sessionStorage.setItem(pendingKey,JSON.stringify(p));}catch{/* current session still has payment */}}
@@ -89,13 +91,14 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
       if(status.status!=='paid'){setMessage('Ainda não recebemos a confirmação do Mercado Pago. Tente novamente em instantes.');return;}
     }
     const res=await callAccess({data:{templateId:template.id}});
-    setAccess(res.access);setSites(res.sites);
+    setAccess(res.access);setHostingType(res.hostingType??null);setSites(res.sites);
     if(res.access==='active'){setPayment(null);setCheckout('');sessionStorage.removeItem(pendingKey);setMessage('Publicação liberada para sua conta.');}
     else setMessage('Aguardando a confirmação da publicação. Não pague novamente.');
   });
   const publish=()=>run('Publicando…',async()=>{
     if(!confirmed)throw new Error('Revise o conteúdo do site antes de publicar.');
-    const published=await callPublish({data:{templateId:template.id,runId:current?.runId,draft:siteDraftSchema.parse({...draft,name:draft.name.trim()||template.name})}});
+    let published:Awaited<ReturnType<typeof callPublish>>;
+    try { published=await callPublish({data:{templateId:template.id,runId:current?.runId,draft:siteDraftSchema.parse({...draft,name:draft.name.trim()||template.name})}}); } catch(e) { try {const latest=await callAccess({data:{templateId:template.id}});setSites(latest.sites);} catch {/* preserve existing draft */} throw e; }
     setCurrent(published);setDomain(published.domain);setHostname(published.domain?.hostname||'');setSites(old=>[published,...old.filter(s=>s.runId!==published.runId)]);
     setMessage('Site publicado. Seu link está abaixo.');
   });
@@ -121,18 +124,19 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   });
   const loginHref='/login?modelo='+encodeURIComponent(template.id);
   return <div className="space-y-3 text-xs text-zinc-300">
-    <h3 className="text-sm font-semibold text-white">Publicar site</h3>
+    <h3 className="text-sm font-semibold text-white">Crie seu site grátis</h3>
+    <p>Edite seu modelo sem pagar. Hospedagem de um site: <strong>R$ 10,00 por 30 dias.</strong></p>
     {user===undefined?<p>Verificando sua conta…</p>:user===null?<><p>Entre ou crie sua conta para publicar. Seu modelo continuará editável.</p><a href={loginHref} onClick={e=>{if(!onSaveDraft()){e.preventDefault();setError('Salve ou baixe seu trabalho antes de entrar.');}}} className={primary}>Entrar para publicar</a></>:<>
       {access===null&&<button className={secondary} disabled={!!busy} onClick={()=>void refresh()}>Verificar acesso</button>}
       {access==='review'&&<div className="rounded-lg bg-amber-500/10 p-3 text-amber-200">Seu pagamento precisa de conferência. Não faça uma nova cobrança. <button className="mt-2 underline" onClick={()=>void refresh()}>Atualizar situação</button></div>}
       {(access==='purchase_required'||payment||checkout)&&<div className="space-y-3 rounded-xl border border-white/10 p-3">
-        <div><strong className="text-lg text-white">{currency}{addon?.billingCycle==='monthly' ? <span className="text-xs font-normal text-zinc-400">/mês</span> : null}</strong><p>Publicação de site + domínio próprio (valor configurado no Admin).</p><p className="mt-2 text-amber-200">Publicação no endereço do Clauthor. Domínio próprio: preparação e verificação de DNS; roteamento e HTTPS ainda aguardam ativação na hospedagem.</p></div>
+        <div><strong className="text-lg text-white">{currency}{addon?.billingCycle==='monthly' ? <span className="text-xs font-normal text-zinc-400">/mês</span> : null}</strong><p>Hospedagem de um site por 30 dias no endereço do Clauthor. Renovação manual, sem CRM, créditos de IA ou registro de domínio.</p></div>
         {payment?<div className="space-y-2">
           {payment.qrCodeBase64&&<img className="mx-auto w-40 rounded-lg bg-white p-2" alt="QR Code Pix" src={'data:image/png;base64,'+payment.qrCodeBase64}/>}
           {payment.pixCopyPaste&&<button className={secondary+' w-full'} onClick={()=>void copy(payment.pixCopyPaste!,'pix')}><Copy size={13}/>{copied==='pix'?'Copiado':'Copiar código Pix'}</button>}
           <button className={primary} disabled={!!busy} onClick={()=>void confirm()}>Verificar pagamento Pix</button>
         </div>:checkout?<><a href={checkout} target="_blank" rel="noopener noreferrer" className={primary}>Abrir checkout Mercado Pago <ExternalLink size={14}/></a><button className={secondary+' w-full'} disabled={!!busy} onClick={()=>void confirm()}>Já paguei · verificar</button></>:<>
-          {!addon?.active?<p>Publicação temporariamente indisponível no Admin.</p>:<>
+          {!addon?.active?<p>Hospedagem de R$ 10 em homologação. Você pode continuar editando seu site gratuitamente.</p>:<>
             {paymentConfig.pixEnabled&&addon.allowedMethods.includes('pix')&&<button className={primary} disabled={!!busy} onClick={()=>void start('pix')}>Pagar com Pix</button>}
             {paymentConfig.cardEnabled&&addon.allowedMethods.includes('card')&&<button className={secondary+' w-full'} disabled={!!busy} onClick={()=>void start('checkout')}>Pagar com cartão</button>}
             <button className={secondary+' w-full'} disabled={!!busy} onClick={()=>void confirm()}>Já tenho publicação · verificar</button>
@@ -150,7 +154,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
         <a className={secondary+' w-full'} href={importedSiteHref(current.subdomain)} target="_blank" rel="noopener noreferrer">Abrir meu site <ExternalLink size={13}/></a>
         <button className={secondary+' w-full'} onClick={()=>void copy(window.location.origin+importedSiteHref(current.subdomain),'site')}><Copy size={13}/>{copied==='site'?'Copiado':'Copiar link'}</button>
         <button className={secondary+' w-full'} disabled={!!busy} onClick={()=>void unpublish()}>Retirar site do ar</button>
-        <h4 className="text-sm font-semibold text-white">Domínio próprio</h4>
+        {hostingType!=='basic'&&<><h4 className="text-sm font-semibold text-white">Domínio próprio</h4>
         <p>Prepare o DNS sem alterar o endereço do seu site atual.</p>
         <label className="block space-y-1"><span>Seu hostname</span><input className={input} value={hostname} onChange={e=>setHostname(e.target.value)} placeholder="www.suamarca.com.br"/></label>
         <button disabled={!!busy||!hostname.trim()||access!=='active'} className={secondary+' w-full'} onClick={()=>void prepare()}>Preparar DNS</button>
@@ -163,6 +167,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
           <button className={secondary+' w-full'} disabled={!!busy||access!=='active'} onClick={()=>void verify()}>Verificar DNS</button>
           {domain.dnsVerified&&<p className="text-emerald-200">DNS confirmado. HTTPS e roteamento pendentes.</p>}
         </div>}
+      </>}
       </div>}
     </>}
     {busy&&<p role="status" className="flex items-center gap-2"><Loader2 className="animate-spin" size={14}/>{busy}</p>}

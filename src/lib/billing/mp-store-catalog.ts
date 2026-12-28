@@ -1,9 +1,10 @@
+import { BASIC_SITE_HOSTING } from './site-hosting-offer';
 import { hasExactPaidAmount, isAllowedMercadoPagoMethod, type MercadoPagoReceipt } from './payment-integrity';
 import { GLOBAL_PLANS } from './pricing-catalog';
 import { TOKEN_PACKS, VIDEO_CREDIT_PACKS } from './token-packs';
 
 export type EcosystemAddonPack = {
-  id: 'site-publish-49' | 'crm-funnel' | 'prospecting-wa' | 'erp-finance' | 'ecosystem-combo';
+  id: typeof BASIC_SITE_HOSTING.id | 'site-publish-49' | 'crm-funnel' | 'prospecting-wa' | 'erp-finance' | 'ecosystem-combo';
   label: string;
   priceBrl: number;
   tokens: number;
@@ -16,6 +17,7 @@ export const ECOSYSTEM_ADDON_PACKS: EcosystemAddonPack[] = [
   { id: 'prospecting-wa', label: 'Prospecção & WhatsApp IA (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
   { id: 'erp-finance', label: 'ERP & Financeiro Completo (Mensal)', priceBrl: 79, tokens: 500_000, credits: 0 },
   { id: 'ecosystem-combo', label: 'Combo Ecossistema Completo (CRM + Prospecção + ERP)', priceBrl: 179, tokens: 1_500_000, credits: 3 },
+  { id: BASIC_SITE_HOSTING.id, label: BASIC_SITE_HOSTING.label, priceBrl: BASIC_SITE_HOSTING.priceBrl, tokens: 0, credits: 0 },
 ];
 
 /** What the customer is buying through Mercado Pago (tokens, video credits, ecosystem addon or a plan). */

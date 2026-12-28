@@ -1,3 +1,4 @@
+import type { BasicHostingBinding } from '@/lib/billing/site-hosting-offer';
 import { z } from 'zod';
 import { IMPORTED_SITE_TEMPLATES } from './imported-site-templates';
 import { modelPages, SITE_FONTS, type SiteDraft } from './imported-site-editor';
@@ -34,7 +35,7 @@ export const importedPublishSchema = z.object({
   }
 });
 export type ImportedSiteDomain = { hostname:string; token:string; dnsVerified:boolean; checkedAt?:string };
-export type ImportedSitePublication = { templateId:string; draft:SiteDraft; domain?:ImportedSiteDomain };
+export type ImportedSitePublication = { templateId:string; draft:SiteDraft; domain?:ImportedSiteDomain; basicHosting?:BasicHostingBinding };
 
 export function normalizeCustomerDomain(raw:string):string|null {
   const host=raw.trim().toLowerCase().replace(/\.$/,'');
