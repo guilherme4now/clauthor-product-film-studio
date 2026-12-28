@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { BrandCompleteOfferPreview } from './brand-complete-offer-preview';
 import { useServerFn } from '@tanstack/react-start';
 import {
   Building2,
@@ -935,6 +936,8 @@ export function AdminPlansPanel() {
           </div>
         )}
       </div>
+
+      <BrandCompleteOfferPreview />
 
       {/* Single Album Offer Live Pricing */}
       <div
