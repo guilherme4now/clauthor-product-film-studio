@@ -1,3 +1,4 @@
+import { PublishSiteModal } from './publish-site-modal';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { NativeSiteTemplateGallery } from '@/components/templates/native-site-template-gallery';
 import type { NativeSitePreset } from '@/lib/brand-launch/website-presets';
@@ -111,6 +112,7 @@ export function WebsiteTab({
   const [servicesRaw, setServicesRaw] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [publishOpen, setPublishOpen] = useState(false);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -229,18 +231,19 @@ export function WebsiteTab({
     }
   };
 
-  const handlePublish = async () => {
+  const handlePublish = async (opts: { subdomain: string; customDomain: string }) => {
     setBusy('publish');
     setNotice('');
     onError('');
     try {
-      const pub = await publishFn({ data: { id: run.id, subdomain, customDomain } });
+      const pub = await publishFn({ data: { id: run.id, ...opts } });
       await refresh();
       setNotice(
         `Site publicado e disponível ao vivo em /site/${pub.subdomain} (endereço de exibição: ${publishedSiteUrl(pub.subdomain, pub.customDomain)}).`,
       );
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao publicar site.');
+      throw e;
     } finally {
       setBusy(null);
     }
@@ -561,7 +564,7 @@ export function WebsiteTab({
             type="button"
             className={btnPrimary}
             disabled={busy !== null}
-            onClick={() => void handlePublish()}
+            onClick={() => setPublishOpen(true)}
           >
             {busy === 'publish' ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -732,6 +735,7 @@ export function WebsiteTab({
         </div>
       )}
 
+      {publishOpen && <PublishSiteModal open={true} website={{ ...website, subdomain, customDomain }} onClose={() => setPublishOpen(false)} onConfirmPublish={handlePublish} />}
       <ImportedSiteGallery segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
       <BrandSegmentTemplatesSection
         brandName={dna.name}
