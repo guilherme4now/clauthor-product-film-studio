@@ -11,8 +11,9 @@ const pageLabel=(page:string)=>page==='index.html'?'Início':page.replace('.html
 const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
-export function ImportedSiteEditor({ template, brand, startPublish = false }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; startPublish?: boolean }) {
+export function ImportedSiteEditor({ template, brand, startPublish = false, autoSave = false }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; startPublish?: boolean; autoSave?: boolean }) {
   const [draft,setDraft]=useState(()=>readSiteDraft(template.id,brand));
+  const persistedDraft = useRef(draft);
   const [page,setPage]=useState('index.html');
   const [html,setHtml]=useState('');
   const [preview,setPreview]=useState('');
@@ -88,9 +89,20 @@ export function ImportedSiteEditor({ template, brand, startPublish = false }: { 
     reader.readAsDataURL(file);
   };
   const save=()=>{
-    try{localStorage.setItem(key,JSON.stringify(draft));setNotice('Rascunho salvo neste navegador.');setError('');return true;}
+    try{localStorage.setItem(key,JSON.stringify(draft));persistedDraft.current=draft;setNotice('Rascunho salvo neste navegador.');setError('');return true;}
     catch{setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');return false;}
   };
+  // The chat can switch tools without warning; preserve actual edits, not untouched previews.
+  useEffect(()=>{
+    if (!autoSave || persistedDraft.current === draft) return;
+    try {
+      localStorage.setItem(key, JSON.stringify(draft));
+      persistedDraft.current = draft;
+      setNotice('Rascunho salvo neste navegador.');
+    } catch {
+      setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');
+    }
+  }, [autoSave, draft, key]);
   const reset=()=>{
     setDraft(initialSiteDraft(brand));setNotice('Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');
   };
@@ -104,7 +116,7 @@ export function ImportedSiteEditor({ template, brand, startPublish = false }: { 
     finally{setDownload('');}
   };
 
-  return <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+  return <div className={autoSave ? "site-chat-editor flex min-h-0 flex-1 flex-col overflow-hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
     <div className="flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
       <select aria-label="Página do site" className={field+' max-w-[180px]'} value={page} onChange={e=>setPage(e.target.value)}>
         {pages.map(p=><option key={p} value={p}>{pageLabel(p)}</option>)}

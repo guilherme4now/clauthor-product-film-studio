@@ -15,7 +15,7 @@ export function defaultModuleVisibility(visible: boolean): ModuleVisibility {
   return Object.fromEntries(MODULES.map(({ id }) => [id, visible])) as ModuleVisibility;
 }
 export function moduleVisible(flags: ModuleVisibility, target: string): boolean {
-  const id = target === 'studio-pets' || target === 'studio-natal' ? 'studio' : target;
+  const id = target === 'site-studio' ? 'brand-launch' : target === 'studio-pets' || target === 'studio-natal' ? 'studio' : target;
   return !MODULES.some((module) => module.id === id) || flags[id as ModuleId] === true;
 }
 const SQUAD_MODULES: Record<string, ModuleId> = {

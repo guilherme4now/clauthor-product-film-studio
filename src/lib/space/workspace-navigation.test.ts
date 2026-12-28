@@ -27,7 +27,7 @@ describe('workspace navigation', () => {
     expect(items.map(({ label, href }) => [label, href])).toEqual([
       ['Marca completa', '/space?view=brand-launch&tool=complete'],
       ['15 postagens', '/space?view=brand-launch&tool=posts'],
-      ['Site profissional', '/templates'],
+      ['Site profissional', '/space?view=site-studio'],
       ['Logo', '/space?view=brand-launch&tool=logo'],
       ['Influencer IA', '/space?view=influencer'],
     ]);
@@ -43,5 +43,6 @@ describe('workspace navigation', () => {
   });
   it('recognizes the default chat route', () => {
     expect(workspaceNavActive('/space?view=home', new URLSearchParams())).toBe(true);
+    expect(workspaceNavActive('/space?view=home', new URLSearchParams('view=site-studio'))).toBe(true);
   });
 });

@@ -1,3 +1,4 @@
+import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
 import '@/styles/chat-creation-v2.css';
 import { useNativeDraftBridge } from '@/lib/mobile/native-draft-bridge';
@@ -43,7 +44,7 @@ import { integrations, recentActivity, paymentIntegrations, type Integration } f
 import { cn } from '@/lib/utils';
 import { formatTokensCompact, tokensToWordsFull, TOKEN_TOOLTIP } from '@/lib/token-display';
 import { AppShell } from '@/components/app-shell';
-import { OPEN_CREATE_MENU_EVENT } from '@/lib/space/workspace-navigation';
+import { OPEN_CREATE_MENU_EVENT, SITE_WORKSPACE_HREF } from '@/lib/space/workspace-navigation';
 import { QuickAccountModal } from '@/components/auth/quick-account-modal';
 import { BriefingWorkspace } from '@/components/space/briefing-workspace';
 import { ChatWorkspace } from '@/components/space/chat-workspace';
@@ -158,6 +159,10 @@ const BrandLaunchWorkspace = lazy(() =>
   import('@/components/brand-launch/brand-launch-chat-flow').then((m) => ({ default: m.BrandLaunchChatFlow }))
 );
 
+const ChatSiteGallery = lazy(() =>
+  import('@/components/templates/imported-site-gallery').then((m) => ({ default: m.ImportedSiteGallery }))
+);
+
 const BusinessSuiteChatFlow = lazy(() =>
   import('@/components/ecosystem/business-suite-chat-flow').then((m) => ({ default: m.BusinessSuiteChatFlow }))
 );
@@ -165,6 +170,7 @@ const BusinessSuiteChatFlow = lazy(() =>
 type View =
   | 'home'
   | 'brand-launch'
+  | 'site-studio'
   | 'crm-erp'
   | 'propostas'
   | 'ad-video'
@@ -207,6 +213,7 @@ const PLAN_LABEL: Record<string, string> = { essential: 'Essencial', scale: 'Esc
 const VIEWS: View[] = [
   'home',
   'brand-launch',
+  'site-studio',
   'crm-erp',
   'propostas',
   'ad-video',
@@ -225,7 +232,7 @@ const VIEWS: View[] = [
   'history',
   'activity',
 ];
-const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'crm-erp'];
+const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'site-studio', 'crm-erp'];
 const readView = (raw: string | null): View => {
   if (raw === 'explore') return 'agents';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
@@ -343,9 +350,16 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setViewState(v);
     router.replace(`/space?view=${v}`);
   };
+  const openSiteStudio = (query?: string) => {
+    if (!isVisible('site-studio')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    if (query !== undefined) setSiteSearchRequest(current => ({ id: (current?.id ?? 0) + 1, query }));
+    router.replace(SITE_WORKSPACE_HREF);
+  };
   const openBrandTool = (tool: 'complete' | 'posts' | 'website' | 'logo') => {
-    if (tool === 'website') { router.push('/templates'); return; }
     if (!isVisible('brand-launch')) return;
+    if (tool === 'website') { openSiteStudio(); return; }
     // Navigate with both view and tool together. Opening optimistically first
     // briefly mounts the complete-brand flow with the previous URL.
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -459,6 +473,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [siteSearchRequest, setSiteSearchRequest] = useState<{ id: number; query: string } | null>(null);
   const [brandContext, setBrandContext] = useState<BrandComposerContext | null>(null);
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
   useEffect(() => {
@@ -466,7 +481,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   }, [view]);
   const activeComposerContext = view === 'brand-launch'
     ? brandContext ?? brandComposerContext(parseBrandEntryTool(searchParams.get('tool')))
-    : view === 'influencer' ? brandComposerContext('influencer') : null;
+    : view === 'site-studio' ? { label: 'Site', placeholder: 'Buscar modelos ou pedir ajuda…' }
+      : view === 'influencer' ? brandComposerContext('influencer') : null;
 
   const [pendingLookup, setPendingLookup] = useState<PendingLookup>(null);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
@@ -780,6 +796,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setConversationMessages([]);
+    setSiteSearchRequest(null);
     setSelectedNeed(null);
     setBriefingValues({});
     setRoutedText('');
@@ -803,7 +820,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const viewParam = searchParams.get('view');
     const tabParam = searchParams.get('tab');
     // A deliberate Brand entry takes precedence over stale album/team query params.
-    if (viewParam === 'brand-launch') {
+    if (viewParam === 'brand-launch' || viewParam === 'site-studio') {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setAdTeamActivatedNotice(false);
     } else if (teamParam === CHAT_TEAM_AD_ID) {
@@ -1227,9 +1244,23 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         addConversationMessage('assistant', 'A criação do site pelo editor de templates é gratuita. A hospedagem e o domínio são contratados separadamente; confira a oferta e a disponibilidade antes de pagar. Para outros materiais de marca, revise o preço mostrado na ferramenta antes de confirmar. Nenhuma criação foi iniciada.');
         return;
       }
-      if (view === 'home' && detectBrandChatActions(submittedText).length === 1 && detectBrandChatActions(submittedText)[0] === 'website' && !hasBrandContext(submittedText)) {
+      // The template workflow belongs to the chat. Only an explicit catalog request
+      // changes its search; brand-bound website work stays in Brand Studio.
+      const siteActions = detectBrandChatActions(submittedText);
+      const siteQuery = extractSiteCatalogQuery(submittedText);
+      if (view === 'home' && siteActions.length === 1 && siteActions[0] === 'website' && !hasBrandContext(submittedText)) {
         setPendingLookup(null);
-        router.push('/templates');
+        if (!isVisible('site-studio')) { addConversationMessage('assistant', 'Esta funcionalidade não está disponível no momento.'); return; }
+        openSiteStudio(siteQuery ?? '');
+        return;
+      }
+      if (view === 'site-studio' && siteQuery !== null) {
+        setSiteSearchRequest(current => ({ id: (current?.id ?? 0) + 1, query: siteQuery }));
+        addConversationMessage('assistant', siteQuery ? 'Filtrei os modelos pela sua busca. Você pode ajustar o filtro ou abrir um modelo.' : 'Todos os modelos estão disponíveis novamente.');
+        return;
+      }
+      if (view === 'site-studio' && siteActions.length > 0 && siteActions.every(action => action === 'website' || action === 'edit_website') && !hasBrandContext(submittedText)) {
+        addConversationMessage('assistant', 'Escolha um modelo e use Personalizar para editar identidade, textos, imagens e contatos. A prévia muda conforme você edita. Para buscar outro modelo, diga “buscar modelos de restaurante”, por exemplo.');
         return;
       }
     }
@@ -1319,7 +1350,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
 
-    if (explicitWeb) { setActiveChatTeamId(CHAT_TEAM_GENERAL_ID); setView('home'); }
+    if (explicitWeb) { setActiveChatTeamId(CHAT_TEAM_GENERAL_ID); if (view !== 'site-studio') setView('home'); }
 
     // Conversational video editing directly inside active Reels Studio
     if (!explicitWeb && view === 'reels' && parseConversationalEdit(submittedText, null)) {
@@ -1907,6 +1938,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     home: `Olá, ${firstName}`,
     propostas: 'Propostas & Contratos',
     'brand-launch': 'Brand Launch',
+    'site-studio': 'Site no chat',
     'crm-erp': 'CRM & Financeiro',
     'ad-video': 'Vídeo Publicitário',
     library: 'Biblioteca de Conhecimento',
@@ -1989,9 +2021,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className="ms-home-workspace is-chat-v2"
+              className={cn("ms-home-workspace is-chat-v2", view === "site-studio" && "is-site-studio")}
               initiallyCollapseAgents
-              focusMode={view === 'brand-launch'}
+              focusMode={view === 'brand-launch' || view === 'site-studio'}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -2012,12 +2044,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <button
                       type="button"
                       className="cts-trigger is-compact"
-                      onClick={resetChatHome}
-                      title="Voltar para a tela inicial do Chat e escolher outros times"
-                      aria-label="Voltar para outros times"
+                      onClick={view === 'site-studio' ? () => setView('home') : resetChatHome}
+                      title={view === 'site-studio' ? 'Voltar ao chat' : 'Voltar para a tela inicial do Chat e escolher outros times'}
+                      aria-label={view === 'site-studio' ? 'Voltar ao chat' : 'Voltar para outros times'}
                     >
                       <ArrowLeft size={13} strokeWidth={1.8} />
-                      <span className="cts-trigger-name">Outros times</span>
+                      <span className="cts-trigger-name">{view === 'site-studio' ? 'Voltar ao chat' : 'Outros times'}</span>
                     </button>
                   )}
                   <ChatTeamSelector
@@ -2039,7 +2071,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   <Coins size={12} strokeWidth={1.7} />
                   <span>{studioPhotoCreditsRemaining} fotos · {profile.credits} vídeos</span>
                 </button>
-              ) : workspaceChips}
+              ) : view === 'site-studio' ? undefined : workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel
@@ -2285,6 +2317,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </section>
                   )}
 
+                  {view === 'site-studio' && (
+                    <section className="ms-conversation-card ms-conversation-tool ms-site-workcard" aria-label="Criar site dentro do chat">
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
+                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} />
+                      </Suspense>
+                    </section>
+                  )}
+
                   {view === 'brand-launch' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Criar Marca dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo Brand Studio…</p></div>}>
@@ -2450,7 +2490,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         setView('brand-launch');
                         setBrandLaunchPrompt(current => ({ id: current.id + 1, text: 'Quero criar mockups' }));
                       } },
-                      { label: 'Site', hint: 'Abrir o editor de sites', Icon: Globe, visible: isVisible('brand-launch'), action: () => openBrandTool('website') },
+                      { label: 'Site', hint: 'Escolher e personalizar um site no chat', Icon: Globe, visible: isVisible('brand-launch'), action: () => openBrandTool('website') },
                       { label: '15 posts', hint: 'Criar uma campanha visual', Icon: LayoutGrid, visible: isVisible('brand-launch'), action: () => openBrandTool('posts') },
                       { label: 'Álbuns', hint: 'Escolher fotos do álbum', Icon: Images, visible: isVisible('studio'), action: () => setAlbumPickerOpen(true) },
                       { label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video, visible: isVisible('influencer'), action: openInfluencerInChat },
@@ -3622,7 +3662,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       <nav className="cl-mobile-app-dock" aria-label="Navegação rápida mobile">
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'home' ? ' is-active' : ''}`}
+          className={`cl-mobile-dock-item${view === 'home' || view === 'site-studio' ? ' is-active' : ''}`}
           onClick={() => setView('home')}
         >
           <Home size={19} />
