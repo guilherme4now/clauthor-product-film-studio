@@ -1,9 +1,10 @@
 import { useState } from 'react';
-import { Coins, ChevronDown, Globe, Images, Layers, LayoutGrid, PenTool, Video } from 'lucide-react';
+import { Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { formatTokensCompact } from '@/lib/token-display';
 
 const CREATION_TOOLS = [
+  { id: 'complete', label: 'Marca completa', hint: 'Criar uma marca do nome até o site', Icon: Sparkles },
   { id: 'logo', label: 'Logo', hint: 'Criar um logo', Icon: PenTool },
   { id: 'mockups', label: 'Mockups', hint: 'Aplicar a marca em embalagens, fachadas e outras peças', Icon: Layers },
   { id: 'website', label: 'Site', hint: 'Escolher e personalizar um site', Icon: Globe },
@@ -22,7 +23,7 @@ export function ChatCreationDock({ brand, influencer, albums, disabled, onSelect
   return (
     <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
       {tools.map(({ id, label, hint, Icon }) => (
-        <button key={id} type="button" title={hint} onClick={() => onSelect(id)} disabled={disabled} className="ms-v2-tool">
+        <button key={id} type="button" title={hint} onClick={() => onSelect(id)} disabled={disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
           <Icon size={20} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
           <span>{label}</span>
         </button>

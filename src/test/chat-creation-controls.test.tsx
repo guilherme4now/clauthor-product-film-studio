@@ -4,13 +4,15 @@ import { ChatCreationDock, WorkspaceCreditsMenu } from '@/components/space/chat-
 afterEach(cleanup);
 
 describe('Chat creation shortcuts', () => {
-  it('exposes the five primary tools in order and invokes only the selected navigation', () => {
+  it('exposes the complete-brand workflow and individual tools in order and invokes only the selected navigation', () => {
     const select = vi.fn();
     render(<ChatCreationDock brand influencer albums={false} onSelect={select} />);
     const group = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
-    expect(group.getAllByRole('button').map(button => button.textContent)).toEqual(['Logo', 'Mockups', 'Site', '15 postagens', 'Influencer IA']);
+    expect(group.getAllByRole('button').map(button => button.textContent)).toEqual(['Marca completa', 'Logo', 'Mockups', 'Site', '15 postagens', 'Influencer IA']);
+    fireEvent.click(group.getByRole('button', { name: 'Marca completa' }));
+    expect(select).toHaveBeenCalledExactlyOnceWith('complete');
     fireEvent.click(group.getByRole('button', { name: 'Mockups' }));
-    expect(select).toHaveBeenCalledExactlyOnceWith('mockups');
+    expect(select).toHaveBeenLastCalledWith('mockups');
     fireEvent.click(group.getByRole('button', { name: 'Site' }));
     expect(select).toHaveBeenLastCalledWith('website');
   });
@@ -19,6 +21,7 @@ describe('Chat creation shortcuts', () => {
     const select = vi.fn();
     const { rerender } = render(<ChatCreationDock brand={false} influencer albums={false} disabled onSelect={select} />);
     expect(screen.queryByRole('button', { name: 'Logo' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Marca completa' })).not.toBeInTheDocument();
     const influencer = screen.getByRole('button', { name: 'Influencer IA' });
     expect(influencer).toBeDisabled();
     fireEvent.click(influencer);

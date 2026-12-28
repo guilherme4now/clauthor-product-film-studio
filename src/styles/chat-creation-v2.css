@@ -215,7 +215,7 @@
   .ms-home-workspace.is-chat-v2 .ms-credits-trigger > span,
   .ms-home-workspace.is-chat-v2 .ms-credits-chevron,
   .ms-home-workspace.is-chat-v2:not(.is-site-studio) .cts-demo-tag { display: none; }
-  .ms-home-workspace.is-chat-v2.is-live-popover:not(.is-site-studio) .ms-conversation-thread { padding-bottom: 20px; }
+  .ms-home-workspace.is-chat-v2.is-live-popover .ms-conversation-thread { padding-bottom: 20px; }
   .ms-home-workspace.is-chat-v2 .cts-root .cts-trigger-name { max-width: 94px; }
   .ms-home-workspace.is-chat-v2 .ms-chat-hero-send { min-width: 44px !important; min-height: 44px !important; }
   .ms-home-workspace.is-chat-v2 .ms-v2-feature { padding: 10px; gap: 10px; }
@@ -252,13 +252,7 @@
   .ms-home-workspace.is-chat-v2 .bl-entry-compact-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
 }
 
-/* The site studio is a conversation work card, never a second navigation shell. */
-.ms-home-workspace.is-chat-v2.is-site-studio.is-live-popover .ms-conversation-thread {
-  padding-inline: max(18px, calc((100% - 1120px) / 2));
-}
-.ms-home-workspace.is-chat-v2.is-site-studio .ms-site-workcard {
-  min-width: 0;
-}
+/* Shared site preview and editor controls. */
 .site-chat-panel {
   height: clamp(560px, 78dvh, 820px);
 }
@@ -269,7 +263,6 @@
   font-size: 16px;
 }
 @media (max-width: 767px) {
-  .ms-home-workspace.is-chat-v2.is-site-studio.is-live-popover .ms-conversation-thread { padding-inline: 10px; }
   .site-chat-panel { height: max(460px, 72dvh); }
   .site-chat-panel[data-editing="true"] { height: max(740px, 100dvh); }
   .site-chat-gallery :is(input,select) { font-size: 16px; }
@@ -311,18 +304,7 @@
   .site-chat-feedback { max-height:58px; overflow:auto; }
 }
 
-/* Never let focus/scrollIntoView move a hidden outer workspace. The conversation is the only
-   vertical scroll surface; the site card fits that available space when there is room. */
-.ms-home-workspace.is-site-studio.is-live-popover,
-.ms-home-workspace.is-site-studio.is-live-popover > .aw-main,
-.ms-home-workspace.is-site-studio.is-live-popover > .aw-main > .ms-chat-home.has-conversation {
-  overflow:clip !important;
-}
-.ms-home-workspace.is-site-studio .ms-conversation-thread { container-type:size; }
-.ms-home-workspace.is-site-studio .site-chat-panel { height:max(380px,calc(100cqh - 8px)); max-height:840px; }
 @media (max-width:767px) {
-  .ms-home-workspace.is-site-studio .site-chat-panel,
-  .ms-home-workspace.is-site-studio .site-chat-panel[data-editing="true"] { height:max(340px,calc(100cqh - 8px)); max-height:710px; }
   .site-chat-editor .site-chat-device-controls { display:none; }
   .site-chat-editor-toolbar .ml-auto { margin-left:auto; }
   .site-chat-editor-toolbar button { min-width:44px; justify-content:center; }
@@ -330,18 +312,90 @@
   .site-chat-editor .site-chat-command-hint { display:none; }
 }
 
-/* In the site tool the chat selector is redundant; compact its remaining header on phones. */
-@media (max-width:767px) {
-  .ms-home-workspace.is-site-studio .aw-live-pillbar { padding-block:2px; min-height:46px; }
-  .site-chat-panel-header { padding-block:4px; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) {
-    display:grid !important; grid-template-columns:minmax(0,1fr) auto 44px; gap:2px 6px !important;
-  }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) > .ms-v2-composer-context { grid-area:1/1; align-self:center; justify-self:start; min-width:0; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) > .ms-chat-hero-input { grid-area:2/1/3/3; width:100%; align-self:center; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) > .ms-chat-hero-bar { display:contents !important; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) .ms-chat-hero-tools { grid-area:1/2/2/4; justify-content:flex-end; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)) .ms-chat-hero-send { grid-area:2/3; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)):has(.ms-chat-hero-tools[data-mobile-expanded="true"]) { display:flex !important; }
-  .ms-home-workspace.is-site-studio .ms-chat-hero-box:not(:has(.ms-composer-attachments)):not(:has(>p)):has(.ms-chat-hero-tools[data-mobile-expanded="true"]) > .ms-chat-hero-bar { display:flex !important; }
+@media (max-width:767px) { .site-chat-panel-header { padding-block:4px; } }
+
+/* Complete branding is the primary workflow; individual outputs remain equally accessible. */
+.ms-home-workspace.is-chat-v2 .ms-v2-tool.ms-v2-tool-complete {
+  border-color: color-mix(in srgb, var(--creation-accent) 75%, var(--border));
+  background: color-mix(in srgb, var(--surface) 87%, var(--creation-accent) 13%);
+}
+/* Persistent studio windows are outside the transcript and its fixed-height container.
+   Keep the stack below existing auth/payment/progress dialogs and alongside Radix overlays.
+   The chat itself does not need to remount when a studio is minimized. */
+.cl-creation-window-layer {
+  position: fixed; inset: 0; z-index: 50;
+  display: grid; place-items: center; isolation: isolate;
+}
+.cl-creation-window-layer[hidden] { display: none !important; }
+.cl-creation-window-backdrop {
+  position: absolute; inset: 0; background: rgba(3,3,5,.66);
+}
+.cl-creation-window {
+  --creation-accent: #ef4657;
+  position: relative; display: flex; flex-direction: column;
+  width: min(96vw, 1680px); height: 94dvh;
+  min-width: 0; min-height: 0; overflow: hidden;
+  background: #101012; color: #f5f5f7;
+  border: 1px solid #353539; border-radius: 20px;
+  box-shadow: 0 24px 90px #0009;
+}
+.cl-creation-window[data-maximized="true"] { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+.cl-creation-window-header {
+  flex: none; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  min-height: 54px; padding: 4px 14px 4px 20px;
+  border-bottom: 1px solid #303034; background: #131316;
+}
+.cl-creation-window-header h2 { min-width: 0; margin: 0; font-size: 16px; font-weight: 650; overflow-wrap: anywhere; outline: none; }
+.cl-creation-window-actions { display: flex; flex-shrink: 0; gap: 4px; }
+.cl-creation-window-actions button {
+  min-width: 44px; min-height: 44px; display: grid; place-items: center; border: 1px solid transparent;
+  border-radius: 10px; background: transparent; color: #d2d2d8; cursor: pointer;
+}
+.cl-creation-window-actions button:hover { background: #242428; color: white; }
+.cl-creation-window-actions button:focus-visible,
+.cl-creation-restore button:focus-visible,
+.cl-creation-command button:focus-visible { outline: 2px solid #ef4657; outline-offset: 2px; }
+.cl-creation-window-body { flex: 1; min-height: 0; min-width: 0; overflow: auto; overscroll-behavior: contain; }
+.cl-creation-window[data-site="true"] .cl-creation-window-body:has(> .site-chat-panel) { overflow: hidden; }
+.cl-creation-window .site-chat-panel { height: 100%; min-height: 0; max-height: none; border: 0; border-radius: 0; }
+.cl-creation-window .site-chat-panel[data-editing="true"] { height: 100%; min-height: 0; max-height: none; }
+.cl-creation-window .site-chat-gallery { border-radius: 0; }
+.cl-creation-window-footer { flex: none; padding: 8px 16px; background: #131316; border-top: 1px solid #303034; }
+.cl-creation-command { max-width: 1050px; margin: 0 auto; }
+.cl-creation-command form {
+  display: flex; align-items: center; gap: 8px; min-width: 0;
+  padding: 3px 5px 3px 12px; border: 1px solid #3e3e44; background: #19191c; border-radius: 12px;
+}
+.cl-creation-command form:focus-within { border-color: #ef4657; }
+.cl-creation-command input {
+  width: 100%; min-width: 0; min-height: 44px; background: transparent; color: #fff;
+  border: 0; outline: none; font-size: 16px;
+}
+.cl-creation-command input::placeholder { color: #a8a8b0; }
+.cl-creation-command button { min-width: 44px; height: 44px; display: grid; place-items: center; color: white; border-radius: 9px; background: #ce253a; cursor: pointer; }
+.cl-creation-command button:disabled { opacity: .4; cursor: not-allowed; }
+.cl-creation-command-reply { margin: 0 0 6px; max-height: 72px; overflow: auto; white-space: pre-wrap; overflow-wrap: anywhere; color: #d4d4da; font-size: 13px; line-height: 1.4; }
+.cl-creation-restore { flex: none; display: flex; gap: 4px; align-self: center; width: min(100%, 760px); border: 1px solid var(--border-2); border-radius: 12px; background: var(--surface); padding: 4px; }
+.cl-creation-restore button { display: flex; align-items: center; justify-content: center; gap: 8px; padding: 0 10px; min-height: 44px; border-radius: 8px; color: var(--text); cursor: pointer; }
+.cl-creation-restore button:first-child { flex: 1; justify-content: flex-start; min-width: 0; text-align: left; }
+.cl-creation-restore button:first-child svg { color: #ef4657; flex-shrink: 0; }
+.cl-creation-restore button:hover { background: var(--surface-2); }
+
+@media (max-width: 767px) {
+  .cl-creation-window, .cl-creation-window[data-maximized="true"] { width: 100%; height: 100dvh; border: 0; border-radius: 0; }
+  .cl-creation-window-header { padding: calc(3px + env(safe-area-inset-top, 0px)) 8px 3px 13px; min-height: 52px; }
+  .cl-creation-window-actions .cl-creation-window-resize { display: none; }
+  .cl-creation-window-footer { padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)); }
+  .cl-creation-command-reply { max-height: 54px; }
+  /* Native-style bottom navigation must not overlay the full-screen editor. */
+  body:has(.cl-creation-window-layer:not([hidden])) .cl-mobile-app-dock,
+  body:has(.cl-creation-window-layer:not([hidden])) .app-sidebar,
+  body:has(.cl-creation-window-layer:not([hidden])) .studio-prelaunch-banner { visibility: hidden; }
+}
+@media (max-width: 639px) {
+  .cl-creation-window .bl-compact-entry-header { gap: 6px; margin-bottom: 12px; padding-bottom: 9px; }
+  .cl-creation-window .bl-compact-entry-header .bl-entry-identity { flex: 1 1 120px; min-width: 0; }
+  .cl-creation-window .bl-compact-entry-header .bl-entry-identity > div,
+  .cl-creation-window .bl-compact-entry-header select { width: 100%; }
+  .cl-creation-window .bl-entry-compact-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
 }

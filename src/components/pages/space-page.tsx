@@ -1,3 +1,4 @@
+import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
 import { ChatCreationDock, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
@@ -319,6 +320,15 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view')));
   const view: View = moduleVisible(visibility, requestedViewState) ? requestedViewState : 'home';
   const isVisible = (target: string) => moduleVisible(visibility, target);
+  const creationWindowActive = view === 'site-studio' || view === 'brand-launch' || view === 'influencer';
+  const [creationWindowMinimized, setCreationWindowMinimized] = useState(false);
+  const [windowCommandAfter, setWindowCommandAfter] = useState<number | null>(null);
+  // The URL remains the durable tool identity; minimizing is only visual.
+  const creationRouteTool = searchParams.get('tool');
+  useEffect(() => {
+    setCreationWindowMinimized(false);
+    setWindowCommandAfter(null);
+  }, [view, creationRouteTool]);
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -356,6 +366,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (!isVisible('site-studio')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
+    setCreationWindowMinimized(false);
     if (query !== undefined) setSiteSearchRequest(current => ({ id: (current?.id ?? 0) + 1, query }));
     router.replace(SITE_WORKSPACE_HREF);
   };
@@ -367,6 +378,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
+    setCreationWindowMinimized(false);
     router.replace(brandEntryHref(tool));
   };
   useEffect(() => {
@@ -649,7 +661,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const hasNewMsg = conversationMessages.length > prevMsgCountRef.current;
     prevMsgCountRef.current = conversationMessages.length;
 
-    if (view === 'home' || view === 'reels') {
+    if (view === 'home' || view === 'reels' || creationWindowActive) {
       if (hasNewMsg || isNearBottomRef.current) {
         requestAnimationFrame(() => {
           thread.scrollTo({ top: thread.scrollHeight, behavior: 'smooth' });
@@ -657,14 +669,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       }
       return;
     }
-    const preferredSelector = view === 'influencer'
-      ? influencerStep === 1 ? '.infl-product-upload-heading' : '.infl-chat-workcard'
-      : view === 'site-studio' ? '.ms-site-workcard' : '.ms-conversation-card';
-    const card = thread.querySelector(preferredSelector);
+    const card = thread.querySelector('.ms-conversation-card');
     if (!card) return;
     const top = card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 4;
     thread.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
-  }, [conversationMessages, view, influencerStep]);
+  }, [conversationMessages, view, influencerStep, creationWindowActive]);
 
   useEffect(() => {
     const thread = threadEl;
@@ -1899,6 +1908,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setView('ad-video');
   };
   const openInfluencerInChat = () => {
+    setCreationWindowMinimized(false);
     if (!isVisible('influencer')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId('squad-influencer-ia');
     setAdTeamActivatedNotice(false);
@@ -2029,6 +2039,22 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   );
 
   const isStaticChatWorkspace = view === 'briefing' || view === 'preview' || view === 'execution';
+  const creationWindowTitle = view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
+  const closeCreationWindow = () => {
+    setPendingBrandBrief(null);
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setView('home');
+    if (window.innerWidth >= 768) window.requestAnimationFrame(() => composerInputRef.current?.focus({ preventScroll: true }));
+  };
+  const windowReply = windowCommandAfter === null ? undefined :
+    conversationMessages.slice(windowCommandAfter).reverse().find(message => message.role === 'assistant')?.text;
+  const windowCommand = (view === 'site-studio' || view === 'brand-launch') && !homeAttachments.length ? (
+    <CreationWorkspaceCommand value={freeText} onChange={setFreeText}
+      placeholder={activeComposerContext?.placeholder ?? 'Peça uma alteração…'}
+      disabled={routing || homeUploading} busy={Boolean(siteEditRequest) || Boolean(view === 'brand-launch' && brandLaunchPrompt.text.trim())}
+      reply={windowReply} onSend={() => { setWindowCommandAfter(conversationMessages.length); void routeFreeText(freeText); }} />
+  ) : undefined;
+
 
 
   return (
@@ -2049,9 +2075,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className={cn("ms-home-workspace is-chat-v2", view === "site-studio" && "is-site-studio")}
+              className="ms-home-workspace is-chat-v2"
               initiallyCollapseAgents
-              focusMode={view === 'brand-launch' || view === 'site-studio'}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -2072,19 +2097,19 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <button
                       type="button"
                       className="cts-trigger is-compact"
-                      onClick={view === 'site-studio' ? () => setView('home') : resetChatHome}
-                      title={view === 'site-studio' ? 'Voltar ao chat' : 'Voltar para a tela inicial do Chat e escolher outros times'}
-                      aria-label={view === 'site-studio' ? 'Voltar ao chat' : 'Voltar para outros times'}
+                      onClick={creationWindowActive ? closeCreationWindow : resetChatHome}
+                      title={creationWindowActive ? 'Voltar ao chat' : 'Voltar para a tela inicial do Chat e escolher outros times'}
+                      aria-label={creationWindowActive ? 'Voltar ao chat' : 'Voltar para outros times'}
                     >
                       <ArrowLeft size={13} strokeWidth={1.8} />
-                      <span className="cts-trigger-name">{view === 'site-studio' ? 'Voltar ao chat' : 'Outros times'}</span>
+                      <span className="cts-trigger-name">{creationWindowActive ? 'Voltar ao chat' : 'Outros times'}</span>
                     </button>
                   )}
-                  {view !== 'site-studio' && <ChatTeamSelector
+                  <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
-                  />}
+                  />
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
@@ -2093,7 +2118,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                 </div>
               }
-              headerActions={view === 'site-studio' ? undefined : (
+              headerActions={(
                 <WorkspaceCreditsMenu photos={studioPhotoCreditsRemaining} videos={profile.credits}
                   tokensUsed={profile.tokens_used} tokensLimit={profile.tokens_limit} tokenPercent={tokenPercent}
                   isTest={workspaceAccess?.isDemoTester} onOpenAccount={() => { setAccountInitialTab('tokens'); setView('account'); }} />
@@ -2327,52 +2352,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </section>
                   )}
 
-                  {view === 'influencer' && influencerTeam && (
-                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Influencer IA dentro do chat">
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
-                        <InfluencerWizard
-                          team={influencerTeam}
-                          variant="workspace"
-                          embedded
-                          onClose={() => setView('home')}
-                          onWorkspaceActivityChange={setInfluencerActivity}
-                          onStepChange={setInfluencerStep}
-                          onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
-                        />
-                      </Suspense>
-                    </section>
-                  )}
-
-                  {view === 'site-studio' && (
-                    <section className="ms-conversation-card ms-conversation-tool ms-site-workcard" aria-label="Criar site dentro do chat">
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
-                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
-                      </Suspense>
-                    </section>
-                  )}
-
-                  {view === 'brand-launch' && (
-                    <section className="ms-conversation-card ms-conversation-tool" aria-label="Criar Marca dentro do chat">
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo Brand Studio…</p></div>}>
-                        <BrandLaunchWorkspace
-                          key={auth.userId ?? 'visitor'}
-                          ownerId={auth.userId ?? undefined}
-                          initialDirectBrief={pendingBrandBrief}
-                          onRequireAuth={(brief) => { setPendingBrandBrief(brief ?? null); setQuickAuthOpen(true); }}
-                          embedded
-                          requestedTool={searchParams.get('tool')}
-                          externalPrompt={brandLaunchPrompt}
-                          onChatReply={message => addConversationMessage('assistant', message)}
-                          onComposerContextChange={setBrandContext}
-                          onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
-                          influencerEnabled={configuredVisibility.influencer}
-                          onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
-                          onClose={() => { setPendingBrandBrief(null); setView('home'); }}
-                        />
-                      </Suspense>
-                    </section>
-                  )}
-
                   {view === 'crm-erp' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="CRM e Financeiro dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando CRM &amp; Financeiro…</p></div>}>
@@ -2391,6 +2370,62 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
 
                 </div>
+              )}
+
+              {creationWindowActive && (
+                <CreationWorkspaceWindow title={creationWindowTitle} minimized={creationWindowMinimized}
+                  onMinimize={() => setCreationWindowMinimized(true)} onClose={closeCreationWindow}
+                  site={view === 'site-studio'} footer={windowCommand}>
+                  {view === 'influencer' && influencerTeam && (
+                    <>
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
+                        <InfluencerWizard
+                          team={influencerTeam}
+                          variant="workspace"
+                          embedded
+                          onClose={closeCreationWindow}
+                          onWorkspaceActivityChange={setInfluencerActivity}
+                          onStepChange={setInfluencerStep}
+                          onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
+                        />
+                      </Suspense>
+                    </>
+                  )}
+
+                  {view === 'site-studio' && (
+                    <>
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
+                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
+                      </Suspense>
+                    </>
+                  )}
+
+                  {view === 'brand-launch' && (
+                    <>
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo Brand Studio…</p></div>}>
+                        <BrandLaunchWorkspace
+                          key={auth.userId ?? 'visitor'}
+                          ownerId={auth.userId ?? undefined}
+                          initialDirectBrief={pendingBrandBrief}
+                          onRequireAuth={(brief) => { setPendingBrandBrief(brief ?? null); setQuickAuthOpen(true); }}
+                          embedded
+                          requestedTool={searchParams.get('tool')}
+                          externalPrompt={brandLaunchPrompt}
+                          onChatReply={message => addConversationMessage('assistant', message)}
+                          onComposerContextChange={setBrandContext}
+                          onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
+                          influencerEnabled={configuredVisibility.influencer}
+                          onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
+                        />
+                      </Suspense>
+                    </>
+                  )}
+
+                </CreationWorkspaceWindow>
+              )}
+
+              {creationWindowActive && creationWindowMinimized && (
+                <RestoreCreationWorkspace title={creationWindowTitle} onRestore={() => setCreationWindowMinimized(false)} onClose={closeCreationWindow} />
               )}
 
               {/* Clean, minimalist chat input */}
@@ -2439,7 +2474,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     }
                     rows={1}
                     disabled={routing}
-                    autoFocus={typeof window !== 'undefined' && window.innerWidth >= 768}
+                    autoFocus={!creationWindowActive && typeof window !== 'undefined' && window.innerWidth >= 768}
                     onKeyDown={(e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); routeFreeText(freeText); } }}
                   />
                   {homeUploadError && <p role="alert" className="px-3 text-xs">{homeUploadError}</p>}
