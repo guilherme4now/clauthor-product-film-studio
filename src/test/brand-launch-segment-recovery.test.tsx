@@ -66,8 +66,8 @@ describe('Brand Studio segment selection and recovery', () => {
     const onComposerContextChange = vi.fn();
     render(<BrandLaunchChatFlow embedded requestedTool="logo" onComposerContextChange={onComposerContextChange} />);
     expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Logo', placeholder: expect.stringContaining('logo') }));
-    const tools = within(await screen.findByRole('group', { name: 'Escolha o que criar' }));
-    fireEvent.click(tools.getByRole('button', { name: '15 postagens' }));
+    const tool = await screen.findByRole('combobox', { name: 'Ferramenta de criação' });
+    fireEvent.change(tool, { target: { value: 'posts' } });
     expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: '15 postagens', placeholder: expect.stringContaining('campanha') }));
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.launch).not.toHaveBeenCalled();
@@ -75,15 +75,15 @@ describe('Brand Studio segment selection and recovery', () => {
 
   it('exposes creation tools with an accessible selected state without starting generation', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    const group = await screen.findByRole('group', { name: 'Escolha o que criar' });
-    const tools = within(group);
-    expect(tools.getByRole('button', { name: 'Marca completa' })).toHaveAttribute('aria-pressed', 'true');
-    expect(tools.queryByRole('button', { name: 'Influencer IA' })).not.toBeInTheDocument();
-    fireEvent.click(tools.getByRole('button', { name: 'Logo' }));
-    expect(tools.getByRole('button', { name: 'Logo' })).toHaveAttribute('aria-pressed', 'true');
-    expect(tools.getByRole('button', { name: 'Marca completa' })).toHaveAttribute('aria-pressed', 'false');
-    fireEvent.click(tools.getByRole('button', { name: 'Site' }));
-    expect(tools.getByRole('button', { name: 'Site' })).toHaveAttribute('aria-pressed', 'true');
+    const tool = await screen.findByRole('combobox', { name: 'Ferramenta de criação' });
+    expect(tool).toHaveValue('complete');
+    expect(within(tool).queryByRole('option', { name: 'Influencer IA' })).not.toBeInTheDocument();
+    fireEvent.change(tool, { target: { value: 'logo' } });
+    expect(tool).toHaveValue('logo');
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Café Nômade' } });
+    fireEvent.change(tool, { target: { value: 'website' } });
+    expect(tool).toHaveValue('website');
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Café Nômade');
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.launch).not.toHaveBeenCalled();
     expect(calls.logo).not.toHaveBeenCalled();
@@ -146,7 +146,7 @@ describe('Brand Studio segment selection and recovery', () => {
 
   it('removes the Pix sales promise and sends the explicit starter category before showing generated names', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    expect(screen.getByRole('heading', { name: 'O que você quer criar?' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Você já tem o nome da marca?' })).toBeInTheDocument();
     expect(screen.queryByText(/primeira venda no Pix/i)).not.toBeInTheDocument();
     startStarter(/Moda e fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -287,7 +287,7 @@ describe('brand chat command orchestration', () => {
   });
   it('opens a creative task from a typo without executing generation', async () => {
     render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'crie uma infleuncer' }} />);
-    expect(await within(screen.getByRole('group', { name: 'Escolha o que criar' })).findByRole('button', { name: 'Influencer IA', pressed: true })).toBeInTheDocument();
+    expect(await screen.findByRole('combobox', { name: 'Ferramenta de criação' })).toHaveValue('influencer');
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.execute).not.toHaveBeenCalled();
     expect(calls.unused).not.toHaveBeenCalled();
@@ -431,7 +431,7 @@ describe('draft continuity without paid calls', () => {
     expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Receitas de família em Mairinque');
     resumed.unmount();
     render(<BrandLaunchChatFlow embedded ownerId="owner-b" requestedTool="complete" />);
-    expect(screen.getByRole('heading', {name:'O que você quer criar?'})).toBeInTheDocument();
+    expect(screen.getByRole('heading', {name:'Você já tem o nome da marca?'})).toBeInTheDocument();
     expect(screen.queryByText('Receitas de família em Mairinque')).not.toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.execute).not.toHaveBeenCalled();
