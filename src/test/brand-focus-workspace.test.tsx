@@ -6,6 +6,17 @@ afterEach(cleanup);
 const roster = [{ id: 'nina', name: 'Nina', role: 'Estratégia', activity: 'Planejamento' }];
 
 describe('Brand focused workspace', () => {
+  it('starts the signed-in chat with agents collapsed and allows reopening on desktop and mobile', () => {
+    render(<AgentWorkspaceLayout state="idle" roster={roster} liveMode="popover" initiallyCollapseAgents><div>Chat</div></AgentWorkspaceLayout>);
+    expect(screen.getByRole('button', { name: 'Expandir barra de agentes' })).toHaveAttribute('aria-expanded', 'false');
+    expect(screen.queryByRole('complementary', { name: 'Especialistas do time' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir lista de agentes' }));
+    expect(screen.getByRole('complementary', { name: 'Especialistas do time' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Fechar lista do time' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Expandir barra de agentes' }));
+    expect(screen.getByRole('complementary', { name: 'Especialistas do time' })).toBeInTheDocument();
+  });
+
   it('gives Brand the full workspace but keeps agents available and remembers chat preferences independently', () => {
     const renderWorkspace = (focusMode: boolean) => <AgentWorkspaceLayout state="idle" roster={roster} liveMode="popover" focusMode={focusMode}><div>Estúdio</div></AgentWorkspaceLayout>;
     const { rerender } = render(renderWorkspace(false));

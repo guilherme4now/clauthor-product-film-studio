@@ -62,6 +62,17 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Brand Studio segment selection and recovery', () => {
+  it('updates the contextual composer when choosing another tool without any creation', async () => {
+    const onComposerContextChange = vi.fn();
+    render(<BrandLaunchChatFlow embedded requestedTool="logo" onComposerContextChange={onComposerContextChange} />);
+    expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Logo', placeholder: expect.stringContaining('logo') }));
+    const tools = within(await screen.findByRole('group', { name: 'Escolha o que criar' }));
+    fireEvent.click(tools.getByRole('button', { name: '15 postagens' }));
+    expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: '15 postagens', placeholder: expect.stringContaining('campanha') }));
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+
   it('exposes creation tools with an accessible selected state without starting generation', async () => {
     render(<BrandLaunchChatFlow embedded />);
     const group = await screen.findByRole('group', { name: 'Escolha o que criar' });

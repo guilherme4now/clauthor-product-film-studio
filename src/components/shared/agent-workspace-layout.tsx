@@ -101,6 +101,7 @@ export function AgentWorkspaceLayout({
   liveContent,
   chatOnly = false,
   focusMode = false,
+  initiallyCollapseAgents = false,
   liveMode = 'panel',
   teamName = 'Time ativo',
   headerLeft,
@@ -116,6 +117,8 @@ export function AgentWorkspaceLayout({
   chatOnly?: boolean;
   /** Focused tools start with the agent rail collapsed, independently of the chat preference. */
   focusMode?: boolean;
+  /** Keep the signed-in chat focused on the conversation by default. */
+  initiallyCollapseAgents?: boolean;
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
@@ -123,7 +126,7 @@ export function AgentWorkspaceLayout({
   headerActions?: ReactNode;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
-  const [chatSidebarCollapsed, setChatSidebarCollapsed] = useState(false);
+  const [chatSidebarCollapsed, setChatSidebarCollapsed] = useState(initiallyCollapseAgents);
   const [focusSidebarCollapsed, setFocusSidebarCollapsed] = useState(true);
   const sidebarCollapsed = focusMode ? focusSidebarCollapsed : chatSidebarCollapsed;
   const toggleSidebar = () => {
@@ -262,7 +265,7 @@ export function AgentWorkspaceLayout({
                 title={sidebarCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
               >
                 {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
-                {focusMode && sidebarCollapsed && <span>Agentes</span>}
+                {(focusMode || initiallyCollapseAgents) && sidebarCollapsed && <span>Agentes</span>}
               </button>
               <button
                 type="button"

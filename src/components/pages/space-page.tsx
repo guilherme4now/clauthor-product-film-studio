@@ -1,4 +1,5 @@
-import { brandEntryHref } from '@/lib/brand-launch/entry-intent';
+import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
+import '@/styles/chat-creation-v2.css';
 import { useNativeDraftBridge } from '@/lib/mobile/native-draft-bridge';
 
 import { invokeFunction } from '@/lib/backend/invoke';
@@ -458,7 +459,15 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [reelsCommand, setReelsCommand] = useState({ id: 0, text: '' });
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
+  const [brandContext, setBrandContext] = useState<BrandComposerContext | null>(null);
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
+  useEffect(() => {
+    if (view !== 'brand-launch') setBrandContext(null);
+  }, [view]);
+  const activeComposerContext = view === 'brand-launch'
+    ? brandContext ?? brandComposerContext(parseBrandEntryTool(searchParams.get('tool')))
+    : view === 'influencer' ? brandComposerContext('influencer') : null;
+
   const [pendingLookup, setPendingLookup] = useState<PendingLookup>(null);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const [crmErpPrompt, setCrmErpPrompt] = useState({ id: 0, text: '' });
@@ -532,13 +541,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   );
   const [adTeamActivatedNotice, setAdTeamActivatedNotice] = useState(false);
   const [showMoreSuggestions, setShowMoreSuggestions] = useState(false);
-  const [teamTipDismissed, setTeamTipDismissed] = useState<boolean>(() => {
-    try {
-      return localStorage.getItem('clauthor_team_tip_dismissed_v1') === 'true';
-    } catch {
-      return true;
-    }
-  });
   const conversationThreadRef = useRef<HTMLDivElement | null>(null);
   const [threadEl, setThreadEl] = useState<HTMLDivElement | null>(null);
   const isNearBottomRef = useRef(true);
@@ -1141,10 +1143,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const handleSelectChatTeam = (team: ChatTeamItem) => {
     if (!teamModuleVisible(visibility, team)) return;
     setActiveChatTeamId(team.id);
-    if (!teamTipDismissed) {
-      setTeamTipDismissed(true);
-      try { localStorage.setItem('clauthor_team_tip_dismissed_v1', 'true'); } catch { /* ignore */ }
-    }
 
     if (team.mode === 'general') {
       resetChatHome();
@@ -1991,7 +1989,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               activeStep={conversationActivity.activeStep}
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
-              className="ms-home-workspace"
+              className="ms-home-workspace is-chat-v2"
+              initiallyCollapseAgents
               focusMode={view === 'brand-launch'}
               liveMode="popover"
               teamName={
@@ -2031,21 +2030,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       Modo Teste
                     </span>
                   )}
-                  {!teamTipDismissed && conversationMessages.length === 0 && view === 'home' && (
-                    <span className="cts-inline-tip" role="note">
-                      Troque de time ou deixe no automático
-                      <button
-                        type="button"
-                        aria-label="Dispensar dica"
-                        onClick={() => {
-                          setTeamTipDismissed(true);
-                          try { localStorage.setItem('clauthor_team_tip_dismissed_v1', 'true'); } catch { /* ignore */ }
-                        }}
-                      >
-                        <X size={11} />
-                      </button>
-                    </span>
-                  )}
+
                 </div>
               }
               headerActions={view === 'brand-launch' ? (
@@ -2312,6 +2297,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           requestedTool={searchParams.get('tool')}
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
+                          onComposerContextChange={setBrandContext}
                           onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
                           influencerEnabled={configuredVisibility.influencer}
                           onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
@@ -2337,48 +2323,25 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               {view === 'home' && conversationMessages.length === 0 && (
                 <div className="ms-welcome-header">
                   <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-                  {isVisible('brand-launch') && (
-                    <div className="flex flex-wrap items-center justify-center gap-3">
-                      <button type="button" className="ds-btn ds-btn-primary" onClick={() => setView('brand-launch')}>Abrir Brand Studio</button>
-                      <span className="text-sm opacity-70">Logo, identidade, referências, 15 artes e site em um só projeto.</span>
-                    </div>
-                  )}
-                  {isVisible('studio') && <a href="/estudio?colecao=natal" className="ds-btn ds-btn-ghost mt-3">Estúdio de Natal</a>}
+
                 </div>
               )}
 
               {/* Clean, minimalist chat input */}
               <div className="ms-chat-hero" data-tour="composer">
-                {/* Direct creation shortcuts stay visible even on small screens. */}
-                {view === 'home' && (isVisible('brand-launch') || isVisible('studio') || isVisible('influencer')) && (
-                  <div role="group" aria-label="Ferramentas de criação" className="mx-auto mb-3 flex w-full max-w-3xl flex-wrap gap-2 px-1">
-                    {([
-                      { label: 'Logo', hint: 'Criar um logo', Icon: PenTool, visible: isVisible('brand-launch'), action: () => openBrandTool('logo') },
-                      { label: 'Mockups', hint: 'Escolher uma marca para criar mockups', Icon: Layers, visible: isVisible('brand-launch'), action: () => {
-                        setActiveChatTeamId('');
-                        setAdTeamActivatedNotice(false);
-                        setView('brand-launch');
-                        setBrandLaunchPrompt(current => ({ id: current.id + 1, text: 'Quero criar mockups' }));
-                      } },
-                      { label: 'Site', hint: 'Abrir o editor de sites', Icon: Globe, visible: isVisible('brand-launch'), action: () => openBrandTool('website') },
-                      { label: '15 posts', hint: 'Criar uma campanha visual', Icon: LayoutGrid, visible: isVisible('brand-launch'), action: () => openBrandTool('posts') },
-                      { label: 'Álbuns', hint: 'Escolher fotos do álbum', Icon: Images, visible: isVisible('studio'), action: () => setAlbumPickerOpen(true) },
-                      { label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video, visible: isVisible('influencer'), action: openInfluencerInChat },
-                    ]).filter(tool => tool.visible).map(({ label, hint, Icon, action }) => (
-                      <button key={label} type="button" title={hint} onClick={action} disabled={routing || homeUploading}
-                        className="flex min-h-12 min-w-0 grow basis-[30%] flex-col items-center justify-center gap-1.5 rounded-xl sm:flex-row lg:basis-0 border border-[var(--border-2)] bg-[var(--surface-2)] px-2 py-2.5 text-center text-xs sm:px-3 sm:text-left sm:text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 motion-safe:active:scale-[0.98]">
-                        <Icon size={19} strokeWidth={1.8} className="shrink-0 text-primary" aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
-                )}
+
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
                   onDragOver={(e) => { e.preventDefault(); setHomeDragOver(true); }}
                   onDragLeave={() => setHomeDragOver(false)}
                   onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
                 >
+                  {activeComposerContext && (
+                    <div className="ms-v2-composer-context" aria-live="polite">
+                      <span className="ms-v2-context-dot" aria-hidden="true" />
+                      {activeComposerContext.label}
+                    </div>
+                  )}
                   {(homeAttachments.length > 0 || homeUploading) && (
                     <div className="ms-composer-attachments">
                       {homeAttachments.map((att) => (
@@ -2398,16 +2361,15 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     className="ms-chat-hero-input"
                     value={freeText}
                     onChange={(e) => setFreeText(e.target.value)}
+                    aria-label="Mensagem para o Clauthor"
                     placeholder={
-                      view === 'brand-launch'
-                        ? 'Ex.: crie um nome para meu restaurante mexicano…'
-                        : view === 'crm-erp'
+                      activeComposerContext?.placeholder ?? (view === 'crm-erp'
                           ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
                           : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID
                             ? 'Descreva seu produto, público ou o vídeo publicitário que deseja criar…'
                             : view === 'studio'
                               ? 'Peça no chat: "álbum de pets", "stories" ou envie sua foto…'
-                              : 'Peça algo ou envie uma foto…'
+                              : 'Descreva o que você quer criar…')
                     }
                     rows={1}
                     disabled={routing}
@@ -2476,6 +2438,31 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </button>
                   </div>
                 </div>
+
+                {/* Direct creation shortcuts stay visible even on small screens. */}
+                {view === 'home' && (isVisible('brand-launch') || isVisible('studio') || isVisible('influencer')) && (
+                  <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
+                    {([
+                      { label: 'Logo', hint: 'Criar um logo', Icon: PenTool, visible: isVisible('brand-launch'), action: () => openBrandTool('logo') },
+                      { label: 'Mockups', hint: 'Escolher uma marca para criar mockups', Icon: Layers, visible: isVisible('brand-launch'), action: () => {
+                        setActiveChatTeamId('');
+                        setAdTeamActivatedNotice(false);
+                        setView('brand-launch');
+                        setBrandLaunchPrompt(current => ({ id: current.id + 1, text: 'Quero criar mockups' }));
+                      } },
+                      { label: 'Site', hint: 'Abrir o editor de sites', Icon: Globe, visible: isVisible('brand-launch'), action: () => openBrandTool('website') },
+                      { label: '15 posts', hint: 'Criar uma campanha visual', Icon: LayoutGrid, visible: isVisible('brand-launch'), action: () => openBrandTool('posts') },
+                      { label: 'Álbuns', hint: 'Escolher fotos do álbum', Icon: Images, visible: isVisible('studio'), action: () => setAlbumPickerOpen(true) },
+                      { label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video, visible: isVisible('influencer'), action: openInfluencerInChat },
+                    ]).filter(tool => tool.visible).map(({ label, hint, Icon, action }) => (
+                      <button key={label} type="button" title={hint} onClick={action} disabled={routing || homeUploading}
+                        className="ms-v2-tool">
+                        <Icon size={19} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
+                        <span>{label}</span>
+                      </button>
+                    ))}
+                  </div>
+                )}
 
                 {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
@@ -2709,7 +2696,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
                 };
-                const extraAdminAlbums = isVisible('studio') ? generalStudioAlbums.filter(a => a.scenes.length > 0) : [];
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Essenciais' },
                   { id: 'videos', label: 'Vídeos' },
@@ -2718,97 +2704,29 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 ];
                 return (
                   <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {/* Minimalist 2×2 Manus-style grid: Brand · Álbuns · Influencer · Propostas */}
-                    <div className="ms-visual-studio-grid" role="group" aria-label="Soluções principais">
-                      {isVisible('brand-launch') && (<button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => openBrandTool('complete')}
-                        title="Abra o Brand Studio no chat: nomes, INPI, identidade, 15 artes e site"
-                      >
-                        <div className="ms-photo-portrait" aria-hidden="true">
-                          <img
-                            src="/brand-mockups/board-01.jpg"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">NOVIDADE</span>
-                          <strong>Marca completa</strong>
-                          <span>Identidade, 15 artes, site e influencer</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>)}
-
-                      {isVisible('brand-launch') && ([
-                        { tool: 'posts', title: '15 postagens', description: 'Campanha visual por segmento', icon: Images },
-                        { tool: 'website', title: 'Site profissional', description: 'Crie somente seu site', icon: ArrowRight },
-                      ] as const).map(({ tool, title, description, icon: Icon }) => (
-                        <button type="button" key={tool} className="ms-visual-studio-card" onClick={() => openBrandTool(tool)}>
-                          <div className="ms-photo-portrait text-white" aria-hidden="true"><Icon size={30} /></div>
-                          <div className="ms-visual-studio-meta"><strong>{title}</strong><span>{description}</span></div>
-                          <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                        </button>
-                      ))}
-
-                      {isVisible('influencer') && (<button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={openInfluencerInChat}
-                        title="Criar vídeo e fotos comerciais com Influencer de IA segurando seu produto"
-                      >
-                        <div className="ms-photo-portrait" aria-hidden="true">
-                          <img
-                            src="/images/influencer/influencer-destaque.png"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">VÍDEO IA</span>
-                          <strong>Influencer IA</strong>
-                          <span>Apresentador virtual da marca</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>)}
-
-                      {isVisible('propostas') && (<button
-                        type="button"
-                        className="ms-visual-studio-card"
-                        onClick={() => setView('propostas')}
-                        title="Criar proposta comercial e contrato com assinatura digital e Pix direto"
-                      >
-                        <div className="ms-photo-portrait" aria-hidden="true">
-                          <img
-                            src="/images/carousel/carousel-ad-authority-card.jpg"
-                            alt=""
-                            loading="lazy"
-                            decoding="async"
-                          />
-                        </div>
-                        <div className="ms-visual-studio-meta">
-                          <span className="ms-visual-studio-kicker">COMERCIAL</span>
-                          <strong>Propostas &amp; Contratos</strong>
-                          <span>Assinatura digital e Pix</span>
-                        </div>
-                        <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
-                      </button>)}
-                    </div>
+                    {isVisible('brand-launch') && (
+                      <button type="button" className="ms-v2-feature" onClick={() => openBrandTool('complete')}
+                        title="Abrir Brand Studio: nome, identidade visual, materiais e site">
+                        <img src="/brand-mockups/board-01.jpg" alt="" loading="lazy" decoding="async" />
+                        <span className="ms-v2-feature-copy">
+                          <strong>Criar marca completa</strong>
+                          <span>Identidade visual, materiais e site em um só projeto.</span>
+                        </span>
+                        <ArrowRight size={17} aria-hidden="true" />
+                      </button>
+                    )}
 
                     {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
-                    <div className="ms-create-dock" role="group" aria-label="Mais opções">
+                    <div className="ms-v2-explore" role="group" aria-label="Modelos e sugestões">
                       <button
                         type="button"
-                        className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
+                        className="ms-v2-explore-button"
                         onClick={() => setShowMoreSuggestions((prev) => !prev)}
                         aria-expanded={showMoreSuggestions}
-                        title="Ver outras ferramentas e modelos"
+                        title="Explorar modelos e sugestões de criação"
                       >
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais ferramentas'}</span>
+                        <span>{showMoreSuggestions ? 'Ocultar modelos' : 'Explorar modelos'}</span>
                       </button>
                     </div>
 
@@ -2874,16 +2792,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                                 <em className="ms-mission-tag">ESTÚDIO · 9:16</em>
                                 <strong>Reels Studio IA (4 Formatos)</strong>
                                 <span>Produza e edite vídeos verticais com sua marca</span>
-                              </div>
-                            </button>
-                          )}
-                          {isVisible('influencer') && influencerTeam && (
-                            <button type="button" className="ms-mission-card" onClick={() => openTeam(influencerTeam)}>
-                              <span className="ms-mission-icon"><Video size={16} /></span>
-                              <div>
-                                <em className="ms-mission-tag">VÍDEO · AVATAR</em>
-                                <strong>Vídeo com Influencer IA</strong>
-                                <span>Apresentadora virtual ultra-realista com seu produto</span>
                               </div>
                             </button>
                           )}

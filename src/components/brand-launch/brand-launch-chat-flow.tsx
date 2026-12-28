@@ -1,4 +1,4 @@
-import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
+import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, brandComposerContext, type BrandComposerContext, type BrandComposerTool, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
 import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
 import { buildBusinessSpecialtyBrief } from '@/lib/branding/business-specialty';
@@ -244,6 +244,7 @@ type BrandLaunchChatFlowProps = {
   onClose?: () => void;
   onChatReply?: (message: string) => void;
   onPromptConsumed?: (id: number) => void;
+  onComposerContextChange?: (context: BrandComposerContext) => void;
   influencerEnabled?: boolean;
   onCreditsChange?: (credits: number) => void;
   initialDirectBrief?: { name: string; segment: string; purpose: string } | null;
@@ -255,7 +256,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -422,6 +423,24 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [runId, setRunIdState] = useState<string | null>(null);
   const setRunId = useCallback((id: string | null) => { activeRunRef.current = id; setRunIdState(id); }, []);
   const [data, setData] = useState<RunData | null>(null);
+
+  // Reflect the actual active tool, including changes inside the studio and restored drafts.
+  const categoryComposerTool = (data ? ({
+    marca: logoOnly ? 'logo' : 'complete',
+    identidade: 'identity', materiais: 'materials', artes: 'posts',
+    influencer: 'influencer', mockups: 'mockups', website: 'website',
+  } as const)[studioCategory] : entryTool);
+  const advancedComposerTool: Partial<Record<BrandWorkspaceTab, BrandComposerTool>> = {
+    names: 'complete', dna: 'identity', references: 'identity', identity: 'identity',
+    social15: 'posts', influencer: 'influencer', mockups: 'mockups', website: 'website',
+  };
+  const composerContext = brandComposerContext(
+    (advancedMode ? advancedComposerTool[advancedTab] : undefined) ?? categoryComposerTool,
+  );
+  useEffect(() => {
+    onComposerContextChange?.(composerContext);
+  }, [onComposerContextChange, composerContext]);
+
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
@@ -3356,13 +3375,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             value={input}
             onChange={(e) => setInput(e.target.value)}
             disabled={busyLabel !== null || siteEditBusy}
-            placeholder={
-              !data
-                ? 'Descreva a marca que você quer criar…'
-                : data.website
-                  ? 'Peça qualquer ajuste no site ao vivo…'
-                  : 'Peça ajustes nos nomes (mais curtos, luxuosos, em português)…'
-            }
+            placeholder={composerContext.placeholder}
             className="flex-1 bg-transparent py-1.5 text-sm text-white placeholder:text-white/40 focus:outline-none"
           />
           <button
