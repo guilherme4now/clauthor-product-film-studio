@@ -60,6 +60,27 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Brand Studio segment selection and recovery', () => {
+  it('requests login before creating a visitor project and restores the direct briefing after authentication', async () => {
+    const requireAuth = vi.fn();
+    const { unmount } = render(<BrandLaunchChatFlow embedded requestedTool="posts" onRequireAuth={requireAuth} />);
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Cedro' } });
+    fireEvent.change(screen.getByLabelText('Segmento ou especialidade'), { target: { value: 'Restaurante árabe artesanal' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar · 15 postagens' }));
+    expect(requireAuth).toHaveBeenCalledWith({ name: 'Cedro', segment: 'Restaurante árabe artesanal', purpose: 'posts' });
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument();
+    const brief = requireAuth.mock.lastCall?.[0];
+    unmount();
+    calls.launch.mockResolvedValue({ runId: 'run-1', projectId: 'project-1', brandName: 'Cedro' });
+    calls.dna.mockResolvedValue({ ok: true });
+    render(<BrandLaunchChatFlow embedded ownerId="qa-user" requestedTool="posts" initialDirectBrief={brief} onRequireAuth={requireAuth} />);
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Cedro');
+    expect(screen.getByLabelText('Segmento ou especialidade')).toHaveValue('Restaurante árabe artesanal');
+    fireEvent.click(screen.getByRole('button', { name: 'Continuar · 15 postagens' }));
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: 'Cedro', segment: 'Restaurante árabe artesanal', logoOnly: false, purpose: 'posts' } }));
+    expect(requireAuth).toHaveBeenCalledTimes(1);
+  });
+
   it('opens a restaurant briefing without creating a project and saves the Arabic niche and real differential', async () => {
     render(<BrandLaunchChatFlow embedded />);
     fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));

@@ -291,6 +291,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const router = useRouter();
   const auth = useAuthGuard('optional');
   const [quickAuthOpen, setQuickAuthOpen] = useState(false);
+  const [pendingBrandBrief, setPendingBrandBrief] = useState<{ name: string; segment: string; purpose: string } | null>(null);
+  useEffect(() => {
+    // The authenticated, owner-keyed workspace initializes from this in-memory visitor brief.
+    if (auth.state === 'authenticated') setPendingBrandBrief(null);
+  }, [auth.state]);
   const [profile, setProfile] = useState<Profile | null>(null);
   const [runs, setRuns] = useState<Run[]>([]);
   const [loading, setLoading] = useState(true);
@@ -2291,6 +2296,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         <BrandLaunchWorkspace
                           key={auth.userId ?? 'visitor'}
                           ownerId={auth.userId ?? undefined}
+                          initialDirectBrief={pendingBrandBrief}
+                          onRequireAuth={(brief) => { setPendingBrandBrief(brief ?? null); setQuickAuthOpen(true); }}
                           embedded
                           requestedTool={searchParams.get('tool')}
                           externalPrompt={brandLaunchPrompt}
@@ -2298,7 +2305,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
                           influencerEnabled={configuredVisibility.influencer}
                           onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
-                          onClose={() => setView('home')}
+                          onClose={() => { setPendingBrandBrief(null); setView('home'); }}
                         />
                       </Suspense>
                     </section>
@@ -2764,10 +2771,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         className={cn('ms-create-chip is-subtle', showMoreSuggestions && 'is-open')}
                         onClick={() => setShowMoreSuggestions((prev) => !prev)}
                         aria-expanded={showMoreSuggestions}
-                        title="Ver outros álbuns e modelos"
+                        title="Ver outras ferramentas e modelos"
                       >
                         <Plus size={13} strokeWidth={1.65} aria-hidden="true" />
-                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais álbuns e modelos'}</span>
+                        <span>{showMoreSuggestions ? 'Ocultar extras' : 'Mais ferramentas'}</span>
                       </button>
                     </div>
 

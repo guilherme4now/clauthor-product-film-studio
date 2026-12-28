@@ -197,6 +197,8 @@ type BrandLaunchChatFlowProps = {
   onPromptConsumed?: (id: number) => void;
   influencerEnabled?: boolean;
   onCreditsChange?: (credits: number) => void;
+  initialDirectBrief?: { name: string; segment: string; purpose: string } | null;
+  onRequireAuth?: (brief?: { name: string; segment: string; purpose: string }) => void;
 };
 
 /**
@@ -204,7 +206,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -259,11 +261,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setAdvancedScreen(screen);
     setAdvancedMode(true);
   }, []);
-  const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(requestedTool));
-  const [logoOnly, setLogoOnly] = useState(requestedTool === 'logo');
-  const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(parseBrandEntryTool(requestedTool) === 'complete' ? 'segment' : 'direct_name');
-  const [directName, setDirectName] = useState('');
-  const [directSegment, setDirectSegment] = useState('');
+  const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool));
+  const [logoOnly, setLogoOnly] = useState((initialDirectBrief?.purpose ?? requestedTool) === 'logo');
+  const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(initialDirectBrief || parseBrandEntryTool(requestedTool) !== 'complete' ? 'direct_name' : 'segment');
+  const [directName, setDirectName] = useState(initialDirectBrief?.name ?? '');
+  const [directSegment, setDirectSegment] = useState(initialDirectBrief?.segment ?? '');
   // The standalone social entry displays actual social references, never the
   // unrelated logo/material boards. Unknown specialties keep their own brief.
   const postPreviewBoard = entryTool === 'posts' && directSegment.trim() ? findPremiumBoard(directSegment) : undefined;
@@ -302,7 +304,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [studioCategory, setStudioCategory] = useState<
     'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website'
-  >(brandEntryCategory(parseBrandEntryTool(requestedTool)));
+  >(brandEntryCategory(parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool)));
   const chooseEntryTool = useCallback((tool: BrandEntryTool) => {
     if (tool === 'influencer' && !influencerEnabled) return;
     setEntryTool(tool);
@@ -312,7 +314,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setAdvancedMode(false);
     setError('');
   }, [influencerEnabled]);
+  const previousRequestedTool = useRef(requestedTool);
   useEffect(() => {
+    if (requestedTool === previousRequestedTool.current) return;
+    previousRequestedTool.current = requestedTool;
     if (requestedTool) chooseEntryTool(parseBrandEntryTool(requestedTool));
   }, [requestedTool, chooseEntryTool]);
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
@@ -506,6 +511,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setError('Informe o segmento ou a especialidade do negócio para personalizar as 15 postagens.');
         return;
       }
+      if (onRequireAuth && !ownerId) {
+        setError('');
+        onRequireAuth({ name: cleanName, segment: rawSegment?.trim() ?? '', purpose });
+        return;
+      }
       if (directStartLock.current) return;
       directStartLock.current = true;
       setError('');
@@ -533,7 +543,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setBusyLabel(null);
       }
     },
-    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun, entryTool, genDna, loadHistory],
+    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun, entryTool, genDna, loadHistory, onRequireAuth, ownerId],
   );
 
   /** Start or resume the same owner-scoped naming run. Never discard the selected briefing on failure. */
@@ -543,6 +553,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       const clean = rawPrompt.trim();
       if (clean.length < 2) {
         setError('Digite o nome da marca ou o segmento do negócio para começar.');
+        return;
+      }
+      if (onRequireAuth && !ownerId) {
+        setError('');
+        onRequireAuth();
         return;
       }
       const normalizedBrief =
@@ -595,7 +610,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setBusyLabel(null);
       }
     },
-    [busyLabel, createRun, execRun, loadHistory, refreshRun, segmentRecovery],
+    [busyLabel, createRun, execRun, loadHistory, refreshRun, segmentRecovery, onRequireAuth, ownerId],
   );
 
   const handleSwitchSiteTheme = useCallback(
