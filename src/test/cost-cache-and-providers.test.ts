@@ -163,7 +163,7 @@ describe('Retrieval-First, Cache Determinístico, Isolamento e Controle de Custo
     expect(k1.cacheKey).not.toBe(kOtherClient.cacheKey);
   });
 
-  it('executes retrieval-first: generates once, hits cache on repeat, never leaks across clients, and reuses approved assets', async () => {
+  it('executes retrieval-first: generates once, hits cache on repeat, never leaks across clients, and never reuses a different social artwork', async () => {
     setGenerationCacheStoreForTests({ entries: [], updatedAt: new Date().toISOString() });
     setGenerationHistoryStoreForTests({ records: [], updatedAt: new Date().toISOString() });
     setReferenceLibraryStoreForTests({ assets: [], collections: [], updatedAt: new Date().toISOString() });
@@ -236,13 +236,13 @@ describe('Retrieval-First, Cache Determinístico, Isolamento e Controle de Custo
     expect(otherClient.imageUrl).not.toBe(first.imageUrl);
     expect(fakeProvider.calls).toBe(2);
 
-    // 4. Approve client-a's generated asset -> compatible new prompt reuses approved asset without provider call
+    // 4. Approval must not reuse a DIFFERENT social artwork: text and composition are distinct.
     await updateAssetApprovalServer(
       { userId: 'client-a', isAdmin: false },
       first.record.assetId!,
       'approved',
     );
-    const reused = await executeRetrievalFirstImageGenerationServer({
+    const newPost = await executeRetrievalFirstImageGenerationServer({
       userId: 'client-a',
       projectId: 'proj-a',
       title: 'Post 01 Reaproveitado',
@@ -254,20 +254,21 @@ describe('Retrieval-First, Cache Determinístico, Isolamento e Controle de Custo
       format: '4:5',
       providerOverride: fakeProvider,
     });
-    expect(reused.cacheState).toBe('reused');
-    expect(reused.providerCalled).toBe(false);
-    expect(reused.savedCostUsd).toBe(0.04);
-    expect(fakeProvider.calls).toBe(2);
+    expect(newPost.cacheState).toBe('new_generation');
+    expect(newPost.providerCalled).toBe(true);
+    expect(newPost.imageUrl).not.toBe(first.imageUrl);
+    expect(newPost.savedCostUsd).toBe(0);
+    expect(fakeProvider.calls).toBe(3);
 
     // 5. Telemetry for user and admin
     const projTelemetry = await getProjectCostSummaryServer('client-a', 'proj-a');
     expect(projTelemetry.totalRequests).toBe(3);
-    expect(projTelemetry.newGenerationCount).toBe(1);
+    expect(projTelemetry.newGenerationCount).toBe(2);
     expect(projTelemetry.cachedCount).toBe(1);
-    expect(projTelemetry.reusedCount).toBe(1);
-    expect(projTelemetry.totalEstimatedCostUsd).toBe(0.04);
-    expect(projTelemetry.totalSavedCostUsd).toBe(0.08);
-    expect(projTelemetry.cacheSavingsRatePercent).toBe(67);
+    expect(projTelemetry.reusedCount).toBe(0);
+    expect(projTelemetry.totalEstimatedCostUsd).toBe(0.08);
+    expect(projTelemetry.totalSavedCostUsd).toBe(0.04);
+    expect(projTelemetry.cacheSavingsRatePercent).toBe(33);
 
     // Admin telemetry aggregates across all projects and providers; non-admin rejected
     await expect(getAdminCostSummaryServer('client-a')).rejects.toThrow(/somente administradores/i);
@@ -275,6 +276,30 @@ describe('Retrieval-First, Cache Determinístico, Isolamento e Controle de Custo
     expect(adminTelemetry.totalRequests).toBe(4);
     expect(adminTelemetry.byProject.length).toBe(2);
     expect(adminTelemetry.byProvider.length).toBe(1);
+  });
+
+  it('still reuses compatible approved non-social assets for the same project', async () => {
+    setGenerationCacheStoreForTests({ entries: [], updatedAt: new Date().toISOString() });
+    setGenerationHistoryStoreForTests({ records: [], updatedAt: new Date().toISOString() });
+    setReferenceLibraryStoreForTests({ assets: [], collections: [], updatedAt: new Date().toISOString() });
+    setReferenceLibraryAdminCheckerForTests(async () => false);
+    const provider = createFakeImageProvider();
+    const dna = normalizeBrandDNA({ brandName: 'Lumière', segment: 'Beleza & Estética' },
+      { name: 'Lumière', brief: 'Clínica de estética facial premium' })!;
+    const input = {
+      userId: 'client-a', projectId: 'proj-a', title: 'Mockup embalagem',
+      brief: 'Mockup de embalagem de beleza premium creme e dourado', segment: 'Beleza & Estética',
+      brandDna: dna, outputType: 'mockup' as const, assetType: 'mockup' as const, format: '4:5' as const,
+      providerOverride: provider,
+    };
+    const first = await executeRetrievalFirstImageGenerationServer(input);
+    expect(first.ok).toBe(true);
+    await updateAssetApprovalServer({ userId: input.userId, isAdmin: false }, first.record.assetId!, 'approved');
+    const reused = await executeRetrievalFirstImageGenerationServer({ ...input, brief: input.brief + ' variação leve' });
+    expect(reused.cacheState).toBe('reused');
+    expect(reused.providerCalled).toBe(false);
+    expect(reused.imageUrl).toBe(first.imageUrl);
+    expect(provider.calls).toBe(1);
   });
 });
 

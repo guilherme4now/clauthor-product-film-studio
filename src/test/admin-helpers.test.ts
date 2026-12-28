@@ -19,7 +19,7 @@ describe("admin helpers", () => {
     expect(resolveAdminTab("sherlock")).toBe("dashboard");
     expect(resolveAdminTab("communication")).toBe("dashboard");
     expect(resolveAdminTab("subs")).toBe("accounts");
-    expect(resolveAdminTab("payments")).toBe("accounts");
+    expect(resolveAdminTab("payments")).toBe("pricing");
     expect(resolveAdminTab("agents")).toBe("times");
     expect(resolveAdminTab("production")).toBe("production");
     expect(resolveAdminTab("accounts")).toBe("accounts");

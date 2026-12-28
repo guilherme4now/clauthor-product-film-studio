@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { buildDefaultSwapPrompt } from '@/lib/studio/albums-catalog';
+import { buildAlbumVisualContext } from '@/lib/studio/album-visual-context';
 import { buildAlbumScenePrompt } from '@/lib/studio/album-image';
 import { buildEditorialVisualPrompt } from '@/lib/studio/carousel-ai';
 import { buildInfluencerPhotorealisticImagePrompt } from '@/lib/influencer-photorealism-prompt';
@@ -59,6 +60,7 @@ describe('Regra global de fidelidade biométrica (13 pontos) + harmonização de
       sceneIndex: 0,
       sceneCount: 15,
       theme: 'Editorial',
+      visualContext: buildAlbumVisualContext({ category: 'mulher', theme: 'Editorial' }),
     });
     const carouselPrompt = buildEditorialVisualPrompt({
       prompt: 'Retrato editorial minimalista',

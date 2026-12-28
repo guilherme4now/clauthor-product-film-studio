@@ -206,80 +206,69 @@ describe("Performance, caching, security & regression safeguards", () => {
     expect(denied.ok).toBe(false);
   });
 
-  it("caches active subscription_status, fails closed on transient DB errors, and never caches transient admin errors", async () => {
-    let profileReads = 0;
-    let currentStatus = "active";
-    let profileError: { message: string } | null = null;
+  it("reserves credits atomically on every request, retries the same reservation ID, fails closed and never caches transient admin errors", async () => {
+    let currentStatus = "billing_blocked";
+    let rpcError: { message: string } | null = { message: "connection timeout" };
     let roleError: { message: string } | null = null;
     let isAdmin = false;
-
+    let profileReads = 0;
+    const rpc = vi.fn(async (_name: string, _args: Record<string, unknown>) =>
+      rpcError ? { data: null, error: rpcError } : { data: { status: currentStatus }, error: null });
     const fakeClient = {
       from: (table: string) => {
         if (table === "user_roles") {
           return {
-            select: () => ({
-              eq: () => ({
-                eq: () => ({
-                  limit: async () => ({
-                    data: roleError ? null : isAdmin ? [{ role: "admin" }] : [],
-                    error: roleError,
-                  }),
-                }),
-              }),
-            }),
+            select: () => ({ eq: () => ({ eq: () => ({
+              limit: async () => ({ data: roleError ? null : isAdmin ? [{ role: "admin" }] : [], error: roleError }),
+            }) }) }),
           };
         }
-        return {
-          select: () => ({
-            eq: () => ({
-              maybeSingle: async () => {
-                profileReads += 1;
-                return {
-                  data: profileError ? null : { subscription_status: currentStatus },
-                  error: profileError,
-                };
-              },
-            }),
-          }),
-        };
+        profileReads += 1;
+        throw new Error("Quota must not read/cache subscription or balances outside the transaction");
       },
-      rpc: async () => ({ error: null }),
+      rpc,
     };
-
     const clientsMod = await import("@/lib/backend/clients.server");
     vi.spyOn(clientsMod, "createServiceClient").mockReturnValue(fakeClient as never);
 
-    // 1. Transient DB error in subscription_status must FAIL CLOSED and NOT cache ""
-    profileError = { message: "connection timeout" };
     const failedClosed = await acquireAiQuota("user-err-1", "scene_swap");
-    expect(failedClosed.ok).toBe(false);
+    expect(failedClosed).toMatchObject({ ok: false, code: "quota_unavailable" });
+    expect(rpc).toHaveBeenCalledTimes(2);
+    expect(rpc.mock.calls[0][0]).toBe("billing_reserve_ai");
+    expect(rpc.mock.calls[1][1]).toEqual(rpc.mock.calls[0][1]); // no duplicate reservation on retry
 
-    // Next call after DB recovers to past_due MUST still be blocked (no poisoned "" cache!)
-    profileError = null;
-    currentStatus = "past_due";
+    rpcError = null;
     const stillBlocked = await acquireAiQuota("user-err-1", "scene_swap");
-    expect(stillBlocked.ok).toBe(false);
-    expect(profileReads).toBe(2);
+    expect(stillBlocked).toMatchObject({ ok: false, code: "billing_blocked" });
 
-    // 2. Active user: 5 consecutive calls query company_profiles ONLY ONCE
-    currentStatus = "active";
-    profileReads = 0;
+    currentStatus = "reserved";
+    const ids = new Set<string>();
     for (let i = 0; i < 5; i++) {
       const res = await acquireAiQuota("user-batch-1", "scene_swap");
       expect(res.ok).toBe(true);
+      if (res.ok) {
+        expect(res.reservation.bypassed).toBe(false);
+        ids.add(res.reservation.reservationId!);
+      }
     }
-    expect(profileReads).toBe(1);
+    expect(ids.size).toBe(5);
+    expect(rpc).toHaveBeenCalledTimes(8);
+    expect(profileReads).toBe(0);
+    currentStatus = "insufficient";
+    expect(await acquireAiQuota("user-batch-1", "scene_swap")).toMatchObject({ ok: false, code: "quota_exceeded" });
+    currentStatus = "busy";
+    expect(await acquireAiQuota("user-batch-1", "scene_swap")).toMatchObject({ ok: false, code: "quota_unavailable" });
+    currentStatus = "billing_blocked";
+    expect(await acquireAiQuota("user-batch-1", "scene_swap")).toMatchObject({ ok: false, code: "billing_blocked" });
 
-    // 3. Transient error in user_roles must NOT lock out an admin for 60s
     isAdmin = true;
     roleError = { message: "db blip" };
-    await acquireAiQuota("admin-blip-1", "scene_swap");
+    expect(await acquireAiQuota("admin-blip-1", "scene_swap")).toMatchObject({ ok: false, code: "billing_blocked" });
     roleError = null;
+    const callsBeforeAdmin = rpc.mock.calls.length;
     const adminRes = await acquireAiQuota("admin-blip-1", "scene_swap");
-    expect(adminRes.ok).toBe(true);
-    if (adminRes.ok) {
-      expect(adminRes.reservation.bypassed).toBe(true);
-    }
+    expect(adminRes.ok && adminRes.reservation.bypassed).toBe(true);
+    expect(rpc).toHaveBeenCalledTimes(callsBeforeAdmin);
   });
 
   it("caches AdminTokenOverview for 20s and revokes admin role immediately across admin-dashboard and usage-guard", async () => {

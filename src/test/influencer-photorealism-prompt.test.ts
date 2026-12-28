@@ -63,6 +63,7 @@ describe("influencer-photorealism-prompt", () => {
 
   it("applies universal photorealism directives across Album photos, Carousels, and Album videos", async () => {
     const { buildAlbumScenePrompt } = await import("@/lib/studio/album-image");
+    const { buildAlbumVisualContext } = await import("@/lib/studio/album-visual-context");
     const { buildEditorialVisualPrompt } = await import("@/lib/studio/carousel-ai");
     const { buildAlbumVideoPrompt } = await import("@/lib/studio/album-video.functions");
 
@@ -71,10 +72,27 @@ describe("influencer-photorealism-prompt", () => {
       sceneIndex: 0,
       sceneCount: 4,
       theme: "Campanha Premium",
+      visualContext: buildAlbumVisualContext({ category: "mulher", theme: "Campanha Premium" }),
     });
     expect(albumPrompt).toContain("SKIN — NATURAL MICRODETAIL");
     expect(albumPrompt).toContain("EYES — HIGH-FIDELITY DETAIL");
     expect(albumPrompt).toContain("plastic skin, waxy skin");
+
+    const productPrompt = buildAlbumScenePrompt({
+      productImage: "data:image/png;base64,AAAA", sceneIndex: 0, sceneCount: 4,
+    });
+    expect(productPrompt).toContain("COMMERCIAL PRODUCT OPTICS & FIDELITY");
+    expect(productPrompt).toContain("NEVER deform the product");
+    expect(productPrompt).not.toContain("SKIN — NATURAL MICRODETAIL");
+    expect(productPrompt).not.toContain("MASTER 13-POINT ANATOMICAL");
+    expect(productPrompt).toContain("Do not invent a person or face");
+    const petPrompt = buildAlbumScenePrompt({
+      productImage: "data:image/png;base64,AAAA", sceneIndex: 0, sceneCount: 4,
+      visualContext: buildAlbumVisualContext({ category: "pet" }),
+    });
+    expect(petPrompt).toContain("PET PHOTOGRAPHIC FIDELITY");
+    expect(petPrompt).not.toContain("MASTER 13-POINT ANATOMICAL");
+    expect(petPrompt).not.toContain("COMMERCIAL PRODUCT OPTICS & FIDELITY");
 
     const carouselPrompt = buildEditorialVisualPrompt({
       prompt: "Editorial lifestyle portrait holding luxury serum",

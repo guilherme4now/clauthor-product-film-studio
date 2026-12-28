@@ -42,8 +42,9 @@ describe('Pacote de Natal & formatos de entrega', () => {
       sceneCount: 7,
       outputFormat: 'stories',
     });
-    expect(prompt).toContain('Stories 1080x1920');
-    expect(prompt).toContain('EXATAMENTE o produto');
+    expect(prompt).toContain('Stories (9:16) (9:16 · 1080x1920)');
+    expect(prompt).toContain('Preservar 100% da geometria, proporção real, cores oficiais');
+    expect(prompt).toContain('NEVER deform the product');
   });
 });
 

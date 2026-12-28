@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { UNIVERSAL_PHOTOREALISM_DIRECTIVE } from '@/lib/influencer-photorealism-prompt';
 import {
   GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE,
 } from '@/lib/studio/biometric-fidelity-rule';
@@ -75,7 +76,6 @@ const SCENES = [
  * while strictly preserving the uploaded product/subject without repetition.
  */
 export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
-  const scene = req.editedPrompt?.trim() || req.sceneHint?.trim() || SCENES[req.sceneIndex % SCENES.length];
   const visualContext: AlbumVisualContext =
     req.visualContext ??
     buildAlbumVisualContext({
@@ -87,6 +87,15 @@ export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
       customNote: req.instruction,
     });
 
+  const isProduct = visualContext.category === 'produto';
+  const isPet = visualContext.category === 'pet';
+  const subjectScenes = isPet
+    ? ['Retrato do pet em luz natural', 'Retrato de perfil com fundo editorial', 'Close-up da pelagem e expressão', 'Cena ampla do pet no ambiente temático']
+    : ['Retrato editorial com luz suave de estúdio', 'Retrato lifestyle em ambiente real', 'Enquadramento médio com fundo temático', 'Retrato de corpo inteiro ou grupo com perspectiva natural'];
+  const scenes = isProduct ? SCENES : subjectScenes;
+  const defaultScene = scenes[req.sceneIndex % scenes.length];
+  const scene = req.editedPrompt?.trim() || req.sceneHint?.trim() || defaultScene;
+
   return [
     formatAlbumVisualContextForPrompt(visualContext),
     `SCENE (${req.sceneIndex + 1} de ${req.sceneCount}): ${scene}.`,
@@ -94,8 +103,11 @@ export function buildAlbumScenePrompt(req: AlbumImageRequest): string {
       ? `CORRECTION FOR THIS IMAGE ONLY (preserve product identity and album visual context): ${req.feedback.trim()}.`
       : '',
     req.instruction?.trim() && !req.visualContext ? `Pedido do cliente: ${req.instruction.trim()}.` : '',
-    PRODUCT_COMMERCIAL_PHOTOREALISM_RULE,
-    GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE,
+    isProduct ? PRODUCT_COMMERCIAL_PHOTOREALISM_RULE : isPet
+      ? 'PET PHOTOGRAPHIC FIDELITY: Real professional animal photography, natural fur and markings, authentic anatomy, physically consistent lighting. Do not introduce people or unrelated animals unless explicitly requested by the scene.'
+      : UNIVERSAL_PHOTOREALISM_DIRECTIVE,
+    !isProduct && !isPet ? GLOBAL_REFERENCE_HUMAN_AND_LIGHT_RULE : '',
+    isProduct ? 'Keep the real product as the main subject. Do not invent a person or face unless explicitly required by the scene; when hands are requested, render natural anatomically correct hands without changing the product.' : '',
     'Sem texto sobreposto, sem marca d’água. Fotografia comercial real capturada por fotógrafo profissional.',
   ]
     .filter(Boolean)

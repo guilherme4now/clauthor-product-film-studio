@@ -1,9 +1,10 @@
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   areStudioCategoriesCompatible,
   evaluatePhotoCategoryCompatibility,
 } from '@/lib/studio/photo-validation';
 import { creditApprovedMercadoPagoPaymentOnce } from '@/lib/billing/mercadopago-credit.server';
+import * as clients from '@/lib/backend/clients.server';
 import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
 
 vi.mock('@/lib/billing/payments-ledger.server', () => ({
@@ -94,143 +95,95 @@ describe('Visual Photo-Category Validation Rules', () => {
 });
 
 describe('Idempotent Mercado Pago Pix Crediting', () => {
-  it('credits 15 photos once and rejects duplicate processing of the same paymentId', async () => {
-    const events = new Set<string>();
-    let tokensLimit = 50_000;
-    const tokensUsed = 50_000;
+  const paidAt = '2026-12-01T12:00:00Z';
+  const base = { userId: 'user-1', paymentId: '99887766', albumId: 'album-qa',
+    postsCountRaw: 15, amountBrl: 49.90, paidAt, source: 'webhook' as const };
 
-    const fakeAdmin = {
-      from: (table: string) => {
-        if (table === 'subscription_events') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: (_col: string, val: string) => ({
-                  maybeSingle: async () => ({ data: events.has(val) ? { id: 'evt-1' } : null }),
-                }),
-              }),
-            }),
-            insert: async (row: { detail: string }) => {
-              if (events.has(row.detail)) {
-                return { error: { message: 'duplicate' } };
-              }
-              events.add(row.detail);
-              return { error: null };
-            },
-          };
-        }
-        if (table === 'company_profiles') {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: { full_name: 'Cliente Teste', tokens_limit: tokensLimit, tokens_used: tokensUsed },
-                }),
-              }),
-            }),
-            update: (patch: { tokens_limit: number }) => ({
-              eq: async () => {
-                tokensLimit = patch.tokens_limit;
-                return { error: null };
-              },
-            }),
-          };
-        }
-        return {
-          insert: async () => ({ error: null }),
-        };
-      },
-    };
-
-    const first = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-1',
-      paymentId: '99887766',
-      postsCountRaw: 15,
-      source: 'webhook',
+  // Mock the database RPC boundary, not the production billing service. The
+  // separate PostgreSQL integration suite exercises the actual SQL transaction.
+  function fakeDatabase(initialReserved = 0) {
+    const state = { tokensLimit: 50_000, tokensUsed: 50_000, tokensReserved: initialReserved };
+    const events = new Map<string, { user: string; tokens: number; verified: boolean }>();
+    const rpc = vi.fn(async (name: string, args: Record<string, unknown>) => {
+      if (name !== 'billing_apply_delta') throw new Error('unexpected RPC: ' + name);
+      const id = String(args.p_detail), user = String(args.p_user), tokens = Number(args.p_tokens);
+      const old = events.get(id);
+      if (old) {
+        if (old.user !== user || old.tokens !== tokens)
+          return { data: null, error: { message: 'billing_grant_payload_conflict' } };
+        return { data: { duplicate: true, verified: old.verified, tokensLimit: state.tokensLimit, credits: 0 }, error: null };
+      }
+      events.set(id, { user, tokens, verified: true });
+      state.tokensLimit += tokens; // add paid credits; do NOT touch used/reserved
+      return { data: { duplicate: false, verified: true, tokensLimit: state.tokensLimit, credits: 0 }, error: null };
     });
+    const audit = vi.fn(async () => ({ error: null }));
+    const admin = { rpc, from: (table: string) => {
+      if (table !== 'audit_logs') throw new Error('Non-atomic update attempted: ' + table);
+      return { insert: audit };
+    } };
+    vi.spyOn(clients, 'createServiceClient').mockReturnValue(admin as never);
+    return { state, events, rpc, audit };
+  }
 
-    expect(first.credited).toBe(true);
-    expect(first.duplicate).toBe(false);
-    expect(first.postsCount).toBe(15);
-    expect(tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
+  beforeEach(() => { vi.stubEnv('BILLING_CREDIT_CUTOVER_AT', '2026-11-01T00:00:00Z'); });
+  afterEach(() => { vi.restoreAllMocks(); vi.unstubAllEnvs(); });
 
-    // Second call with exact same paymentId must be ignored as duplicate
-    const second = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-1',
-      paymentId: '99887766',
-      postsCountRaw: 15,
-      source: 'active_check',
-    });
-
-    expect(second.credited).toBe(false);
-    expect(second.duplicate).toBe(true);
-    expect(tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
+  it('credits 15 photos once, returning duplicate for simultaneous webhook and active check', async () => {
+    const db = fakeDatabase();
+    const [first, second] = await Promise.all([
+      creditApprovedMercadoPagoPaymentOnce(base),
+      creditApprovedMercadoPagoPaymentOnce({ ...base, source: 'active_check' }),
+    ]);
+    expect(first).toMatchObject({ credited: true, duplicate: false, postsCount: 15, tokensCredited: 15 * TOKENS_PER_ALBUM_PHOTO });
+    expect(second).toMatchObject({ credited: false, duplicate: true, tokensCredited: 0 });
+    expect(db.state.tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
+    expect(db.rpc).toHaveBeenCalledTimes(2);
+    expect(db.rpc).toHaveBeenCalledWith('billing_apply_delta', expect.objectContaining({
+      p_user: 'user-1', p_detail: 'mp:99887766', p_event: 'mercadopago_pix_album_paid',
+      p_tokens: 15 * TOKENS_PER_ALBUM_PHOTO,
+    }));
+    expect(db.audit).toHaveBeenCalledTimes(1);
+    const duplicate = await creditApprovedMercadoPagoPaymentOnce(base);
+    expect(duplicate.duplicate).toBe(true);
+    expect(db.state.tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
   });
 
-  it('preserves 100% of newly paid photos even if stale tokens_reserved remained from an interrupted generation', async () => {
-    const insertedEvents = new Set<string>();
-    let tokensLimit = 50_000;
-    const tokensUsed = 50_000;
-    const tokensReserved = 50_000; // stale reservation from a crashed tab
+  it('preserves all purchased credits without erasing an existing reservation', async () => {
+    const db = fakeDatabase(TOKENS_PER_ALBUM_PHOTO);
+    const original = { ...db.state };
+    expect((await creditApprovedMercadoPagoPaymentOnce(base)).credited).toBe(true);
+    expect(db.state.tokensLimit - original.tokensLimit).toBe(15 * TOKENS_PER_ALBUM_PHOTO);
+    expect(db.state.tokensReserved).toBe(original.tokensReserved);
+    expect(db.state.tokensUsed).toBe(original.tokensUsed);
+    // Only the reservation's verified release may restore availability; the
+    // purchase must never fabricate extra balance or clear someone's active job.
+    const availableBefore = original.tokensLimit - original.tokensUsed - original.tokensReserved;
+    const availableAfter = db.state.tokensLimit - db.state.tokensUsed - db.state.tokensReserved;
+    expect(availableAfter - availableBefore).toBe(15 * TOKENS_PER_ALBUM_PHOTO);
+  });
 
-    const fakeAdmin = {
-      from: (table: string) => {
-        if (table === 'subscription_events') {
-          return {
-            select: () => ({
-              eq: () => ({
-                eq: (_col: string, val: string) => ({
-                  maybeSingle: async () => ({ data: insertedEvents.has(val) ? { id: 'ev-1' } : null }),
-                }),
-              }),
-            }),
-            insert: async (row: { detail: string }) => {
-              if (insertedEvents.has(row.detail)) return { error: { message: 'duplicate' } };
-              insertedEvents.add(row.detail);
-              return { error: null };
-            },
-            delete: () => ({ eq: () => ({ eq: async () => ({ error: null }) }) }),
-          };
-        }
-        if (table === 'company_profiles') {
-          return {
-            select: () => ({
-              eq: () => ({
-                maybeSingle: async () => ({
-                  data: {
-                    full_name: 'Cliente Pago',
-                    tokens_limit: tokensLimit,
-                    tokens_used: tokensUsed,
-                    tokens_reserved: tokensReserved,
-                  },
-                }),
-              }),
-            }),
-            update: (patch: { tokens_limit: number }) => ({
-              eq: async () => {
-                tokensLimit = patch.tokens_limit;
-                return { error: null };
-              },
-            }),
-          };
-        }
-        return { insert: async () => ({ error: null }) };
-      },
-    };
+  it('blocks missing album, invalid grants and receipts before cutover without touching the database', async () => {
+    const db = fakeDatabase();
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, albumId: undefined })).rejects.toThrow('invalid_album_payment_identity');
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, amountBrl: 0 })).rejects.toThrow('invalid_album_payment_grant');
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, postsCountRaw: 1.5 })).rejects.toThrow('invalid_album_payment_grant');
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, paidAt: '2026-10-01T00:00:00Z' })).rejects.toThrow('payment_requires_manual_reconciliation');
+    vi.stubEnv('BILLING_CREDIT_CUTOVER_AT', '');
+    await expect(creditApprovedMercadoPagoPaymentOnce(base)).rejects.toThrow('payment_requires_manual_reconciliation');
+    expect(db.rpc).not.toHaveBeenCalled();
+    expect(db.audit).not.toHaveBeenCalled();
+  });
 
-    const res = await creditApprovedMercadoPagoPaymentOnce({
-      admin: fakeAdmin as never,
-      userId: 'user-stuck-reserve',
-      paymentId: '77665544',
-      postsCountRaw: 15,
-      source: 'webhook',
-    });
-
-    expect(res.credited).toBe(true);
-    // Available balance = tokensLimit - tokensUsed - tokensReserved MUST equal all 15 paid photos
-    const availableTokens = tokensLimit - tokensUsed - tokensReserved;
-    expect(Math.floor(availableTokens / TOKENS_PER_ALBUM_PHOTO)).toBe(15);
+  it('rejects a contradictory concurrent grant and an unverified historical duplicate', async () => {
+    const db = fakeDatabase();
+    const first = creditApprovedMercadoPagoPaymentOnce(base);
+    const conflict = creditApprovedMercadoPagoPaymentOnce({ ...base, postsCountRaw: 30 });
+    await expect(conflict).rejects.toThrow('billing_grant_payload_conflict');
+    await expect(first).resolves.toMatchObject({ credited: true });
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, userId: 'another-user' })).rejects.toThrow('billing_grant_payload_conflict');
+    db.events.set('mp:77665544', { user: base.userId, tokens: 15 * TOKENS_PER_ALBUM_PHOTO, verified: false });
+    await expect(creditApprovedMercadoPagoPaymentOnce({ ...base, paymentId: '77665544' })).rejects.toThrow('legacy_credit_requires_reconciliation');
+    expect(db.state.tokensLimit).toBe(50_000 + 15 * TOKENS_PER_ALBUM_PHOTO);
   });
 });

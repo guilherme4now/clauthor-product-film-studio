@@ -1,4 +1,4 @@
-import { mercadoPagoPaymentKey } from './payment-integrity';
+import { isPaymentAfterCutover, mercadoPagoPaymentKey } from './payment-integrity';
 import { applyBillingDelta } from './atomic-billing.server';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { TOKENS_PER_ALBUM_PHOTO } from '@/lib/billing/pricing-catalog';
@@ -45,18 +45,23 @@ export async function creditApprovedMercadoPagoPaymentOnce(
 ): Promise<CreditMercadoPagoResult> {
   const cleanPaymentId = String(params.paymentId || '').trim();
   if (!/^\d+$/.test(cleanPaymentId) || !params.userId || !params.albumId) throw new Error('invalid_album_payment_identity');
+  // Validate before writing a payment ledger record or joining a concurrent request.
+  const parsedPosts = Number(params.postsCountRaw);
+  if (!Number.isSafeInteger(parsedPosts) || parsedPosts < 1 || parsedPosts > 1000 || !Number.isFinite(Number(params.amountBrl)) || Number(params.amountBrl) <= 0) throw new Error('invalid_album_payment_grant');
+  if (!isPaymentAfterCutover(params.paidAt, process.env.BILLING_CREDIT_CUTOVER_AT)) throw new Error('payment_requires_manual_reconciliation');
   const detailKey = mercadoPagoPaymentKey(cleanPaymentId);
   const lockKey = `${params.userId}:${detailKey}`;
 
   const existingPromise = inflightCredits.get(lockKey);
   if (existingPromise) {
-    return existingPromise;
+    // A second caller must receive the database's duplicate/conflict decision,
+    // not the first caller's "credited: true" result or an unrelated grant payload.
+    await existingPromise.catch(() => undefined);
+    return creditApprovedMercadoPagoPaymentOnce(params);
   }
 
   const run = (async (): Promise<CreditMercadoPagoResult> => {
     const admin = params.admin ?? createServiceClient();
-    const parsedPosts = Number(params.postsCountRaw);
-    if (!Number.isSafeInteger(parsedPosts) || parsedPosts < 1 || parsedPosts > 1000 || !Number.isFinite(Number(params.amountBrl)) || Number(params.amountBrl) <= 0) throw new Error('invalid_album_payment_grant');
     const postsCount = parsedPosts;
     const tokensToCredit = postsCount * TOKENS_PER_ALBUM_PHOTO;
 
