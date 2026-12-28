@@ -51,6 +51,8 @@ function snapshot(status = 'awaiting_approval', names = [{ id: 'name-1', name: '
 
 beforeEach(() => {
   vi.resetAllMocks();
+  localStorage.clear();
+  sessionStorage.clear();
   calls.create.mockResolvedValue({ runId: 'run-1', projectId: 'project-1' });
   calls.execute.mockResolvedValue({ ok: true });
   calls.get.mockResolvedValue(snapshot());
@@ -83,7 +85,7 @@ describe('Brand Studio segment selection and recovery', () => {
 
   it('opens a restaurant briefing without creating a project and saves the Arabic niche and real differential', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes e gastronomia/ }));
     expect(calls.create).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Sushi / japonesa' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Árabe / libanesa' }));
@@ -116,9 +118,9 @@ describe('Brand Studio segment selection and recovery', () => {
 
   it('removes the Pix sales promise and sends the explicit starter category before showing generated names', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    expect(screen.getByRole('heading', { name: 'Crie sua marca' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'O que você quer criar?' })).toBeInTheDocument();
     expect(screen.queryByText(/primeira venda no Pix/i)).not.toBeInTheDocument();
-    startStarter(/Moda & Fitness/);
+    startStarter(/Moda e fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['moda-fitness'].label }) });
     expect(calls.execute).toHaveBeenCalledWith({ data: { id: 'run-1' } });
@@ -135,7 +137,7 @@ describe('Brand Studio segment selection and recovery', () => {
     fireEvent.change(screen.getByLabelText('Descreva seu negócio'), { target: { value: 'Loja especializada em acessórios e cuidados' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Conexão indisponível');
-    expect(screen.getByLabelText('Escolher segmento do catálogo')).toHaveValue('pet');
+    expect(screen.getByRole('group', {name:'Segmento escolhido'})).toHaveTextContent(BRANDING_SEGMENT_PROFILES.pet.label);
     expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Loja especializada em acessórios e cuidados');
     expect(calls.execute).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Tentar novamente' }));
@@ -146,7 +148,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('retries the same project when execution fails without creating a second project', async () => {
     calls.execute.mockRejectedValueOnce(new Error('Falha temporária na geração'));
     render(<BrandLaunchChatFlow embedded />);
-    startStarter(/Cafeteria & Food/);
+    startStarter(/Cafeterias e alimentação/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária');
     fireEvent.click(screen.getByRole('button', { name: 'Retomar criação' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -158,10 +160,10 @@ describe('Brand Studio segment selection and recovery', () => {
   it('resumes the same run when the user taps the same starter card again', async () => {
     calls.execute.mockRejectedValueOnce(new Error('Falha temporária'));
     render(<BrandLaunchChatFlow embedded />);
-    startStarter(/Cafeteria & Food/);
+    startStarter(/Cafeterias e alimentação/);
     await screen.findByRole('alert');
     fireEvent.click(screen.getByRole('button', { name: 'Voltar aos segmentos' }));
-    startStarter(/Cafeteria & Food/);
+    startStarter(/Cafeterias e alimentação/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledTimes(1);
     expect(calls.execute).toHaveBeenCalledTimes(2);
@@ -170,7 +172,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('displays stored pipeline failures instead of silently showing an empty project', async () => {
     calls.get.mockResolvedValueOnce(snapshot('failed', [], 'Falha na etapa de naming'));
     render(<BrandLaunchChatFlow embedded />);
-    startStarter(/Tech & SaaS/);
+    startStarter(/Tecnologia e software/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha na etapa de naming');
     fireEvent.click(screen.getByRole('button', { name: 'Retomar criação' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -180,7 +182,7 @@ describe('Brand Studio segment selection and recovery', () => {
   it('only reloads the existing result when naming finished but the snapshot failed', async () => {
     calls.get.mockRejectedValueOnce(new Error('Não foi possível carregar'));
     render(<BrandLaunchChatFlow embedded />);
-    startStarter(/Saúde & Clínicas/);
+    startStarter(/Saúde e clínicas/);
     expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar');
     fireEvent.click(screen.getByRole('button', { name: 'Atualizar projeto' }));
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -193,7 +195,7 @@ describe('Brand Studio segment selection and recovery', () => {
     let finish!: (value: { runId: string; projectId: string }) => void;
     calls.create.mockImplementationOnce(() => new Promise(resolve => { finish = resolve; }));
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Beleza & Skincare/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Beleza e cosméticos/ }));
     const button = screen.getByRole('button', { name: 'Gerar nomes para minha marca' });
     fireEvent.click(button);
     fireEvent.click(button);
@@ -231,7 +233,9 @@ describe('brand chat command orchestration', () => {
   });
   it('prepares a typed restaurant briefing without automatically creating a run', async () => {
     render(<BrandLaunchChatFlow embedded externalPrompt={{ id: 1, text: 'Quero criar uma marca de restaurante japonês de sushi' }} />);
-    expect(await screen.findByRole('textbox', { name: 'Descreva seu negócio' })).toHaveValue('Quero criar uma marca de restaurante japonês de sushi');
+    expect(await screen.findByText('Quero criar uma marca de restaurante japonês de sushi', { exact: true })).toBeInTheDocument();
+    expect(screen.getByRole('group', {name:'Segmento escolhido'})).toHaveTextContent(BRANDING_SEGMENT_PROFILES.sushi.label);
+    expect(screen.queryByRole('textbox', { name: 'Descreva seu negócio' })).not.toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.execute).not.toHaveBeenCalled();
   });
@@ -331,9 +335,9 @@ describe('15-post shortcut journey', () => {
 describe('quick naming progressive disclosure', () => {
   it('creates a Mexican restaurant name with three clicks and no extra briefing', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes e gastronomia/ }));
     expect(screen.getByRole('heading', { name: 'Criar nomes' })).toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: /Restaurantes & Gastronomia/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restaurantes e gastronomia/ })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
     expect(screen.queryByLabelText('Descreva seu negócio')).not.toBeInTheDocument();
     expect(screen.queryByLabelText(/Quem é seu cliente/)).not.toBeInTheDocument();
@@ -350,7 +354,7 @@ describe('quick naming progressive disclosure', () => {
   });
   it('keeps more cuisines and optional data available without opening them by default', () => {
     render(<BrandLaunchChatFlow embedded />);
-    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes e gastronomia/ }));
     fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
     expect(screen.getByRole('button', { name: 'Indiana' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Indiana' }));
@@ -372,14 +376,92 @@ describe('catalog search and on-demand tools', () => {
     fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
     const search = screen.getByLabelText('Buscar segmentos');
     fireEvent.change(search, { target: { value: 'clinicas estetica' } });
-    const catalog = screen.getByLabelText('Escolher segmento do catálogo');
-    expect(within(catalog).getByRole('option', { name: 'Clínicas de estética' })).toBeInTheDocument();
-    expect(within(catalog).queryByRole('option', { name: 'Pizzarias' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Escolher segmento do catálogo')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Qual é a sua especialidade?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', {name:'Gerar nomes para minha marca'})).not.toBeInTheDocument();
+    expect(within(screen.getByRole('group', {name:'Segmentos encontrados'})).getByRole('button', { name: 'Clínicas de estética' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Pizzarias' })).not.toBeInTheDocument();
     fireEvent.keyDown(search, { key: 'Enter' });
     expect(calls.create).not.toHaveBeenCalled();
     fireEvent.click(within(screen.getByRole('group', { name: 'Segmentos encontrados' })).getByRole('button', { name: 'Clínicas de estética' }));
-    expect(catalog).toHaveValue('estetica');
+    expect(screen.getByRole('group', {name:'Segmento escolhido'})).toHaveTextContent(BRANDING_SEGMENT_PROFILES.estetica.label);
     expect(screen.queryByLabelText('Buscar segmentos')).not.toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('draft continuity without paid calls', () => {
+  it('resumes the exact restaurant details after remount and isolates other accounts', () => {
+    const { unmount } = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    fireEvent.click(screen.getByRole('button', {name:/Restaurantes e gastronomia/}));
+    fireEvent.click(screen.getByRole('button', {name:'Mexicana'}));
+    fireEvent.click(screen.getByRole('button', {name:/Adicionar detalhes/}));
+    fireEvent.change(screen.getByLabelText('Descreva seu negócio'), {target:{value:'Receitas de família em Mairinque'}});
+    unmount();
+    const resumed = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    expect(screen.getByRole('button', {name:'Mexicana'})).toHaveAttribute('aria-pressed','true');
+    expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Receitas de família em Mairinque');
+    resumed.unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-b" requestedTool="complete" />);
+    expect(screen.getByRole('heading', {name:'O que você quer criar?'})).toBeInTheDocument();
+    expect(screen.queryByText('Receitas de família em Mairinque')).not.toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+  });
+  it('retains a search after reload without showing duplicate fields', () => {
+    const { unmount } = render(<BrandLaunchChatFlow embedded ownerId="owner-a" />);
+    fireEvent.click(screen.getByRole('button', {name:/Todos os segmentos/}));
+    fireEvent.change(screen.getByLabelText('Buscar segmentos'), {target:{value:'sushi'}});
+    unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" />);
+    expect(screen.getByLabelText('Buscar segmentos')).toHaveValue('sushi');
+    expect(screen.queryByLabelText('Escolher segmento do catálogo')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Qual é a sua especialidade?')).not.toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+  it('uses an unknown specialty from the search exactly once', async () => {
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', {name:/Todos os segmentos/}));
+    fireEvent.change(screen.getByLabelText('Buscar segmentos'), {target:{value:'Oficina de cerâmica lunar'}});
+    fireEvent.click(screen.getByRole('button', {name:/Usar “Oficina de cerâmica lunar”/}));
+    expect(screen.getByLabelText('Qual é a sua especialidade?')).toHaveValue('Oficina de cerâmica lunar');
+    expect(screen.queryByLabelText('Buscar segmentos')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name:'Gerar nomes para minha marca'}));
+    await screen.findByText('Flor do Vale');
+    expect(calls.create).toHaveBeenCalledWith({data:expect.objectContaining({specialty:'Oficina de cerâmica lunar'})});
+  });
+  it('prepares an Arabic restaurant from chat, resumes after login and only generates after confirmation', async () => {
+    const requireAuth=vi.fn();
+    const phrase='Crie uma marca para meu restaurante árabe com receitas de família';
+    const { unmount }=render(<BrandLaunchChatFlow embedded onRequireAuth={requireAuth} externalPrompt={{id:1,text:phrase}} />);
+    expect(await screen.findByText(phrase,{exact:true})).toBeInTheDocument();
+    expect(screen.queryByRole('textbox',{name:'Descreva seu negócio'})).not.toBeInTheDocument();
+    expect(screen.getByRole('group',{name:'Segmento escolhido'})).toHaveTextContent(BRANDING_SEGMENT_PROFILES['restaurante-arabe'].label);
+    expect(calls.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar nomes para minha marca'}));
+    expect(requireAuth).toHaveBeenCalledTimes(1);
+    unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" onRequireAuth={requireAuth} />);
+    expect(screen.getByText(phrase,{exact:true})).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar nomes para minha marca'}));
+    await screen.findByText('Flor do Vale');
+    expect(calls.create).toHaveBeenCalledWith({data:expect.objectContaining({segment:BRANDING_SEGMENT_PROFILES['restaurante-arabe'].label,brief:expect.stringContaining(phrase)})});
+    expect(calls.execute).toHaveBeenCalledTimes(1);
+  });
+  it('resumes a pending run by reading the same project, without reexecuting', async () => {
+    calls.execute.mockRejectedValueOnce(new Error('Conexão interrompida'));
+    const { unmount }=render(<BrandLaunchChatFlow embedded ownerId="owner-a" />);
+    startStarter(/Cafeterias e alimentação/);
+    await screen.findByRole('alert');
+    unmount();
+    calls.get.mockResolvedValueOnce(snapshot('running',[]));
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" />);
+    expect(await screen.findByRole('button',{name:'Atualizar projeto'})).toBeInTheDocument();
+    expect(calls.create).toHaveBeenCalledTimes(1);
+    expect(calls.execute).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button',{name:'Atualizar projeto'}));
+    await screen.findByText('Flor do Vale');
+    expect(calls.execute).toHaveBeenCalledTimes(1);
   });
 });

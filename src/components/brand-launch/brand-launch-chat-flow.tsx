@@ -2,7 +2,7 @@ import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryC
 import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
 import { buildBusinessSpecialtyBrief } from '@/lib/branding/business-specialty';
-import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
+import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, detectSegmentFromFilenameOrText, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
@@ -139,46 +139,78 @@ type SegmentAttempt = {
   brief?: BrandBrief;
 };
 
+// A draft is local to this browser and account; visitor drafts stay in the tab.
+type StartDraft = {
+  entryTool: BrandEntryTool; startMode: 'segment' | 'direct_name'; directName: string; directSegment: string;
+  customSegmentOpen: boolean; customSegmentId: BrandingSegmentId | null; customSegmentText: string;
+  specialty: string; differential: string; businessAudience: string; quickDetailsOpen: boolean;
+  quickAdvancedDetailsOpen: boolean; catalogSearchOpen: boolean; catalogQuery: string; fromChat: boolean;
+  handoff?: boolean; routeTool?: string | null; updatedAt: number;
+};
+const draftKey = (ownerId?: string) => 'clauthor:brand:start:v1:' + (ownerId ?? 'visitor');
+function readStartDraft(ownerId?: string): StartDraft | null {
+  try {
+    const value = JSON.parse((ownerId ? localStorage : sessionStorage).getItem(draftKey(ownerId)) ?? 'null');
+    if (!value || !BRAND_ENTRY_TOOLS.includes(value.entryTool) || !['segment','direct_name'].includes(value.startMode)
+      || (value.customSegmentId !== null && !BRANDING_SEGMENT_IDS.includes(value.customSegmentId))
+      || !Number.isFinite(value.updatedAt)) return null;
+    for (const field of ['directName','directSegment','customSegmentText','specialty','differential','businessAudience','catalogQuery']) {
+      if (typeof value[field] !== 'string') return null;
+    }
+    for (const field of ['customSegmentOpen','quickDetailsOpen','quickAdvancedDetailsOpen','catalogSearchOpen','fromChat']) {
+      if (typeof value[field] !== 'boolean') return null;
+    }
+    return value as StartDraft;
+  } catch { return null; }
+}
+function saveStartDraft(ownerId: string | undefined, draft: StartDraft | null) {
+  try {
+    const storage = ownerId ? localStorage : sessionStorage;
+    if (draft) storage.setItem(draftKey(ownerId), JSON.stringify(draft));
+    else storage.removeItem(draftKey(ownerId));
+  } catch { /* storage may be unavailable */ }
+}
+
 const STARTER_CARDS = [
   {
     icon: Utensils,
     segmentId: 'restaurante' as BrandingSegmentId,
-    title: 'Restaurantes & Gastronomia',
+    title: 'Restaurantes e gastronomia',
     desc: 'Árabe, japonesa, italiana e outras cozinhas',
     prompt: 'Restaurante de gastronomia autoral',
   },
   {
     icon: Shirt,
     segmentId: 'moda-fitness' as BrandingSegmentId,
-    title: 'Moda & Fitness',
+    title: 'Moda e fitness',
     desc: 'Roupas esportivas premium e minimalistas',
     prompt: 'Marca de roupas fitness femininas premium, minimalista e forte para mulheres de 25 a 40 anos',
   },
   {
     icon: Coffee,
     segmentId: 'cafeteria' as BrandingSegmentId,
-    title: 'Cafeteria & Food',
+    title: 'Cafeterias e alimentação',
     desc: 'Torra artesanal e experiência acolhedora',
     prompt: 'Cafeteria artesanal moderna com torra própria e design minimalista',
   },
   {
     icon: Cpu,
     segmentId: 'saas' as BrandingSegmentId,
-    title: 'Tech & SaaS',
+    title: 'Tecnologia e software',
     desc: 'Software inteligente e plataforma com IA',
     prompt: 'SaaS de gestão financeira com inteligência artificial para pequenas empresas brasileiras',
   },
   {
     icon: Droplets,
     segmentId: 'cosmeticos' as BrandingSegmentId,
-    title: 'Beleza & Skincare',
+    title: 'Beleza e cosméticos',
     desc: 'Cosméticos botânicos e clean beauty',
     prompt: 'Marca de skincare botânico vegano, clean beauty, embalagem sofisticada e minimalista',
   },
   {
     icon: HeartPulse,
     segmentId: 'clinica' as BrandingSegmentId,
-    title: 'Saúde & Clínicas',
+    title: 'Saúde e clínicas',
     desc: 'Atendimento humanizado e estética clean',
     prompt: 'Clínica moderna de saúde, estética e bem-estar com atendimento humanizado e visual minimalista',
   },
@@ -296,6 +328,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [namingReferencesOpen, setNamingReferencesOpen] = useState(false);
   const [catalogSearchOpen, setCatalogSearchOpen] = useState(false);
   const [catalogQuery, setCatalogQuery] = useState('');
+  const [fromChat, setFromChat] = useState(false);
+  const [showAllMatches, setShowAllMatches] = useState(false);
+  const [draftReady, setDraftReady] = useState(false);
+  const draftRestored = useRef(false);
+  const visitorHandoff = useRef(false);
   const namingFocused = customSegmentOpen && startMode === 'segment';
   const hasQuickDetails = Boolean(customSegmentText.trim() || differential.trim() || businessAudience.trim());
   const specialtyFormRef = useRef<HTMLFormElement>(null);
@@ -315,10 +352,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setError('');
     }
     setCatalogQuery('');
+    setShowAllMatches(false);
     setCatalogSearchOpen(false);
   };
   const chooseStarterSegment = (id: BrandingSegmentId) => {
     setStartMode('segment');
+    setFromChat(false);
     setCustomSegmentOpen(true);
     setCatalogSearchOpen(false);
     setCatalogQuery('');
@@ -446,24 +485,91 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   }, [loadHistory]);
   const restoredOwner = useRef<string | undefined>(undefined);
   useEffect(() => {
-    if (!ownerId || restoredOwner.current === ownerId) return;
+    if (draftReady) return;
+    if ((ownerId || onRequireAuth) && !initialDirectBrief && !externalPrompt?.text.trim()) {
+      const visitor = ownerId ? readStartDraft() : null;
+      const draft = visitor?.handoff ? visitor : readStartDraft(ownerId);
+      let lastUpdated = 0;
+      if (ownerId) {
+        try { lastUpdated = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) ?? 'null')?.updatedAt ?? 0; } catch { /* local storage */ }
+      }
+      if (draft && (visitor?.handoff || draft.updatedAt >= lastUpdated) && (!requestedTool || draft.routeTool === requestedTool || draft.entryTool === parseBrandEntryTool(requestedTool)) && (draft.entryTool !== 'influencer' || influencerEnabled)) {
+        draftRestored.current = true;
+        setEntryTool(draft.entryTool);
+        setLogoOnly(draft.entryTool === 'logo');
+        setStudioCategory(brandEntryCategory(draft.entryTool));
+        setStartMode(draft.startMode);
+        setDirectName(draft.directName);
+        setDirectSegment(draft.directSegment);
+        setCustomSegmentOpen(draft.customSegmentOpen);
+        setCustomSegmentId(draft.customSegmentId);
+        setCustomSegmentText(draft.customSegmentText);
+        setSpecialty(draft.specialty);
+        setDifferential(draft.differential);
+        setBusinessAudience(draft.businessAudience);
+        setQuickDetailsOpen(draft.quickDetailsOpen);
+        setQuickAdvancedDetailsOpen(draft.quickAdvancedDetailsOpen);
+        setCatalogSearchOpen(draft.catalogSearchOpen);
+        setCatalogQuery(draft.catalogQuery);
+        setFromChat(draft.fromChat);
+        if (visitor?.handoff) saveStartDraft(undefined, null);
+      }
+    }
+    if (ownerId && initialDirectBrief) saveStartDraft(undefined, null);
+    setDraftReady(true);
+  }, [draftReady, ownerId, onRequireAuth, requestedTool, initialDirectBrief, externalPrompt, influencerEnabled]);
+
+  const currentDraft = useCallback((): StartDraft => ({
+    entryTool, startMode, directName, directSegment, customSegmentOpen, customSegmentId, customSegmentText,
+    specialty, differential, businessAudience, quickDetailsOpen, quickAdvancedDetailsOpen, catalogSearchOpen,
+    catalogQuery, fromChat, routeTool: requestedTool, handoff: visitorHandoff.current, updatedAt: Date.now(),
+  }), [entryTool, startMode, directName, directSegment, customSegmentOpen, customSegmentId, customSegmentText,
+    specialty, differential, businessAudience, quickDetailsOpen, quickAdvancedDetailsOpen, catalogSearchOpen, catalogQuery, fromChat, requestedTool]);
+  useEffect(() => {
+    if (!draftReady || (!ownerId && !onRequireAuth) || busyLabel) return;
+    if (runId || data) {
+      if (data?.names.length) saveStartDraft(ownerId, null);
+      return;
+    }
+    if (customSegmentOpen || directName.trim() || directSegment.trim() || (entryTool !== parseBrandEntryTool(requestedTool)) || (entryTool === 'complete' && startMode === 'direct_name')) {
+      saveStartDraft(ownerId, currentDraft());
+    } else saveStartDraft(ownerId, null);
+  }, [draftReady, ownerId, onRequireAuth, busyLabel, runId, data, currentDraft, customSegmentOpen, directName, directSegment, entryTool, startMode, requestedTool]);
+
+  useEffect(() => {
+    if (!draftReady || !ownerId || restoredOwner.current === ownerId) return;
     restoredOwner.current = ownerId;
-    if (requestedTool || externalPrompt?.text.trim() || activeRunRef.current) return;
-    let saved: { id?: string; category?: typeof studioCategory } | null = null;
+    if (draftRestored.current || initialDirectBrief || externalPrompt?.text.trim() || activeRunRef.current) return;
+    let saved: { id?: string; category?: typeof studioCategory; purpose?: BrandEntryTool; routeTool?: string | null; attempt?: SegmentAttempt } | null = null;
     try { saved = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) || 'null'); } catch { return; }
-    if (!saved?.id || typeof saved.id !== 'string') return;
+    if (!saved?.id || typeof saved.id !== 'string' || (requestedTool && saved.routeTool !== requestedTool && saved.purpose !== parseBrandEntryTool(requestedTool))) return;
     const id = saved.id;
     setRunId(id);
+    if (saved.purpose && BRAND_ENTRY_TOOLS.includes(saved.purpose) && (saved.purpose !== 'influencer' || influencerEnabled)) {
+      setEntryTool(saved.purpose);
+      setLogoOnly(saved.purpose === 'logo');
+    }
     setBusyLabel('Recuperando seu projeto…');
     if (saved.category && ['marca','identidade','materiais','artes','mockups','website', ...(influencerEnabled ? ['influencer'] : [])].includes(saved.category)) setStudioCategory(saved.category);
-    void refreshRun(id).catch(() => {
-      if (activeRunRef.current === id) { setRunId(null); setData(null); setHistoryOpen(true); setError('Não foi possível retomar o projeto. Escolha uma marca no histórico.'); }
+    void refreshRun(id).then(result => {
+      if (activeRunRef.current !== id || result.names.length) return;
+      if (saved?.attempt) {
+        setSegmentRecovery({ ...saved.attempt, runId: id, executionCompleted: result.run.status !== 'failed' && result.run.status !== 'queued' });
+        setError(result.run.error || 'Seu projeto ainda está em preparação. Retome para conferir o resultado.');
+      }
+    }).catch(() => {
+      if (activeRunRef.current === id) {
+        if (saved?.attempt) {
+          setSegmentRecovery({ ...saved.attempt, runId: id, executionCompleted: true });
+          setError('Não foi possível carregar o projeto. Atualize o mesmo projeto para tentar novamente.');
+        } else { setRunId(null); setData(null); setHistoryOpen(true); setError('Não foi possível retomar o projeto. Escolha uma marca no histórico.'); }
+      }
     }).finally(() => setBusyLabel(null));
-  }, [ownerId, requestedTool, externalPrompt, refreshRun, setRunId, influencerEnabled]);
+  }, [draftReady, ownerId, requestedTool, externalPrompt, initialDirectBrief, refreshRun, setRunId, influencerEnabled]);
   useEffect(() => {
-    if (!ownerId || !runId || data?.run.id !== runId) return;
-    try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: runId, category: studioCategory })); } catch { /* storage disabled */ }
-  }, [ownerId, runId, data?.run.id, studioCategory]);
+    if (!ownerId || !runId || data?.run.id !== runId || !data.names.length) return;
+    try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: runId, category: studioCategory, purpose: entryTool, routeTool: requestedTool, updatedAt: Date.now() })); } catch { /* storage disabled */ }
+  }, [ownerId, runId, data?.run.id, data?.names.length, studioCategory, entryTool, requestedTool]);
 
 
   // Anchor cleanly at the TOP of the Brand Creation Center when a brand is ready — never jump to the bottom of the chat
@@ -564,6 +670,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       try {
         const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo, purpose } });
         setRunId(res.runId);
+        if (ownerId) {
+          try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: res.runId, category: brandEntryCategory(purpose), purpose, routeTool: requestedTool, updatedAt: Date.now() })); } catch { /* storage unavailable */ }
+          saveStartDraft(ownerId, null);
+        }
         setHistoryOpen(false);
         await refreshRun(res.runId);
         if (onlyLogo) await generateLogoOnly(res.runId, res.projectId, false, rawSegment);
@@ -582,7 +692,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setBusyLabel(null);
       }
     },
-    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun, entryTool, genDna, loadHistory, onRequireAuth, ownerId],
+    [buildAllAssetsForRun, generateLogoOnly, launchDirect, refreshRun, entryTool, genDna, loadHistory, onRequireAuth, ownerId, requestedTool],
   );
 
   /** Start or resume the same owner-scoped naming run. Never discard the selected briefing on failure. */
@@ -596,6 +706,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       }
       if (onRequireAuth && !ownerId) {
         setError('');
+        visitorHandoff.current = true;
+        saveStartDraft(undefined, { ...currentDraft(), handoff: true });
         onRequireAuth();
         return;
       }
@@ -614,6 +726,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           const { runId: createdRunId } = await createRun({ data: brief });
           attempt = { ...attempt, runId: createdRunId };
           setRunId(createdRunId);
+          if (ownerId) {
+            try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: createdRunId, category: 'marca', purpose: 'complete', routeTool: requestedTool, attempt, updatedAt: Date.now() })); } catch { /* storage disabled */ }
+            saveStartDraft(ownerId, null);
+          }
           setData(null);
           setHistoryOpen(false);
         }
@@ -635,6 +751,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         }
         setInput('');
         setCustomSegmentOpen(false);
+        setFromChat(false);
         setCustomSegmentText('');
         setCustomSegmentId(null);
         setSpecialty('');
@@ -651,7 +768,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setBusyLabel(null);
       }
     },
-    [busyLabel, createRun, execRun, loadHistory, refreshRun, segmentRecovery, onRequireAuth, ownerId],
+    [busyLabel, createRun, execRun, loadHistory, refreshRun, segmentRecovery, onRequireAuth, ownerId, currentDraft, requestedTool],
   );
 
   const handleSwitchSiteTheme = useCallback(
@@ -693,6 +810,26 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     [busyLabel, editSiteChat, refreshRun, runId, siteEditBusy],
   );
 
+  const prepareNamingFromChat = useCallback((text: string) => {
+    setAdvancedMode(false);
+    setLogoOnly(false);
+    setEntryTool('complete');
+    setStartMode('segment');
+    setStudioCategory('marca');
+    setCustomSegmentId(detectSegmentFromFilenameOrText(text));
+    setCustomSegmentText(text.slice(0, 480));
+    setSpecialty('');
+    setDifferential('');
+    setBusinessAudience('');
+    setQuickDetailsOpen(false);
+    setQuickAdvancedDetailsOpen(false);
+    setCatalogQuery('');
+    setCatalogSearchOpen(false);
+    setFromChat(true);
+    setCustomSegmentOpen(true);
+    setError('');
+  }, [setAdvancedMode]);
+
   const openBrandAction = useCallback((action: BrandChatAction, text: string, target?: string) => {
     if (busyLabel || chatLock.current) return;
     const activeName = data?.names.find(n => n.approved)?.name;
@@ -702,19 +839,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     }
     if (action === 'new_brand' || (action === 'names' && !runId)) {
       if (runId) {
-        openWorkspace('names', 'new');
-        setNotice('Seu projeto anterior continua salvo. Confirme o briefing para criar outra marca.');
-      } else {
-        setAdvancedMode(false);
-        setLogoOnly(false);
-        setEntryTool('complete');
-        setStartMode('segment');
-        setCustomSegmentId(findExactBrandingSegment(text) ?? null);
-        setCustomSegmentText(text.slice(0, 480));
-        setQuickDetailsOpen(true);
-        setCustomSegmentOpen(true);
-        setNotice('Revise o briefing e confirme para gerar nomes.');
+        setRunId(null);
+        setData(null);
+        setSegmentRecovery(null);
+        setHistoryOpen(false);
       }
+      prepareNamingFromChat(text);
       return;
     }
     if (runId && target && (!activeName || normalizeChatCommand(target) !== normalizeChatCommand(activeName))) {
@@ -780,7 +910,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       openWorkspace(tabs[action]!, 'list');
       setNotice(runId ? 'Ferramenta aberta. Revise e confirme antes de gerar.' : 'Escolha uma marca existente ou crie um projeto para continuar.');
     }
-  }, [busyLabel, data, runId, influencerEnabled, openWorkspace, chooseEntryTool]);
+  }, [busyLabel, data, runId, influencerEnabled, openWorkspace, chooseEntryTool, prepareNamingFromChat, setRunId]);
 
   const handleResearch = useCallback(async (text: string, target?: string) => {
     if (busyLabel || chatLock.current) return;
@@ -854,9 +984,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setChatPlan(null);
       if (actions.length) {
         const target = actions.includes('new_brand') ? undefined : namedBrandTarget(text) ?? data?.names.find(n => n.approved)?.name;
-        setChatPlan({ actions, text, target });
         if (actions.length === 1 && actions[0] !== 'research') openBrandAction(actions[0], text, target);
-        else reply('Entendi seu pedido. Escolha a próxima etapa abaixo. Nenhuma criação foi iniciada.');
+        else {
+          setChatPlan({ actions, text, target });
+          reply('Entendi seu pedido. Escolha a próxima etapa abaixo. Nenhuma criação foi iniciada.');
+        }
         return;
       }
       if (isContextualEdit(text)) { reply('Qual material você quer editar? Abra o logo, o site ou a campanha da marca e confirme a alteração no editor. Nenhuma alteração foi aplicada.'); return; }
@@ -868,12 +1000,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           setDirectSegment(text.slice(0, 400));
           reply('Preparei a descrição do seu negócio para ' + BRAND_ENTRY_LABELS[entryTool] + '. Informe o nome da marca e confirme para continuar.');
         } else {
-          setStartMode('segment');
-          setLogoOnly(false);
-          setCustomSegmentOpen(true);
-          setCustomSegmentText(text.slice(0, 480));
-          setQuickDetailsOpen(true);
-          reply('Preparei seu briefing. Revise os dados e confirme para criar sua marca.');
+          prepareNamingFromChat(text);
+          reply('Entendi seu negócio. Confira o pedido e confirme para criar os nomes.');
         }
       } else if (data?.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
         setArtPrompt(text.slice(0, 600));
@@ -882,15 +1010,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         reply('Posso consultar domínio e INPI, criar logo, posts, site, influencer ou pesquisar concorrentes. Qual etapa você deseja abrir?');
       }
     },
-    [busyLabel, lookupPending, data, runId, studioCategory, advancedMode, entryTool, lookupBrand, reply, openBrandAction],
+    [busyLabel, lookupPending, data, runId, studioCategory, advancedMode, entryTool, lookupBrand, reply, openBrandAction, prepareNamingFromChat],
   );
 
   useEffect(() => {
-    if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim() || busyLabel || chatBusy) return;
+    if (!draftReady || !externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim() || busyLabel || chatBusy) return;
     lastExternalPromptId.current = externalPrompt.id;
     onPromptConsumed?.(externalPrompt.id);
     void submitPromptText(externalPrompt.text, externalPrompt.mode);
-  }, [externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy]);
+  }, [draftReady, externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy]);
 
   const chatCommandPanel = (chatPlan || chatBusy || chatReply || lookupPending) && (
     <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-sm" aria-label="Assistente da marca">
@@ -1113,6 +1241,21 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               disabled={Boolean(busyLabel)}
               type="button"
               onClick={() => {
+                if (ownerId) { try { localStorage.removeItem(`clauthor:brand:last:${ownerId}`); } catch { /* local storage */ } }
+                saveStartDraft(ownerId, null);
+                setDirectName('');
+                setDirectSegment('');
+                setCustomSegmentOpen(false);
+                setCustomSegmentId(null);
+                setCustomSegmentText('');
+                setSpecialty('');
+                setDifferential('');
+                setBusinessAudience('');
+                setQuickDetailsOpen(false);
+                setQuickAdvancedDetailsOpen(false);
+                setCatalogSearchOpen(false);
+                setCatalogQuery('');
+                setFromChat(false);
                 setRunId(null);
                 setData(null);
                 setSegmentRecovery(null);
@@ -1225,19 +1368,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           </p>
         )}
 
-        {!data && !busyLabel ? (
+        {!data && !busyLabel && draftReady ? (
           <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : 'py-4 sm:py-6'} text-center`}>
             {!namingFocused && <>
-            <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
-              <BrandMarkIcon size={22} />
-            </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              {entryTool === 'complete' ? 'Crie sua marca' : BRAND_ENTRY_LABELS[entryTool]}
+              {entryTool === 'complete' ? 'O que você quer criar?' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
-            <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              {entryTool === 'complete' ? 'Comece pelo nome ou use um nome que já tem.' : 'Informe o nome e o segmento da sua marca.'}
-            </p>
-
             <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Escolha o que criar">
               {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
                 <button key={tool} type="button" aria-pressed={entryTool === tool} onClick={() => chooseEntryTool(tool)} className={`min-h-11 rounded-full px-4 py-2 text-xs font-semibold ring-1 transition ${entryTool === tool ? 'bg-white text-black ring-white' : 'bg-white/5 text-white/70 ring-white/15 hover:text-white'}`}>
@@ -1255,7 +1391,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   setLogoOnly(false);
                   setError('');
                 }}
-                className={`rounded-full px-4 py-1.5 font-medium transition ${
+                className={`min-h-11 rounded-full px-4 py-1.5 font-medium transition ${
                   startMode === 'segment'
                     ? 'bg-white text-[#0A0A0C] shadow-sm'
                     : 'text-white/65 hover:text-white'
@@ -1269,7 +1405,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   setStartMode('direct_name');
                   setError('');
                 }}
-                className={`rounded-full px-4 py-1.5 font-medium transition ${
+                className={`min-h-11 rounded-full px-4 py-1.5 font-medium transition ${
                   startMode === 'direct_name'
                     ? 'bg-white text-[#0A0A0C] shadow-sm'
                     : 'text-white/65 hover:text-white'
@@ -1280,9 +1416,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               <button
                 type="button"
                 onClick={() => openWorkspace('names', 'new')}
-                className="rounded-full px-4 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/15 hover:text-white"
+                className="min-h-11 rounded-full px-4 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/15 hover:text-white"
               >
-                Briefing completo
+                Mais opções
               </button>
             </div>
 
@@ -1360,7 +1496,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   {/* 6th card: Any other business */}
                   <button
                     type="button"
-                    onClick={() => { setCatalogSearchOpen(true); setCatalogQuery(''); setCustomSegmentOpen(true); }}
+                    onClick={() => { setCatalogSearchOpen(true); setCatalogQuery(''); setShowAllMatches(false); setFromChat(false); setCustomSegmentOpen(true); }}
                     className={`group col-span-full flex min-h-12 items-center gap-2 rounded-xl px-3 py-2 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
                       customSegmentOpen
                         ? 'bg-white/[0.08] ring-1 ring-white/30'
@@ -1383,6 +1519,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   <form ref={specialtyFormRef} tabIndex={-1}
                     onSubmit={(e) => {
                       e.preventDefault();
+                      if (catalogSearchOpen) return;
                       try {
                         const brief = buildBusinessSpecialtyBrief({ segmentId: customSegmentId, specialty, description: customSegmentText, differential, audience: businessAudience });
                         const resolvedId = findExactBrandingSegment(brief.segment ?? '') ?? undefined;
@@ -1397,25 +1534,36 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       <h1 className="text-xl font-semibold tracking-tight text-white">Criar nomes</h1>
                       <button type="button" onClick={() => setCustomSegmentOpen(false)} className="rounded-lg px-2 py-2 text-xs font-medium text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Voltar aos segmentos">← Voltar</button>
                     </div>
-                    <div>
-                      <label htmlFor="brand-quick-segment" className="mb-1.5 block text-xs font-medium text-white/75">Segmento</label>
-                      {catalogSearchOpen && <div className="mb-2">
-                        <label htmlFor="brand-catalog-search" className="sr-only">Buscar segmentos</label>
-                        <input id="brand-catalog-search" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Buscar: sushi, estética, imobiliária…" className="min-h-11 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-sm text-white placeholder:text-white/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" />
-                        {catalogQuery.trim() && <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Segmentos encontrados">
-                          {catalogMatches.slice(0, 6).map(([id, label]) => <button key={id} type="button" onClick={() => selectCatalogSegment(id as BrandingSegmentId)} className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{label}</button>)}
-                          {catalogMatches.length === 0 && <p role="status" className="text-xs text-white/65">Nenhum segmento encontrado. Você pode descrever seu próprio negócio.</p>}
-                        </div>}
-                      </div>}
-                      <select id="brand-quick-segment" aria-label="Escolher segmento do catálogo"
-                        value={customSegmentId ?? ''}
-                        onChange={e => selectCatalogSegment((e.target.value || null) as BrandingSegmentId | null)}
-                        className="min-h-11 w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
-                        <option value="">Outro segmento / personalizado</option>
-                        <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" query={catalogSearchOpen ? catalogQuery : ''} selectedId={customSegmentId} />
-                      </select>
+                    {catalogSearchOpen ? (
+                      <div className="space-y-3">
+                        <label htmlFor="brand-catalog-search" className="block text-xs font-medium text-white/75">Buscar segmentos</label>
+                        <input id="brand-catalog-search" value={catalogQuery} maxLength={120} onChange={event => { setCatalogQuery(event.target.value); setShowAllMatches(false); }} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Ex.: sushi, restaurante árabe, estética…" className="min-h-11 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-sm text-white placeholder:text-white/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" />
+                        {catalogQuery.trim() ? (
+                          <div className="flex flex-wrap gap-1.5" role="group" aria-label="Segmentos encontrados">
+                            {catalogMatches.slice(0, showAllMatches ? undefined : 6).map(([id, label]) => <button key={id} type="button" onClick={() => selectCatalogSegment(id as BrandingSegmentId)} className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{label}</button>)}
+                            {catalogMatches.length > 6 && !showAllMatches && <button type="button" onClick={() => setShowAllMatches(true)} className="min-h-11 rounded-lg px-3 py-2 text-xs text-white/75 hover:bg-white/10">Ver mais resultados</button>}
+                            {catalogMatches.length === 0 && <p role="status" className="text-xs text-white/65">Não encontramos esse segmento no catálogo.</p>}
+                          </div>
+                        ) : (
+                          <select id="brand-quick-segment" aria-label="Escolher segmento do catálogo" value={customSegmentId ?? ''} onChange={e => selectCatalogSegment((e.target.value || null) as BrandingSegmentId | null)} className="min-h-11 w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                            <option value="">Explorar todos os segmentos</option>
+                            <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" selectedId={customSegmentId} />
+                          </select>
+                        )}
+                        <button type="button" onClick={() => { setCustomSegmentId(null); setSpecialty(catalogQuery.trim()); setFromChat(false); setCatalogQuery(''); setCatalogSearchOpen(false); }} className="min-h-11 w-full rounded-xl border border-dashed border-white/20 px-3 py-2 text-left text-xs font-medium text-white/80 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white break-words">{catalogQuery.trim() ? `Usar “${catalogQuery.trim()}” como meu negócio` : 'Descrever meu negócio'}</button>
+                      </div>
+                    ) : <>
+                    <div className="flex items-center justify-between gap-3 rounded-xl bg-black/20 px-3 py-1.5" aria-label="Segmento escolhido" role="group">
+                      <div className="min-w-0">
+                        <p className="text-xs text-white/60">{fromChat ? 'Segmento identificado' : 'Segmento'}</p>
+                        <p className="break-words text-sm font-medium text-white">{customSegmentId ? BRANDING_SEGMENT_PROFILES[customSegmentId].label : 'Negócio personalizado'}</p>
+                      </div>
+                      <button type="button" onClick={() => { setCatalogQuery(''); setShowAllMatches(false); setCatalogSearchOpen(true); }} className="min-h-11 shrink-0 rounded-lg px-3 text-xs font-medium text-white/75 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Alterar segmento">Alterar</button>
                     </div>
-                    <BusinessSpecialtyFields key={customSegmentId ?? 'custom'} compact segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />
+                    {fromChat ? (!quickDetailsOpen && <div className="space-y-1">
+                      <p className="text-xs font-medium text-white/60">Seu pedido</p>
+                      <p className="break-words text-sm text-white">{customSegmentText}</p>
+                    </div>) : <BusinessSpecialtyFields key={customSegmentId ?? 'custom'} compact segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />}
                     <div className="border-t border-white/10 pt-2">
                       <button type="button" aria-expanded={quickDetailsOpen} aria-controls="brand-quick-more-details" onClick={() => setQuickDetailsOpen(v => !v)} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm text-white/70 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                         <span>{hasQuickDetails ? 'Editar detalhes do negócio' : 'Adicionar detalhes'} <span className="text-xs text-white/45">(opcional)</span></span>
@@ -1449,6 +1597,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       Gerar nomes para minha marca
                       <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
                     </button>
+                    </>}
                   </form>
                 )}
               </div>

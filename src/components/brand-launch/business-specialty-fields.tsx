@@ -22,18 +22,18 @@ export function BusinessSpecialtyFields({ segmentId, value, onChange, differenti
   return (
     <div className="space-y-3">
       <div className="space-y-2">
-        <label htmlFor={customInputVisible ? `${id}-specialty` : undefined} className={compact ? 'block text-xs font-medium text-white/75' : 'block text-sm font-medium text-white'}>{compact ? (segmentId ? 'Especialidade' : 'Qual é o seu negócio?') : 'Qual é a sua especialidade?'}</label>
+        <label htmlFor={customInputVisible ? `${id}-specialty` : undefined} className={compact ? 'block text-xs font-medium text-white/75' : 'block text-sm font-medium text-white'}>{compact ? (segmentId ? 'Especialidade (opcional)' : 'Qual é o seu negócio?') : 'Qual é a sua especialidade?'}</label>
         {choices.length > 0 && (
           <div className="flex flex-wrap gap-1.5" role="group" aria-label="Especialidades sugeridas">
             {visibleChoices.map(choice => (
               <button key={choice.label} type="button" aria-pressed={value === choice.label}
                 onClick={() => { setShowCustom(false); onChange(value === choice.label ? '' : choice.label); }}
-                className={`${compact ? 'min-h-10 rounded-lg' : 'rounded-xl'} border px-3 py-2 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${value === choice.label ? 'border-white bg-white text-[#0A0A0C]' : 'border-white/10 bg-white/[0.04] text-white/75 hover:bg-white/10 hover:text-white'}`}>
+                className={`${compact ? 'min-h-11 rounded-lg' : 'rounded-xl'} border px-3 py-2 text-xs font-medium transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${value === choice.label ? 'border-white bg-white text-[#0A0A0C]' : 'border-white/10 bg-white/[0.04] text-white/75 hover:bg-white/10 hover:text-white'}`}>
                 {choice.label}
               </button>
             ))}
-            {compact && choices.length > 6 && <button type="button" aria-expanded={showAll} onClick={() => setShowAll(v => !v)} className="min-h-10 rounded-lg px-2.5 py-2 text-xs font-medium text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{showAll ? 'Menos opções' : 'Mais opções'}</button>}
-            {compact && <button type="button" aria-expanded={customInputVisible} onClick={() => setShowCustom(true)} className="min-h-10 rounded-lg border border-dashed border-white/20 px-3 py-2 text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Outra especialidade</button>}
+            {compact && choices.length > 6 && <button type="button" aria-expanded={showAll} onClick={() => setShowAll(v => !v)} className="min-h-11 rounded-lg px-2.5 py-2 text-xs font-medium text-white/65 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{showAll ? 'Menos opções' : 'Mais opções'}</button>}
+            {compact && <button type="button" aria-expanded={customInputVisible} onClick={() => setShowCustom(true)} className="min-h-11 rounded-lg border border-dashed border-white/20 px-3 py-2 text-xs font-medium text-white/75 hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Outra especialidade</button>}
           </div>
         )}
         {customInputVisible && <input id={`${id}-specialty`} aria-label="Qual é a sua especialidade?" value={compact && isSuggested ? '' : value} onChange={event => onChange(event.target.value)} maxLength={120}
