@@ -1,7 +1,8 @@
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
-import { ArrowLeft, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
+import type { SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { resolveBrandingSegmentProfile } from '@/lib/branding/segment-intelligence';
 import { siteDraftKey } from '@/lib/templates/imported-site-editor';
@@ -14,9 +15,12 @@ type SiteGalleryProps = {
   /** In-chat mode renders the very same preview/editor inline rather than a modal. */
   inChat?: boolean;
   searchRequest?: { id: number; query: string };
+  editRequest?: SiteChatEditRequest;
+  onEditReply?: (id: number, message: string) => void;
+  onSelectedName?: (name: string) => void;
 };
 const CHAT_BATCH = 6;
-export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand, inChat = false, searchRequest }: SiteGalleryProps) {
+export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand, inChat = false, searchRequest, editRequest, onEditReply, onSelectedName }: SiteGalleryProps) {
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
   const [mobile, setMobile] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -31,6 +35,15 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const catalogHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const previousSelection = useRef<ImportedSiteTemplate | null>(null);
+  useEffect(() => { onSelectedName?.(selected?.name ?? ''); }, [selected, onSelectedName]);
+  const handledRequest = useRef(0);
+  useEffect(() => {
+    if (!inChat || !editRequest || handledRequest.current === editRequest.id) return;
+    handledRequest.current = editRequest.id;
+    if (!selected) { onEditReply?.(editRequest.id, 'Escolha um modelo antes de editar. Depois você poderá alterar o site pelo chat.'); return; }
+    if (editRequest.command.kind === 'undo' && !editing) { onEditReply?.(editRequest.id, 'Não há uma alteração para desfazer nesta sessão.'); return; }
+    setEditing(true);
+  }, [inChat, editRequest, selected, editing, onEditReply]);
   useEffect(() => {
     if (!inChat || !searchRequest) return;
     setSelected(null);
@@ -46,10 +59,14 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     if (!inChat) return;
     if (selected) {
       inlineHeading.current?.focus({ preventScroll: true });
-      inlinePanel.current?.scrollIntoView?.({ block: 'start' });
+      const card=inlinePanel.current;
+      const thread=card?.closest<HTMLElement>('.ms-conversation-thread');
+      if (card&&thread) thread.scrollTop+=card.getBoundingClientRect().top-thread.getBoundingClientRect().top-4;
     } else if (previousSelection.current) {
       catalogHeading.current?.focus({ preventScroll: true });
-      catalogHeading.current?.scrollIntoView?.({ block: 'nearest' });
+      const heading=catalogHeading.current;
+      const thread=heading?.closest<HTMLElement>('.ms-conversation-thread');
+      if (heading&&thread) thread.scrollTop+=heading.getBoundingClientRect().top-thread.getBoundingClientRect().top-12;
     }
     previousSelection.current = selected;
   }, [inChat, selected]);
@@ -70,6 +87,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     setSelected(template);
   };
   const closeModel = () => {
+    if (editRequest) onEditReply?.(editRequest.id, 'Edição interrompida ao voltar aos modelos.');
     setSelected(null);
     setEditing(false);
   };
@@ -78,12 +96,12 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   }) : undefined;
   const panel = selected && (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3">
+      <div className={`flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 ${inChat?'site-chat-panel-header':''}`}>
         {inChat ? (
-          <div className="min-w-0">
+          <div className="site-chat-panel-heading min-w-0">
             <button type="button" onClick={closeModel} className="mb-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-red-400"><ArrowLeft size={16}/> Modelos</button>
             <h2 ref={inlineHeading} tabIndex={-1} className="text-lg font-semibold text-white outline-none">{selected.name}</h2>
-            <p className="text-xs text-zinc-400">{selected.label} · {editing ? 'Personalize e salve seu site' : 'Prévia interativa'}</p>
+            <p className="site-chat-panel-description text-xs text-zinc-400">{selected.label} · {editing ? 'Personalize e salve seu site' : 'Prévia interativa'}</p>
           </div>
         ) : (
           <div>
@@ -104,7 +122,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           {!inChat && <button type="button" onClick={closeModel} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>}
         </div>
       </div>
-      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand} startPublish={startPublish} autoSave={inChat}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
+      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand} startPublish={startPublish} autoSave={inChat} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
         <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
       </div>}
     </>
@@ -115,7 +133,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     </section>
   );
   return (
-    <section aria-label="Sites importados" className={inChat ? "site-chat-gallery space-y-5 rounded-2xl bg-[#0a0a0c] p-3 text-white sm:p-5" : "space-y-5"}>
+    <section aria-label="Sites importados" className={inChat ? "site-chat-gallery space-y-3 rounded-2xl bg-[#0a0a0c] p-3 text-white sm:p-5" : "space-y-5"}>
       <header className="flex flex-wrap items-end justify-between gap-3">
         <div>
           {pageHeading ? (
@@ -123,7 +141,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           ) : (
             <h2 ref={catalogHeading} tabIndex={inChat ? -1 : undefined} className="text-xl font-semibold tracking-tight text-white outline-none sm:text-2xl">{inChat ? 'Escolha um modelo de site' : 'Explore sites completos'}</h2>
           )}
-          <p className="mt-2 text-sm text-zinc-400">{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar. Hospede um site por R$ 10,00 a cada 30 dias.</p>
+          <p className="mt-1 text-sm text-zinc-400">{inChat ? <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos gratuitos · Hospedagem R$ 10/30 dias</> : <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar. Hospede um site por R$ 10,00 a cada 30 dias.</>}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Buscar sites…" value={query} onChange={e=>setQuery(e.target.value)}
@@ -152,7 +170,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
                 <p className="truncate text-sm font-semibold text-white">{template.name}</p>
                 <p className="mt-1 text-xs text-zinc-400">{template.label} · {template.pages} páginas</p>
               </div>
-              <button type="button" onClick={() => open(template)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10">Ver site <ArrowUpRight size={13}/></button>
+              <button type="button" onClick={() => open(template)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10">{inChat ? <>Ver prévia <ArrowRight size={13}/></> : <>Ver site <ArrowUpRight size={13}/></>}</button>
             </div>
           </article>
         ))}

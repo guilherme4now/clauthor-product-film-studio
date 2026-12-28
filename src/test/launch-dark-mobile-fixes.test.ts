@@ -62,7 +62,7 @@ describe('Launch fixes: dark theme, direct chat root, chat buttons, and mobile l
   it('allows sending chat messages with attachments only and enables all 4 home studio cards', () => {
     const spacePage = read('src/components/pages/space-page.tsx');
 
-    expect(spacePage).toContain('disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}');
+    expect(spacePage).toContain('disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0) || !!siteEditRequest}');
     expect(spacePage).not.toContain('className="ms-visual-studio-card is-soon"');
   });
 });
