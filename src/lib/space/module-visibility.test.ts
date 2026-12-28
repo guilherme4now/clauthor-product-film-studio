@@ -29,6 +29,8 @@ describe('Brand Studio in the chat', () => {
     const configured = defaultModuleVisibility(true);
     const chat = chatModuleVisibility(configured);
     expect(moduleVisible(chat, 'brand-launch')).toBe(true);
+    expect(moduleVisible(chat, 'site-studio')).toBe(true);
+    expect(moduleVisible(chatModuleVisibility({...configured, 'brand-launch':false}), 'site-studio')).toBe(false);
     expect(moduleVisible(chat, 'studio-natal')).toBe(false);
     expect(moduleVisible(chat, 'influencer')).toBe(true);
     expect(configured.studio).toBe(true);

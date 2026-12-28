@@ -131,6 +131,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       home: 'Chat',
       propostas: 'Propostas & Contratos',
       'brand-launch': 'Brand Launch',
+      'site-studio': 'Site no chat',
       'crm-erp': 'CRM & Financeiro',
       'ad-video': 'Time Publicitário',
       library: 'Biblioteca',

@@ -208,3 +208,26 @@
   .ms-home-workspace.is-chat-v2 .bl-compact-entry-header select { width: 100%; }
   .ms-home-workspace.is-chat-v2 .bl-entry-compact-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
 }
+
+/* The site studio is a conversation work card, never a second navigation shell. */
+.ms-home-workspace.is-chat-v2.is-site-studio.is-live-popover .ms-conversation-thread {
+  padding-inline: max(18px, calc((100% - 1120px) / 2));
+}
+.ms-home-workspace.is-chat-v2.is-site-studio .ms-site-workcard {
+  min-width: 0;
+}
+.site-chat-panel {
+  height: clamp(560px, 78dvh, 820px);
+}
+.site-chat-editor :is(button, select, input:not([type="file"]):not([type="color"])) {
+  min-height: 44px;
+}
+.site-chat-editor :is(input:not([type="file"]):not([type="color"]), select, textarea) {
+  font-size: 16px;
+}
+@media (max-width: 767px) {
+  .ms-home-workspace.is-chat-v2.is-site-studio.is-live-popover .ms-conversation-thread { padding-inline: 10px; }
+  .site-chat-panel { height: max(460px, 72dvh); }
+  .site-chat-panel[data-editing="true"] { height: max(740px, 100dvh); }
+  .site-chat-gallery :is(input,select) { font-size: 16px; }
+}

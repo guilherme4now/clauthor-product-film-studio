@@ -266,6 +266,25 @@ describe('personalização dos sites HTML originais',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Prévia celular'}));
     expect(screen.getByTitle('Prévia personalizada Liftoff').style.width).toBe('390px');
   });
+  it('keeps the chat gallery and editor inline, autosaves changes and resumes them without a modal',async()=>{
+    mockFiles();
+    const { rerender } = render(<ImportedSiteGallery inChat/>);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(6);
+    fireEvent.click(screen.getByRole('button',{name:/Mostrar mais modelos/}));
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(12);
+    rerender(<ImportedSiteGallery inChat searchRequest={{id:1,query:'Liftoff'}}/>);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Liftoff'}));
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(screen.getByRole('region',{name:'Editor de site no chat'})).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Personalizar este site'}));
+    await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('sandbox')).toBe('allow-scripts'));
+    fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Clínica Horizonte'}});
+    await waitFor(()=>expect(readSiteDraft('liftoff').name).toBe('Clínica Horizonte'));
+    fireEvent.click(screen.getByRole('button',{name:'Modelos',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Retomar rascunho · Liftoff'}));
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Clínica Horizonte');
+  });
   it('prefills an existing Brand project without changing the native website',async()=>{
     mockFiles();
     render(<ImportedSiteEditor template={template} brand={{scope:'customer:project',name:'Marca DNA',color:'#123456',logo:image}}/>);
