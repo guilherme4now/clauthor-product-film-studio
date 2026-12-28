@@ -25,3 +25,18 @@ jobs:
       - name: Tests
         if: ${{ !cancelled() && steps.install.outcome == 'success' }}
         run: bun run test
+  billing-integration:
+    name: Billing / isolated PostgreSQL
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Install isolated test tooling
+        run: |
+          npm install --prefix "$RUNNER_TEMP/clauthor-billing-test" --no-audit --no-fund --save-exact embedded-postgres@17.12.0-beta.19 pg@8.16.3
+      - name: Verify billing migration and concurrent transactions
+        run: |
+          BILLING_TEST_MODULES="$RUNNER_TEMP/clauthor-billing-test" node docs/billing/atomic-billing.local-test.mjs

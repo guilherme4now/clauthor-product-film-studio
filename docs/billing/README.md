@@ -72,9 +72,15 @@ schema. It does not accept a database URL and cannot test production. Reproduce
 without changing the application dependency lockfile:
 ```sh
 test_deps="$(mktemp -d)"
-npm install --prefix "$test_deps" embedded-postgres@17.12.0-beta.19 pg
+npm install --prefix "$test_deps" --no-audit --no-fund --save-exact embedded-postgres@17.12.0-beta.19 pg@8.16.3
 BILLING_TEST_MODULES="$test_deps" node docs/billing/atomic-billing.local-test.mjs
 ```
+The `Billing / isolated PostgreSQL` job in `.github/workflows/clauthor-validation.yml`
+runs this same harness on pushes to main and manual dispatch, independently of
+the application build/tests. It does not use production credentials, apply
+migrations to a hosted database, or call the payment provider. CI success is
+not a substitute for the mandatory hosted staging checks above.
+
 Run unit tests:
 ```sh
 npm run test -- src/test/payment-integrity.test.ts src/test/billing-confirmation.test.ts src/test/mp-store-catalog.test.ts src/test/natal-credit-sync.test.ts src/test/album-primary-action.test.ts
