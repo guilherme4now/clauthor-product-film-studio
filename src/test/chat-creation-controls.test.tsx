@@ -1,7 +1,7 @@
 import { readFileSync, statSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
+import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
 afterEach(cleanup);
 
 describe('Chat creation shortcuts', () => {
@@ -38,6 +38,49 @@ describe('Chat creation shortcuts', () => {
     expect(page).toContain("void executeLookupReport('both', target)");
   });
 
+  it('keeps the illustrated welcome cards when opening, minimizing and closing any creation window without sending a message', () => {
+    const onSelect = vi.fn();
+    const actions = { brand: true, influencer: true, albums: false, onSelect };
+    const getLauncher = (view: string, windowActive: boolean, count: number) => {
+      const surface = chatCreationSurface(view, windowActive, count);
+      return surface === 'welcome' ? <ChatCreationShowcase {...actions} disabled={windowActive} />
+        : surface === 'compact' ? <ChatCreationDock {...actions} disabled={windowActive} /> : null;
+    };
+    const { rerender } = render(getLauncher('home', false, 0));
+    const original = screen.getByRole('button', { name: 'Crie sua influencer' });
+    fireEvent.click(original);
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('influencer');
+    for (const view of ['influencer', 'site-studio', 'brand-launch']) {
+      rerender(getLauncher(view, true, 0));
+      expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBe(original);
+      expect(original).toBeDisabled();
+      expect(screen.queryByRole('group', { name: 'Ferramentas de criação' })).not.toBeInTheDocument();
+      rerender(getLauncher('home', false, 0));
+      expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBe(original);
+      expect(original).toBeEnabled();
+    }
+    rerender(getLauncher('home', false, 2));
+    const compact = screen.getByRole('button', { name: 'Influencer IA' });
+    expect(compact.querySelector('img')?.getAttribute('src')).toBe('/images/chat-showcase/influencer.webp');
+    rerender(getLauncher('influencer', true, 2));
+    expect(screen.getByRole('button', { name: 'Influencer IA' })).toBe(compact);
+    rerender(getLauncher('home', false, 2));
+    expect(compact).toBeEnabled();
+    expect(chatCreationSurface('studio', false, 0)).toBe('none');
+  });
+
+  it('opens Influencer directly without manufacturing chat messages or changing the welcome layout', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const open = page.slice(page.indexOf('const openInfluencerInChat ='), page.indexOf('const handleSelectChatTeam ='));
+    expect(open).toContain("setView('influencer')");
+    expect(open).not.toContain('addConversationMessage');
+    expect(page).toContain('chatCreationSurface(view, creationWindowActive, conversationMessages.length)');
+    expect(page).toContain("if (tool === 'influencer') { openInfluencerInChat(); return; }");
+    expect(page).toContain("if (team.usesWizard) { openInfluencerInChat(); return; }");
+    expect(page).toContain("{isWelcomeChat && (");
+    expect(page).toContain("{creationSurface === 'compact' && <ChatCreationDock");
+  });
+
   it('keeps logo and mockups accessible without duplicating the primary cards', async () => {
     const onSelect = vi.fn();
     const { unmount } = render(<ChatCreationSecondary brand influencer albums={false} onSelect={onSelect} />);
@@ -49,6 +92,7 @@ describe('Chat creation shortcuts', () => {
     render(<ChatCreationDock brand influencer albums={false} onSelect={onSelect} />);
     const dock = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
     expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'Influencer IA', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
+    expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site', 'influencer', 'brand', 'posts', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
     fireEvent.click(dock.getByRole('button', { name: 'Mais ferramentas de criação' }));
     const menu = await screen.findByRole('dialog', { name: 'Mais ferramentas de criação' });
     fireEvent.click(within(menu).getByRole('button', { name: 'Logo' }));

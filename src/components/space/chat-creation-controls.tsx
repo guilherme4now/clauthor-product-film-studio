@@ -26,6 +26,12 @@ function visibleTools<T extends { id: ChatCreationTool }>(tools: readonly T[], p
   return tools.filter(({ id }) => id === 'influencer' ? props.influencer : id === 'albums' ? props.albums : props.brand);
 }
 
+/** Opening or minimizing a studio does not change the chat's underlying presentation. */
+export function chatCreationSurface(view: string, creationWindowActive: boolean, messageCount: number): 'welcome' | 'compact' | 'none' {
+  if (view !== 'home' && !creationWindowActive) return 'none';
+  return messageCount === 0 ? 'welcome' : 'compact';
+}
+
 /** The initial chat screen is an image-led launcher, not a second generation flow. */
 export function ChatCreationShowcase(props: CreationActionsProps) {
   const tools = visibleTools(PRIMARY_TOOLS, props);
@@ -68,9 +74,13 @@ export function ChatCreationDock(props: CreationActionsProps) {
   if (!tools.length && !secondary.length) return null;
   return (
     <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
-      {tools.map(({ id, label, hint, Icon }) => (
+      {tools.map(({ id, label, hint, image, Icon }) => (
         <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
-          <Icon size={18} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
+          <span className="ms-v2-tool-preview" aria-hidden="true">
+            <Icon size={18} strokeWidth={1.8} className="ms-v2-tool-icon" />
+            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={508} height={508} decoding="async"
+              onError={(event) => { event.currentTarget.hidden = true; }} />
+          </span>
           <span>{label}</span>
         </button>
       ))}

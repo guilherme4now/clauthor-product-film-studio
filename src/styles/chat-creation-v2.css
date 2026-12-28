@@ -88,6 +88,14 @@
 }
 .ms-home-workspace.is-chat-v2 .ms-v2-tool:disabled { opacity: .5; cursor: not-allowed; }
 .ms-home-workspace.is-chat-v2 .ms-v2-tool-icon { color: var(--creation-accent); flex-shrink: 0; }
+/* The compact conversation launcher keeps the same photography as the welcome cards. */
+.ms-home-workspace.is-chat-v2 .ms-v2-tool-preview {
+  position: relative; flex: 0 0 32px; width: 32px; height: 32px; overflow: hidden;
+  display: grid; place-items: center; border-radius: 7px; background: var(--surface-2);
+}
+.ms-v2-tool-preview img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.ms-v2-tool-preview img[hidden] { display: none; }
+
 .ms-home-workspace.is-chat-v2 .ms-v2-tool span { min-width: 0; text-align: center; overflow-wrap: anywhere; line-height: 1.25; }
 
 /* A single balance menu replaces three persistent status chips in the conversation. */
@@ -266,6 +274,7 @@
   }
   .ms-home-workspace.is-chat-v2 .ms-v2-tool { min-height: 44px; font-size: 11px; gap: 4px; padding: 4px; }
   .ms-home-workspace.is-chat-v2 .ms-v2-tool-icon { width: 16px; height: 16px; }
+  .ms-home-workspace.is-chat-v2 .ms-v2-tool-preview { flex-basis: 25px; width: 25px; height: 29px; border-radius: 5px; }
   .ms-home-workspace.is-chat-v2 .has-conversation .ms-v2-tool { min-height: 44px; }
   .ms-home-workspace.is-chat-v2 .ms-credits-trigger { width: 44px; min-height: 44px; padding: 0; }
   .ms-home-workspace.is-chat-v2 .ms-credits-trigger > span,

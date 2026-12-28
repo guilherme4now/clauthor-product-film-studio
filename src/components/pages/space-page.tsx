@@ -1,5 +1,5 @@
 import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
-import { BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
+import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
@@ -1184,6 +1184,19 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setView('briefing');
   };
 
+  // Opening a creation window is navigation, not a chat message.
+  // Keep the original welcome screen and any existing real conversation intact.
+  const openInfluencerInChat = () => {
+    if (!isVisible('influencer')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
+    setCreationWindowMinimized(false);
+    if (view === 'influencer') return;
+    setActiveChatTeamId('squad-influencer-ia');
+    setAdTeamActivatedNotice(false);
+    setInfluencerStep(0);
+    setInfluencerActivity({ state: 'idle', activeStep: 0, request: '' });
+    setView('influencer');
+  };
+
   const handleSelectChatTeam = (team: ChatTeamItem) => {
     if (!teamModuleVisible(visibility, team)) return;
     setActiveChatTeamId(team.id);
@@ -1217,9 +1230,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
     if (team.mode === 'influencer') {
-      addConversationMessage('assistant', arrival);
-      setInfluencerStep(0);
-      setView('influencer');
+      openInfluencerInChat();
       return;
     }
 
@@ -1508,7 +1519,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     // 2. Instant in-chat open for Influencer IA (foto ou vídeo de influencer)
     if (!explicitWeb && detectInfluencerIntent(submittedText)) {
       if (!isVisible('influencer')) { unavailable(); return; }
-      setActiveChatTeamId('squad-influencer-ia');
+      openInfluencerInChat();
       addConversationMessage(
         'assistant',
         buildTeamArrivalMessage({
@@ -1517,8 +1528,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
           mode: 'influencer',
         }),
       );
-      setInfluencerStep(0);
-      setView('influencer');
       return;
     }
 
@@ -1771,6 +1780,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const openTeam = (team: TeamTemplate) => {
     if (!teamModuleVisible(visibility, team)) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     if (team.comingSoon && !hasFullAccess) return;
+    if (team.usesWizard) { openInfluencerInChat(); return; }
     addConversationMessage('user', `Quero usar ${team.name}.`);
     const need = needs.find((n) => n.squadId === team.id);
     if (team.usesReelsStudio) {
@@ -1794,11 +1804,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       );
       setView('creatives');
       return;
-    }
-    if (team.usesWizard) {
-      addConversationMessage('assistant', 'O Time de Influencer IA está aberto no chat. Envie a foto do produto para começar.');
-      setInfluencerStep(0);
-      setView('influencer'); return;
     }
     if (need) { selectNeed(need); return; }
     const customNeed = getNeedById('custom');
@@ -1942,23 +1947,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     );
     setView('ad-video');
   };
-  const openInfluencerInChat = () => {
-    setCreationWindowMinimized(false);
-    if (!isVisible('influencer')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
-    setActiveChatTeamId('squad-influencer-ia');
-    setAdTeamActivatedNotice(false);
-    addConversationMessage('user', 'Quero criar foto ou vídeo com Influencer IA.');
-    addConversationMessage(
-      'assistant',
-      buildTeamArrivalMessage({
-        name: 'Time de Influencer IA',
-        specialty: 'Foto e vídeo com apresentador de IA',
-        mode: 'influencer',
-      }),
-    );
-    setInfluencerStep(0);
-    setView('influencer');
-  };
   const openReelsInChat = () => {
     if (!isVisible('reels')) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     setActiveChatTeamId('squad-reels-ia');
@@ -2080,9 +2068,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (tool === 'lookup') { if (isVisible('brand-launch')) setBrandLookupOpen(true); return; }
     openBrandTool(tool);
   };
+  const creationSurface = chatCreationSurface(view, creationWindowActive, conversationMessages.length);
+  const isWelcomeChat = creationSurface === 'welcome';
   const creationActions = {
     brand: isVisible('brand-launch'), influencer: isVisible('influencer'), albums: isVisible('studio'),
-    disabled: routing || homeUploading, onSelect: selectCreationTool,
+    disabled: routing || homeUploading || creationWindowActive, onSelect: selectCreationTool,
   };
   const creationWindowTitle = view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
@@ -2180,8 +2170,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 </div>
               ) : undefined}
             >
-            <div className={cn('ms-chat-home', (conversationMessages.length > 0 || view !== 'home') && 'has-conversation')}>
-              {(conversationMessages.length > 0 || view !== 'home') && (
+            <div className={cn('ms-chat-home', !isWelcomeChat && 'has-conversation')}>
+              {!isWelcomeChat && (
                 <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
                   {conversationMessages.map((message, idx) => {
                     const isLatestAssistant =
@@ -2410,7 +2400,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 </div>
               )}
 
-              {view === 'home' && conversationMessages.length === 0 && (
+              {isWelcomeChat && (
                 <>
                   <div className="ms-welcome-header">
                     <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
@@ -2477,7 +2467,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
               {/* Clean, minimalist chat input */}
               <div className="ms-chat-hero" data-tour="composer">
-                {view === 'home' && conversationMessages.length > 0 && <ChatCreationDock {...creationActions} />}
+                {creationSurface === 'compact' && <ChatCreationDock {...creationActions} />}
 
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
@@ -2815,7 +2805,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 {error && <div className="ms-chat-error" style={{ marginTop: 12 }}><AlertCircle size={13} /> {error}</div>}
               </div>
 
-              {view === 'home' && conversationMessages.length === 0 && (() => {
+              {isWelcomeChat && (() => {
                 const applyTemplatePrompt = (promptText: string) => {
                   setFreeText(promptText);
                   window.setTimeout(() => composerInputRef.current?.focus(), 20);
