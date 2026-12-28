@@ -186,3 +186,25 @@
 @media (prefers-reduced-motion: reduce) {
   .ms-home-workspace.is-chat-v2 :is(.ms-v2-tool,.ms-v2-feature) { transition: none; }
 }
+
+/* Give the guided briefing enough room above the persistent composer on phones. */
+@media (max-width: 767px) {
+  .ms-home-workspace.is-chat-v2.is-live-popover .has-conversation .ms-chat-hero:has(.ms-v2-composer-context) {
+    padding-block: 4px 8px !important;
+  }
+  .ms-home-workspace.is-chat-v2.is-live-popover .has-conversation .ms-chat-hero-box:has(.ms-v2-composer-context) {
+    gap: 3px !important;
+    padding: 8px 10px 5px !important;
+    border-radius: 18px !important;
+  }
+  .ms-home-workspace.is-chat-v2 .has-conversation .ms-v2-composer-context { padding-block: 3px; }
+  .ms-home-workspace.is-chat-v2.is-live-popover .has-conversation .ms-chat-hero-box:has(.ms-v2-composer-context) .ms-chat-hero-input { font-size: 16px; min-height: 26px !important; }
+}
+
+@media (max-width: 639px) {
+  .ms-home-workspace.is-chat-v2 .bl-compact-entry-header { gap: 6px; margin-bottom: 12px; padding-bottom: 9px; }
+  .ms-home-workspace.is-chat-v2 .bl-compact-entry-header .bl-entry-identity { flex: 1 1 120px; min-width: 0; }
+  .ms-home-workspace.is-chat-v2 .bl-compact-entry-header .bl-entry-identity > div { width: 100%; }
+  .ms-home-workspace.is-chat-v2 .bl-compact-entry-header select { width: 100%; }
+  .ms-home-workspace.is-chat-v2 .bl-entry-compact-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
+}
