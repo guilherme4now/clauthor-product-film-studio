@@ -22,14 +22,14 @@ export function brandEntryHref(tool: BrandEntryTool): string {
 export type BrandComposerTool = BrandEntryTool | 'mockups' | 'identity' | 'materials';
 export type BrandComposerContext = { label: string; placeholder: string };
 const BRAND_COMPOSER_CONTEXTS: Record<BrandComposerTool, BrandComposerContext> = {
-  complete: { label: 'Marca completa', placeholder: 'Descreva seu negócio e a marca que deseja criar…' },
-  logo: { label: 'Logo', placeholder: 'Descreva o estilo, cores ou ajustes do seu logo…' },
-  mockups: { label: 'Mockups', placeholder: 'Em quais materiais deseja aplicar sua marca?' },
-  website: { label: 'Site', placeholder: 'Descreva o site ou o ajuste que deseja fazer…' },
-  posts: { label: '15 postagens', placeholder: 'Qual campanha ou tema você deseja criar?' },
-  influencer: { label: 'Influencer IA', placeholder: 'Descreva o apresentador virtual e seu produto…' },
-  identity: { label: 'Identidade visual', placeholder: 'Descreva a direção visual ou os ajustes da marca…' },
-  materials: { label: 'Materiais gráficos', placeholder: 'Quais peças da marca você deseja criar?' },
+  complete: { label: 'Marca completa', placeholder: 'Como é o seu negócio?' },
+  logo: { label: 'Logo', placeholder: 'Estilo e cores do logo…' },
+  mockups: { label: 'Mockups', placeholder: 'Onde aplicar sua marca?' },
+  website: { label: 'Site', placeholder: 'Como será seu site?' },
+  posts: { label: '15 postagens', placeholder: 'Tema da campanha…' },
+  influencer: { label: 'Influencer IA', placeholder: 'Seu produto e influencer…' },
+  identity: { label: 'Identidade visual', placeholder: 'Direção visual da marca…' },
+  materials: { label: 'Materiais gráficos', placeholder: 'Quais peças deseja criar?' },
 };
 export function brandComposerContext(tool: BrandComposerTool): BrandComposerContext {
   return BRAND_COMPOSER_CONTEXTS[tool];
