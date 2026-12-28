@@ -62,6 +62,23 @@ beforeEach(() => {
 afterEach(cleanup);
 
 describe('Brand Studio segment selection and recovery', () => {
+  it('exposes creation tools with an accessible selected state without starting generation', async () => {
+    render(<BrandLaunchChatFlow embedded />);
+    const group = await screen.findByRole('group', { name: 'Escolha o que criar' });
+    const tools = within(group);
+    expect(tools.getByRole('button', { name: 'Marca completa' })).toHaveAttribute('aria-pressed', 'true');
+    expect(tools.queryByRole('button', { name: 'Influencer IA' })).not.toBeInTheDocument();
+    fireEvent.click(tools.getByRole('button', { name: 'Logo' }));
+    expect(tools.getByRole('button', { name: 'Logo' })).toHaveAttribute('aria-pressed', 'true');
+    expect(tools.getByRole('button', { name: 'Marca completa' })).toHaveAttribute('aria-pressed', 'false');
+    fireEvent.click(tools.getByRole('button', { name: 'Site' }));
+    expect(tools.getByRole('button', { name: 'Site' })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.website).not.toHaveBeenCalled();
+  });
+
   it('requests login before creating a visitor project and restores the direct briefing after authentication', async () => {
     const requireAuth = vi.fn();
     const { unmount } = render(<BrandLaunchChatFlow embedded requestedTool="posts" onRequireAuth={requireAuth} />);
