@@ -2351,7 +2351,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               <div className="ms-chat-hero" data-tour="composer">
                 {/* Direct creation shortcuts stay visible even on small screens. */}
                 {view === 'home' && (isVisible('brand-launch') || isVisible('studio') || isVisible('influencer')) && (
-                  <div role="group" aria-label="Ferramentas de criação" className="mx-auto mb-3 grid w-full max-w-3xl grid-cols-3 gap-2 px-1 lg:grid-cols-6">
+                  <div role="group" aria-label="Ferramentas de criação" className="mx-auto mb-3 flex w-full max-w-3xl flex-wrap gap-2 px-1">
                     {([
                       { label: 'Logo', hint: 'Criar um logo', Icon: PenTool, visible: isVisible('brand-launch'), action: () => openBrandTool('logo') },
                       { label: 'Mockups', hint: 'Escolher uma marca para criar mockups', Icon: Layers, visible: isVisible('brand-launch'), action: () => {
@@ -2366,7 +2366,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       { label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video, visible: isVisible('influencer'), action: openInfluencerInChat },
                     ]).filter(tool => tool.visible).map(({ label, hint, Icon, action }) => (
                       <button key={label} type="button" title={hint} onClick={action} disabled={routing || homeUploading}
-                        className="flex min-h-12 flex-col items-center justify-center gap-1.5 rounded-xl sm:flex-row border border-[var(--border-2)] bg-[var(--surface-2)] px-2 py-2.5 text-center text-xs sm:px-3 sm:text-left sm:text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 motion-safe:active:scale-[0.98] sm:justify-center">
+                        className="flex min-h-12 min-w-0 grow basis-[30%] flex-col items-center justify-center gap-1.5 rounded-xl sm:flex-row lg:basis-0 border border-[var(--border-2)] bg-[var(--surface-2)] px-2 py-2.5 text-center text-xs sm:px-3 sm:text-left sm:text-sm font-semibold text-foreground transition-colors hover:border-primary hover:bg-primary/10 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-primary disabled:opacity-50 motion-safe:active:scale-[0.98]">
                         <Icon size={19} strokeWidth={1.8} className="shrink-0 text-primary" aria-hidden="true" />
                         <span>{label}</span>
                       </button>
@@ -2747,7 +2747,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         { tool: 'website', title: 'Site profissional', description: 'Crie somente seu site', icon: ArrowRight },
                       ] as const).map(({ tool, title, description, icon: Icon }) => (
                         <button type="button" key={tool} className="ms-visual-studio-card" onClick={() => openBrandTool(tool)}>
-                          <div className="ms-photo-portrait" aria-hidden="true"><Icon size={30} /></div>
+                          <div className="ms-photo-portrait text-white" aria-hidden="true"><Icon size={30} /></div>
                           <div className="ms-visual-studio-meta"><strong>{title}</strong><span>{description}</span></div>
                           <ArrowRight size={15} className="ms-visual-studio-arrow" aria-hidden="true" />
                         </button>
