@@ -111,7 +111,9 @@ import {
   toggleSharedAlbumScene,
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
-import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, type PendingLookup } from '@/lib/chat/universal-intent';
+import { GoogleMcpPanel } from '@/components/connectors/google-mcp-panel';
+import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
+import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
@@ -335,6 +337,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     router.replace(`/space?view=${v}`);
   };
   const openBrandTool = (tool: 'complete' | 'posts' | 'website') => {
+    if (tool === 'website') { router.push('/templates'); return; }
     if (!isVisible('brand-launch')) return;
     // Navigate with both view and tool together. Opening optimistically first
     // briefly mounts the complete-brand flow with the previous URL.
@@ -537,7 +540,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
   const [dictating, setDictating] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
-  const [appsOpen, setAppsOpen] = useState(false);
+  const [appsOpen, setAppsOpen] = useState(() => searchParams.get('mcp_google') === '1');
+  const [requestedApp, setRequestedApp] = useState<ChatApp>();
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void };
   const recognitionRef = useRef<Recognition | null>(null);
@@ -1178,6 +1182,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
+    if (view === 'brand-launch' && brandLaunchPrompt.text.trim()) { addConversationMessage('assistant', 'Aguarde o comando anterior ser recebido pelo Brand Studio. Seu novo texto continua no campo de mensagem.'); return; }
     if (auth.state !== 'authenticated') {
       setQuickAuthOpen(true);
       return;
@@ -1189,6 +1194,39 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       `Analise os arquivos anexados (${homeAttachments.map((a) => a.name).join(', ')}) e me diga como posso usar ou melhorar este material.`;
     addConversationMessage('user', rawTrimmed || `📎 ${homeAttachments.map((a) => a.name).join(', ')}`);
     setFreeText('');
+
+    if (homeAttachments.length === 0) {
+      const app = detectChatApp(submittedText);
+      if (app) {
+        setPendingLookup(null);
+        setRequestedApp(app);
+        setAppsOpen(true);
+        addConversationMessage('assistant', 'Abra a central de Apps abaixo. A conexão é individual e precisa da sua autorização; nada será enviado ou publicado automaticamente.');
+        return;
+      }
+      if (isCancelCommand(submittedText)) {
+        setPendingLookup(null);
+        if (view === 'brand-launch') setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
+        else addConversationMessage('assistant', 'Pedido pendente cancelado. O que você gostaria de fazer agora?');
+        return;
+      }
+      if (isProjectHistoryCommand(submittedText) && isVisible('brand-launch')) {
+        setPendingLookup(null);
+        setView('brand-launch');
+        setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
+        return;
+      }
+      if (isPriceQuestion(submittedText) && /\b(site|website|hospedagem|brand|marca|logo|dom[ií]nio)\b/i.test(submittedText)) {
+        setPendingLookup(null);
+        addConversationMessage('assistant', 'A criação do site pelo editor de templates é gratuita. A hospedagem e o domínio são contratados separadamente; confira a oferta e a disponibilidade antes de pagar. Para outros materiais de marca, revise o preço mostrado na ferramenta antes de confirmar. Nenhuma criação foi iniciada.');
+        return;
+      }
+      if (view === 'home' && detectBrandChatActions(submittedText).length === 1 && detectBrandChatActions(submittedText)[0] === 'website' && !hasBrandContext(submittedText)) {
+        setPendingLookup(null);
+        router.push('/templates');
+        return;
+      }
+    }
 
     // Keep image attachments on the vision-capable path.
     const hasVisualAttachments = homeAttachments.some((a) => a.kind === 'image');
@@ -2251,6 +2289,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Criar Marca dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Criar Marca…</p></div>}>
                         <BrandLaunchWorkspace
+                          key={auth.userId ?? 'visitor'}
+                          ownerId={auth.userId ?? undefined}
                           embedded
                           requestedTool={searchParams.get('tool')}
                           externalPrompt={brandLaunchPrompt}
@@ -2341,7 +2381,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <div className="ms-chat-hero-tools is-minimal" data-mobile-expanded={mobileToolsOpen}>
                       <button type="button" className="ms-chat-icon-btn ms-mobile-tools-toggle" aria-label="Mais ferramentas" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(v => !v)}><Plus size={20}/></button>
                       <button type="button" className="ms-chat-icon-btn ms-mobile-voice" title="Ditado por voz (o navegador pode processar áudio externamente)" aria-label={dictating ? "Parar ditado" : "Ditar mensagem"} aria-pressed={dictating} disabled={routing} onClick={() => toggleDictation()}>{dictating ? <MicOff size={16}/> : <Mic size={16}/>}</button>
-                      <button type="button" className="ms-chat-icon-btn" aria-label="Apps" aria-expanded={appsOpen} onClick={() => setAppsOpen(v => !v)}><Plug size={16}/></button>
+                      <button type="button" className="ms-chat-icon-btn" aria-label="Apps" aria-expanded={appsOpen} onClick={() => { if (auth.state !== 'authenticated') { setQuickAuthOpen(true); return; } setRequestedApp(undefined); setAppsOpen(v => !v); }}><Plug size={16}/></button>
                       
                       <label
                         className="ms-chat-icon-btn ms-chat-tool-pill"
@@ -2396,7 +2436,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   </div>
                 </div>
 
-                {appsOpen && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><p className="mt-1 text-xs opacity-70">Integrações em preparação</p><div className="mt-3 grid grid-cols-2 gap-2">{["Higgsfield", "LoomaScale", "Canva", "ElevenLabs", "Google Drive", "WhatsApp Business", "Meta Ads", "n8n"].map(app => <div key={app} className="rounded-xl border p-3 text-sm"><strong>{app}</strong><p className="text-xs opacity-60">Em breve</p></div>)}</div></section>}
+                {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
                 {view === 'studio' && sharedSelection.selectedScenes.length > 0 && (
                   <div

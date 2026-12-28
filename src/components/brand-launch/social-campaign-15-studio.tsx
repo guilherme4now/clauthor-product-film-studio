@@ -97,10 +97,12 @@ export function SocialCampaign15Studio({
   projectId,
   dna,
   brandLogoUrl,
+  chatRequest,
 }: {
   projectId: string;
   dna: BrandDNA;
   brandLogoUrl?: string;
+  chatRequest?: { id: number; text: string };
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
@@ -137,6 +139,7 @@ export function SocialCampaign15Studio({
   const [collections, setCollections] = useState<BrandReferenceCollection[]>([]);
   const [selectedCollectionId, setSelectedCollectionId] = useState<string>('');
   const [businessFactsRaw, setBusinessFactsRaw] = useState('');
+  const [appliedChatRequest, setAppliedChatRequest] = useState<number | null>(null);
   const [consentForLibrary, setConsentForLibrary] = useState(false);
   const [viewMode, setViewMode] = useState<'matrix' | 'calendar'>('matrix');
 
@@ -789,6 +792,7 @@ export function SocialCampaign15Studio({
             </select>
           </label>
 
+          {chatRequest && appliedChatRequest !== chatRequest.id && <div className="col-span-full rounded-xl border border-white/15 bg-white/5 p-3 space-y-2"><p className="text-xs font-semibold">Pedido do chat</p><p className="text-sm whitespace-pre-wrap break-words">{chatRequest.text}</p><button type="button" className={btnGhost} disabled={!canEditDraft || batchRunning || Boolean(busyId)} onClick={() => { setCampaignTheme(chatRequest.text.slice(0, 180)); setAppliedChatRequest(chatRequest.id); }}>Usar como tema da campanha</button></div>}
           <label className="space-y-1 text-xs">
             <span className="text-white/65">Tema da campanha</span>
             <input

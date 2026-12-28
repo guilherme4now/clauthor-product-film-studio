@@ -35,11 +35,11 @@ import {
 
 const STATUS_META: Record<PluginStatus, { label: string; badgeClass: string }> = {
   configured: {
-    label: 'Configurado',
+    label: 'Verificado',
     badgeClass: 'border-emerald-400/30 bg-emerald-500/15 text-emerald-200',
   },
   available: {
-    label: 'Não configurado',
+    label: 'Integração pendente',
     badgeClass: 'border-white/15 bg-white/5 text-white/70',
   },
   disabled: {
@@ -58,7 +58,7 @@ const AUTH_LABEL: Record<ClauthorPlugin['authType'], string> = {
   none: 'Nativo / Aberto',
 };
 
-export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
+export function ConnectorHubPanel({ compact = false, hideGoogle = false }: { compact?: boolean; hideGoogle?: boolean }) {
   const listFn = useServerFn(listConnectorPluginsFn);
   const configureFn = useServerFn(configureConnectorPluginFn);
   const toggleFn = useServerFn(toggleConnectorPluginFn);
@@ -71,7 +71,6 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
   const [loading, setLoading] = useState(true);
   const [category, setCategory] = useState<'all' | PluginCategory>('all');
   const [editingPluginId, setEditingPluginId] = useState<string | null>(null);
-  const [credentialInput, setCredentialInput] = useState('');
   const [limitInput, setLimitInput] = useState('');
   const [selectedPermissions, setSelectedPermissions] = useState<string[]>([]);
   const [pendingApproval, setPendingApproval] = useState<{
@@ -87,14 +86,14 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
     try {
       setError('');
       const res = await listFn();
-      setPlugins(res.plugins as ClauthorPlugin[]);
+      setPlugins((res.plugins as ClauthorPlugin[]).filter(plugin => !hideGoogle || plugin.id !== 'google-drive'));
       setLogs(res.logs as PluginLogEntry[]);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Não foi possível carregar os conectores.');
     } finally {
       setLoading(false);
     }
-  }, [listFn]);
+  }, [listFn, hideGoogle]);
 
   useEffect(() => {
     void refresh();
@@ -112,7 +111,6 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
 
   const openEditor = (plugin: ClauthorPlugin) => {
     setEditingPluginId(plugin.id);
-    setCredentialInput('');
     setLimitInput(String(plugin.dailyLimit));
     setSelectedPermissions([...plugin.permissions]);
     setNotice('');
@@ -128,14 +126,12 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
       await configureFn({
         data: {
           pluginId: plugin.id,
-          credential: credentialInput.trim() || undefined,
           grantedPermissions: selectedPermissions,
           dailyLimit: Number.isFinite(parsedLimit) && parsedLimit >= 1 ? Math.round(parsedLimit) : undefined,
         },
       });
       setEditingPluginId(null);
-      setCredentialInput('');
-      setNotice(`Configuração de "${plugin.name}" salva com segurança no servidor.`);
+        setNotice(`Preferências de "${plugin.name}" salvas. Nenhuma conexão externa realizada.`);
       await refresh();
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao salvar configuração.');
@@ -396,27 +392,7 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
 
                 {isEditing && (
                   <div className="space-y-2.5 rounded-xl border border-white/15 bg-black/40 p-3 text-xs">
-                    {plugin.authType !== 'none' && (
-                      <div>
-                        <label className="mb-1 block text-[11px] text-white/70" htmlFor={`cred-${plugin.id}`}>
-                          Token / Chave API (salvo somente no servidor; nunca retornado ao navegador)
-                        </label>
-                        <input
-                          id={`cred-${plugin.id}`}
-                          type="password"
-                          autoComplete="off"
-                          placeholder={plugin.hasStoredCredentials ? '•••••••• (deixe em branco para manter)' : 'Cole a credencial aqui'}
-                          value={credentialInput}
-                          onChange={(e) => setCredentialInput(e.target.value)}
-                          className="w-full rounded-lg border border-white/15 bg-black/50 px-2.5 py-1.5 text-xs text-white placeholder:text-white/35"
-                        />
-                        {plugin.envVars.length > 0 && (
-                          <p className="mt-1 text-[10px] text-white/50">
-                            Ou via secrets do servidor: <code className="text-white/75">{plugin.envVars.join(', ')}</code>
-                          </p>
-                        )}
-                      </div>
-                    )}
+                    <p className="text-white/65">Este catálogo salva preferências. A conexão externa será disponibilizada quando seu adaptador estiver validado. Não informe senhas ou tokens aqui.</p>
 
                     <div>
                       <label className="mb-1 block text-[11px] text-white/70" htmlFor={`limit-${plugin.id}`}>
@@ -486,7 +462,7 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
                       <button
                         key={action.id}
                         type="button"
-                        disabled={isBusy}
+                        disabled={isBusy || plugin.status !== 'configured'}
                         onClick={() => void handleRunAction(plugin, action, false)}
                         title={action.description}
                         className={`inline-flex items-center gap-1 rounded-lg border px-2 py-1 text-[11px] transition disabled:opacity-50 ${
@@ -509,7 +485,7 @@ export function ConnectorHubPanel({ compact = false }: { compact?: boolean }) {
                     onClick={() => (isEditing ? setEditingPluginId(null) : openEditor(plugin))}
                     className="inline-flex items-center gap-1 rounded-lg border border-white/15 bg-white/[0.06] px-2.5 py-1 text-xs font-medium text-white hover:bg-white/10 disabled:opacity-50"
                   >
-                    <KeyRound size={12} /> {plugin.status === 'configured' ? 'Configurar' : 'Conectar'}
+                    <KeyRound size={12} /> Preferências
                   </button>
                   <button
                     type="button"

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { activeLookupTarget, detectBrandChatActions, detectUniversalIntent, resolveLookupFollowUp } from '@/lib/chat/universal-intent';
+import { activeLookupTarget, detectBrandChatActions, detectUniversalIntent, resolveLookupFollowUp, detectChatApp, namedBrandTarget, isChatQuestion, isContextualEdit, isProjectHistoryCommand } from '@/lib/chat/universal-intent';
 
 describe('universal chat actions', () => {
   it('opens a logo studio without interpreting an editing instruction as a new logo', () => {
@@ -52,5 +52,37 @@ describe('brand commands in natural language', () => {
     expect(detectBrandChatActions('Analise a marca Cedral, veja domínio, INPI e concorrentes')).toEqual(['research']);
     expect(detectBrandChatActions('Como criar uma influencer?')).toEqual([]);
     expect(detectBrandChatActions('Não crie uma influencer')).toEqual([]);
+  });
+});
+
+
+describe('safe conversational routing', () => {
+  it('keeps prices and instructional questions out of paid editors', () => {
+    expect(detectBrandChatActions('Quanto custa criar um site?')).toEqual([]);
+    expect(isChatQuestion('Quanto custa criar um site?')).toBe(true);
+    expect(detectBrandChatActions('Qual o valor para criar um logo?')).toEqual([]);
+  });
+  it('recognizes business brief and numbered naming requests', () => {
+    expect(detectBrandChatActions('Quero abrir um restaurante de sushi')).toContain('new_brand');
+    expect(detectBrandChatActions('Quero abrir um restaurante árabe')).toContain('new_brand');
+    expect(detectBrandChatActions('Me dê 8 nomes para uma hamburgueria')).toEqual(['names']);
+  });
+  it('prevents an app or editing command becoming a lookup target', () => {
+    expect(detectChatApp('Conecte meu Gmail')).toBe('gmail');
+    expect(detectChatApp('Confira meus e-mails')).toBe('gmail');
+    expect(detectChatApp('Conecte meu Google Drive')).toBe('drive');
+    expect(detectChatApp('Faça um agendamento no Google Calendar')).toBe('calendar');
+    expect(resolveLookupFollowUp('Conectar meu Gmail', 'both')).toEqual({ kind: 'other' });
+    expect(resolveLookupFollowUp('Troque a cor para verde', 'both')).toEqual({ kind: 'other' });
+    expect(isContextualEdit('Deixe o site mais minimalista')).toBe(true);
+    expect(isProjectHistoryCommand('Retome a marca criada ontem')).toBe(true);
+    expect(resolveLookupFollowUp('Hana Sushi', 'inpi')).toEqual({ kind: 'inpi', target: 'Hana Sushi' });
+  });
+  it('uses the named project, honors positive clauses after negation and retains album routing', () => {
+    expect(namedBrandTarget('Crie um logo para marca Hana Sushi')).toBe('Hana Sushi');
+    expect(namedBrandTarget('Crie uma marca completa chamada Hana Sushi e consulte seu INPI')).toBe('Hana Sushi');
+    expect(detectUniversalIntent('Não crie um logo, só consulte o domínio hana.com.br')).toEqual({ kind: 'domain', target: 'hana.com.br' });
+    expect(detectBrandChatActions('Não crie um logo, só consulte o domínio hana.com.br')).toEqual([]);
+    expect(detectUniversalIntent('Crie um álbum de 15 postagens de Natal para meu cachorro').kind).toBe('album');
   });
 });

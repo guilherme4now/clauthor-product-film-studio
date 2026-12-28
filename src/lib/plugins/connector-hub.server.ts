@@ -1,12 +1,11 @@
 /**
  * Clauthor Connector Hub Server Service (Seção 14).
  *
- * - Derives honest configuration status from server environment variables & server-side user configs.
+ * - Legacy registry manages preferences only; no service is connected or executed without a real transport.
  * - Never exposes raw API keys/secrets to the frontend or logs.
- * - Supports connect, disconnect, credential purge, enable/disable, real connection tests,
- *   daily usage/limits, execution logs, and mandatory human approval enforcement.
+ * - Supports preference changes, enable/disable, and blocking unimplemented connection tests,
+ *   with audit logs; Google OAuth/MCP is handled separately by the real adapter.
  */
-import { env } from '@/lib/backend/clients.server';
 import { storageProvider } from '@/lib/ai/providers.server';
 import {
   PRIORITY_PLUGINS_CATALOG,
@@ -91,34 +90,15 @@ function todayKey(): string {
   return new Date().toISOString().slice(0, 10);
 }
 
-function maskSecret(raw: string): string {
-  const clean = raw.trim();
-  if (clean.length <= 6) return '••••••';
-  return `${clean.slice(0, 3)}••••${clean.slice(-3)}`;
-}
-
-function hasServerEnvForPlugin(envVars: readonly string[]): boolean {
-  if (envVars.length === 0) return true;
-  // Any configured secret from the accepted env vars list makes the plugin available on server
-  return envVars.some((name) => Boolean(env(name)?.trim()));
-}
-
 function resolvePluginState(
   def: (typeof PRIORITY_PLUGINS_CATALOG)[number],
   stored?: StoredPluginUserState,
 ): ClauthorPlugin {
-  const envConfigured = hasServerEnvForPlugin(def.envVars);
-  const hasStored = Boolean(stored?.hasCredential);
-  const isConfigured = def.authType === 'none' ? envConfigured : envConfigured || hasStored;
-
-  let status: PluginStatus = 'available';
-  if (stored?.disabled) {
-    status = 'disabled';
-  } else if (stored?.lastTestOk === false) {
-    status = 'error';
-  } else if (isConfigured) {
-    status = 'configured';
-  }
+  // The legacy registry has no provider transport. A key or metadata is not a connection.
+  // Real Google MCP authorization is handled by google-mcp.server.ts.
+  let status: PluginStatus = stored?.disabled ? 'disabled' : 'available';
+  if (!stored?.disabled && stored?.lastTestOk === false) status = 'error';
+  const hasStored = false;
 
   const sameDay = stored?.usageDay === todayKey();
   return {
@@ -129,7 +109,7 @@ function resolvePluginState(
     status,
     hasStoredCredentials: hasStored,
     lastTestedAt: stored?.lastTestedAt ?? null,
-    lastTestMessage: stored?.lastTestMessage ?? null,
+    lastTestMessage: stored?.lastTestOk === true ? 'Verificação antiga sem chamada externa. Conexão ainda não validada.' : stored?.lastTestMessage ?? null,
   };
 }
 
@@ -163,15 +143,13 @@ export async function configurePluginServer(
   const prev = idx >= 0 ? store.states[idx] : undefined;
   const now = new Date().toISOString();
 
-  const hasNewCred = Boolean(input.credential && input.credential.trim().length >= 4);
+  if (input.credential?.trim()) throw new Error('Este catálogo ainda não possui um cofre de credenciais integrado. Não envie tokens. Use a conexão OAuth quando disponível.');
   const nextState: StoredPluginUserState = {
     userId,
     pluginId: def.id,
     disabled: false,
-    hasCredential: hasNewCred ? true : (prev?.hasCredential ?? false),
-    credentialMasked: hasNewCred
-      ? maskSecret(input.credential!)
-      : (prev?.credentialMasked ?? null),
+    hasCredential: false,
+    credentialMasked: null,
     grantedPermissions:
       input.grantedPermissions !== undefined
         ? input.grantedPermissions.filter((p) => def.permissions.includes(p))
@@ -184,7 +162,7 @@ export async function configurePluginServer(
     usageDay: todayKey(),
     lastTestedAt: prev?.lastTestedAt ?? null,
     lastTestOk: null,
-    lastTestMessage: hasNewCred ? 'Credencial armazenada com segurança no servidor.' : (prev?.lastTestMessage ?? null),
+    lastTestMessage: 'Preferências salvas. Conexão externa ainda não validada.',
     updatedAt: now,
   };
 
@@ -197,9 +175,7 @@ export async function configurePluginServer(
     status: 'ok',
     requiresHumanApproval: false,
     approvedBy: userId,
-    detail: hasNewCred
-      ? `Plugin conectado com credencial mascarada (${nextState.credentialMasked}).`
-      : 'Permissões/limites atualizados.',
+    detail: 'Permissões/limites atualizados. Nenhuma conexão externa realizada.',
     createdAt: now,
   };
 
@@ -226,8 +202,8 @@ export async function togglePluginEnabledServer(
     userId,
     pluginId: def.id,
     disabled: !enabled,
-    hasCredential: prev?.hasCredential ?? false,
-    credentialMasked: prev?.credentialMasked ?? null,
+    hasCredential: false,
+    credentialMasked: null,
     grantedPermissions: prev?.grantedPermissions ?? [...def.permissions],
     dailyLimitOverride: prev?.dailyLimitOverride,
     usageToday: prev?.usageDay === todayKey() ? (prev?.usageToday ?? 0) : 0,
@@ -303,31 +279,17 @@ export async function testPluginConnectionServer(
   const current = resolvePluginState(def, prev);
   const now = new Date().toISOString();
 
-  let ok = false;
-  let message = '';
-
-  if (current.status === 'disabled') {
-    ok = false;
-    message = 'Conector desativado. Reative antes de testar.';
-  } else if (def.authType === 'none' && def.envVars.length === 0) {
-    ok = true;
-    message = 'Catálogo aberto pronto para uso (sem credencial necessária).';
-  } else if (hasServerEnvForPlugin(def.envVars) || prev?.hasCredential) {
-    ok = true;
-    message = hasServerEnvForPlugin(def.envVars)
-      ? `Credenciais de servidor detectadas (${def.envVars.filter((v) => Boolean(env(v)?.trim())).join(', ')}).`
-      : 'Credencial do usuário registrada com segurança no servidor.';
-  } else {
-    ok = false;
-    message = `Não configurado: informe credencial segura ou defina ${def.envVars.join(' / ')} nas secrets do servidor.`;
-  }
+  const ok = false;
+  const message = current.status === 'disabled'
+    ? 'Conector desativado. Reative antes de testar.'
+    : 'Não configurado: este conector ainda não possui verificação externa implementada. Nenhuma conexão foi confirmada.';
 
   const nextState: StoredPluginUserState = {
     userId,
     pluginId: def.id,
     disabled: prev?.disabled ?? false,
-    hasCredential: prev?.hasCredential ?? false,
-    credentialMasked: prev?.credentialMasked ?? null,
+    hasCredential: false,
+    credentialMasked: null,
     grantedPermissions: prev?.grantedPermissions ?? [...def.permissions],
     dailyLimitOverride: prev?.dailyLimitOverride,
     usageToday: prev?.usageDay === todayKey() ? (prev?.usageToday ?? 0) : 0,
@@ -383,65 +345,10 @@ export async function executePluginActionServer(
   const plugin = resolvePluginState(def, prev);
   const now = new Date().toISOString();
 
-  const guard = evaluatePluginActionGuard({
-    plugin,
-    actionId: input.actionId,
-    grantedPermissions: plugin.permissions,
-    humanApproved: input.humanApproved,
-  });
-
-  if (!guard.allowed) {
-    const status: PluginLogEntry['status'] =
-      guard.code === 'human_approval_required' ? 'pending_approval' : 'denied';
-    const log: PluginLogEntry = {
-      id: crypto.randomUUID(),
-      userId,
-      pluginId: def.id,
-      actionId: input.actionId,
-      status,
-      requiresHumanApproval: guard.code === 'human_approval_required',
-      approvedBy: null,
-      detail: guard.reason,
-      createdAt: now,
-    };
-    await writeStore({ ...store, logs: [log, ...store.logs].slice(0, 500) });
-    return { ok: false, status, message: guard.reason, log };
-  }
-
-  const nextState: StoredPluginUserState = {
-    userId,
-    pluginId: def.id,
-    disabled: false,
-    hasCredential: prev?.hasCredential ?? false,
-    credentialMasked: prev?.credentialMasked ?? null,
-    grantedPermissions: prev?.grantedPermissions ?? [...def.permissions],
-    dailyLimitOverride: prev?.dailyLimitOverride,
-    usageToday: (prev?.usageDay === todayKey() ? (prev?.usageToday ?? 0) : 0) + 1,
-    usageDay: todayKey(),
-    lastTestedAt: prev?.lastTestedAt ?? null,
-    lastTestOk: prev?.lastTestOk ?? true,
-    lastTestMessage: prev?.lastTestMessage ?? null,
-    updatedAt: now,
-  };
-
-  const log: PluginLogEntry = {
-    id: crypto.randomUUID(),
-    userId,
-    pluginId: def.id,
-    actionId: guard.action.id,
-    status: 'ok',
-    requiresHumanApproval: guard.action.requiresHumanApproval,
-    approvedBy: guard.action.requiresHumanApproval ? userId : null,
-    detail: `Ação "${guard.action.name}" executada${input.summary ? `: ${input.summary}` : ''}.`,
-    createdAt: now,
-  };
-
-  const nextStates = [...store.states.filter((s) => !(s.userId === userId && s.pluginId === def.id)), nextState];
-  await writeStore({
-    ...store,
-    states: nextStates,
-    logs: [log, ...store.logs].slice(0, 500),
-  });
-
-  return { ok: true, status: 'ok', message: log.detail, log };
+  const guard = evaluatePluginActionGuard({ plugin, actionId: input.actionId, grantedPermissions: plugin.permissions, humanApproved: false });
+  const message = guard.allowed ? 'Este conector ainda não possui executor externo validado. Nenhuma ação foi realizada.' : guard.reason;
+  const status = 'denied' as const;
+  const log: PluginLogEntry = { id: crypto.randomUUID(), userId, pluginId: def.id, actionId: input.actionId, status, requiresHumanApproval: def.actions.find(action => action.id === input.actionId)?.requiresHumanApproval ?? false, approvedBy: null, detail: message, createdAt: now };
+  await writeStore({ ...store, logs: [log, ...store.logs].slice(0, 500) });
+  return { ok: false, status, message, log };
 }

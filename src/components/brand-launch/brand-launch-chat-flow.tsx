@@ -88,7 +88,7 @@ import { LogoStudioPanel } from './logo-studio-panel';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { SocialCampaign15Studio } from './social-campaign-15-studio';
 import { BrandInfluencerPanel } from './brand-influencer-panel';
-import { BRAND_ACTION_LABELS, activeLookupTarget, detectBrandChatActions, isLookupIntent, normalizeChatCommand, resolveLookupFollowUp, type BrandChatAction, type LookupIntent } from '@/lib/chat/universal-intent';
+import { BRAND_ACTION_LABELS, activeLookupTarget, detectBrandChatActions, isLookupIntent, namedBrandTarget, isContextualEdit, isProjectHistoryCommand, isCancelCommand, isChatQuestion, isPriceQuestion, normalizeChatCommand, resolveLookupFollowUp, type BrandChatAction, type LookupIntent } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
@@ -189,6 +189,7 @@ function downloadFile(content: string, filename: string, mime: string) {
 
 type BrandLaunchChatFlowProps = {
   embedded?: boolean;
+  ownerId?: string;
   requestedTool?: string | null;
   externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' };
   onClose?: () => void;
@@ -203,7 +204,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, influencerEnabled = false, onCreditsChange }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -316,6 +317,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
   }, [requestedTool, chooseEntryTool]);
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
   const [artPrompt, setArtPrompt] = useState('');
+  const [campaignRequest, setCampaignRequest] = useState<{ projectId: string; text: string; id: number } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [regenMockupId, setRegenMockupId] = useState<string | null>(null);
@@ -398,6 +400,27 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
   useEffect(() => {
     void loadHistory();
   }, [loadHistory]);
+  const restoredOwner = useRef<string | undefined>(undefined);
+  useEffect(() => {
+    if (!ownerId || restoredOwner.current === ownerId) return;
+    restoredOwner.current = ownerId;
+    if (requestedTool || externalPrompt?.text.trim() || activeRunRef.current) return;
+    let saved: { id?: string; category?: typeof studioCategory } | null = null;
+    try { saved = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) || 'null'); } catch { return; }
+    if (!saved?.id || typeof saved.id !== 'string') return;
+    const id = saved.id;
+    setRunId(id);
+    setBusyLabel('Recuperando seu projeto…');
+    if (saved.category && ['marca','identidade','materiais','artes','mockups','website', ...(influencerEnabled ? ['influencer'] : [])].includes(saved.category)) setStudioCategory(saved.category);
+    void refreshRun(id).catch(() => {
+      if (activeRunRef.current === id) { setRunId(null); setData(null); setHistoryOpen(true); setError('Não foi possível retomar o projeto. Escolha uma marca no histórico.'); }
+    }).finally(() => setBusyLabel(null));
+  }, [ownerId, requestedTool, externalPrompt, refreshRun, setRunId, influencerEnabled]);
+  useEffect(() => {
+    if (!ownerId || !runId || data?.run.id !== runId) return;
+    try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: runId, category: studioCategory })); } catch { /* storage disabled */ }
+  }, [ownerId, runId, data?.run.id, studioCategory]);
+
 
   // Anchor cleanly at the TOP of the Brand Creation Center when a brand is ready — never jump to the bottom of the chat
   const approvedIdForScroll = data?.names.find((n) => n.approved)?.id ?? null;
@@ -604,13 +627,14 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       }
       return;
     }
-    if (target && (!activeName || normalizeChatCommand(target) !== normalizeChatCommand(activeName))) {
+    if (runId && target && (!activeName || normalizeChatCommand(target) !== normalizeChatCommand(activeName))) {
       setNotice('Escolha o projeto da marca ' + target + ' antes de criar ou editar materiais. Nenhum outro projeto será alterado.');
       setAdvancedMode(false);
       setHistoryOpen(true);
       return;
     }
     if (action === 'logo' && !runId) {
+      if (target) setDirectName(target);
       setAdvancedMode(false);
       setStartMode('direct_name');
       setLogoOnly(true);
@@ -619,8 +643,9 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       setNotice('Informe o nome da marca e confirme para gerar somente o logo.');
       return;
     }
-    if (!runId && !target && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer')) {
+    if (!runId && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer')) {
       chooseEntryTool(action === 'monthly' ? 'posts' : action);
+      if (target) setDirectName(target);
       setDirectSegment(text.slice(0, 400));
       setNotice('Informe a marca para abrir somente a ferramenta solicitada.');
       return;
@@ -651,8 +676,8 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
         setEntryTool('posts');
         setLogoOnly(false);
         setStudioCategory('artes');
-        if (action === 'posts') setArtPrompt(text.slice(0, 600));
-        setNotice(action === 'monthly' ? 'Use a campanha de 15 artes para planejar o próximo período. Revise o pedido e o histórico antes de gerar; não há agendamento automático.' : 'Abra a campanha de 15 artes ou o gerador de arte individual e confirme sua criação.');
+        if (data.project) setCampaignRequest(previous => ({ projectId: data.project!.id, text: text.slice(0, 600), id: (previous?.id ?? 0) + 1 }));
+        setNotice(action === 'monthly' ? 'Use a campanha de 15 artes para planejar o próximo período. Revise o pedido e o histórico antes de gerar; não há agendamento automático.' : 'Seu pedido foi encaminhado à campanha de 15 artes. Revise o tema e confirme antes de gerar.');
         return;
       }
     }
@@ -699,8 +724,12 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       }
       setInput('');
       setNotice('');
+      if (isCancelCommand(text)) { setLookupPending(null); setChatPlan(null); reply('Pedido pendente cancelado. Projetos salvos e materiais existentes foram preservados.'); return; }
+      if (isProjectHistoryCommand(text)) { setLookupPending(null); setChatPlan(null); setHistoryOpen(true); setAdvancedMode(false); reply('Escolha uma marca no histórico para continuar exatamente no projeto correto.'); return; }
+      if (isChatQuestion(text)) { setLookupPending(null); setChatPlan(null); reply(isPriceQuestion(text) ? 'Consulte o valor exibido em cada ferramenta antes de confirmar. Nenhuma geração foi iniciada. A criação no editor de templates é gratuita; hospedagem e domínio são separados.' : 'Posso preparar seu projeto e explicar as etapas sem iniciar uma geração. Escolha logo, campanha, site ou influencer para ver o fluxo antes de confirmar.'); return; }
       const parsed = resolveLookupFollowUp(text, lookupPending?.intent ?? null);
       const actions = detectBrandChatActions(text);
+      if (!actions.length && isContextualEdit(text) && data?.website && studioCategory === 'website') actions.push('edit_website');
       if (mode && !actions.includes(mode)) actions.push(mode);
       if (isLookupIntent(parsed)) {
         const isFollowUp = lookupPending && parsed.kind === lookupPending.intent.kind && !isLookupIntent(resolveLookupFollowUp(text, null));
@@ -734,12 +763,13 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
       setLookupPending(null);
       setChatPlan(null);
       if (actions.length) {
-        const target = actions.includes('new_brand') ? undefined : data?.names.find(n => n.approved)?.name;
+        const target = actions.includes('new_brand') ? undefined : namedBrandTarget(text) ?? data?.names.find(n => n.approved)?.name;
         setChatPlan({ actions, text, target });
         if (actions.length === 1 && actions[0] !== 'research') openBrandAction(actions[0], text, target);
         else reply('Entendi seu pedido. Escolha a próxima etapa abaixo. Nenhuma criação foi iniciada.');
         return;
       }
+      if (isContextualEdit(text)) { reply('Qual material você quer editar? Abra o logo, o site ou a campanha da marca e confirme a alteração no editor. Nenhuma alteração foi aplicada.'); return; }
       // Free text is a draft, never automatic naming or a paid website edit.
       if (!data && !runId && !/^\s*(como|o que|qual|explique|nao|cancelar|pare|voltar|obrigad[oa]|sim)\b/.test(normalizeChatCommand(text))) {
         setAdvancedMode(false);
@@ -765,11 +795,11 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
   );
 
   useEffect(() => {
-    if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim()) return;
+    if (!externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim() || busyLabel || chatBusy) return;
     lastExternalPromptId.current = externalPrompt.id;
     onPromptConsumed?.(externalPrompt.id);
     void submitPromptText(externalPrompt.text, externalPrompt.mode);
-  }, [externalPrompt, submitPromptText, onPromptConsumed]);
+  }, [externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy]);
 
   const chatCommandPanel = (chatPlan || chatBusy || chatReply || lookupPending) && (
     <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-sm" aria-label="Assistente da marca">
@@ -2366,6 +2396,7 @@ export function BrandLaunchChatFlow({ embedded = false, requestedTool, externalP
                       <SocialCampaign15Studio
                         key={data.project.id}
                         projectId={data.project.id}
+                        chatRequest={campaignRequest?.projectId === data.project.id ? campaignRequest : undefined}
                         dna={data.brandDna}
                         brandLogoUrl={data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
                       />

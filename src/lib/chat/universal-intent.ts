@@ -16,20 +16,48 @@ const action = /\b(quero|preciso|criar|crie|fazer|faca|gerar|gere|abrir|abra|ver
 export function extractDomain(text: string): string | undefined {
   return text.match(/\b(?:www\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z]{2,15}){1,2})\b/i)?.[1]?.toLowerCase();
 }
-function namedTarget(text: string): string | undefined {
-  const quoted = text.match(/["“”']([^"“”']{2,60})["“”']/)?.[1];
-  const after = text.match(/\b(?:marca|nome)\s+(?:chamad[ao]\s+)?([^?!.;\n]{2,90})/i)?.[1];
+export function namedBrandTarget(text: string): string | undefined {
+  const quoted = text.match(/(?:marca|nome|inpi|dom[ií]nio)\s+(?:(?:chamad[ao]|de|do|da|para)\s+)?["“”']([^"“”']{2,60})["“”']/i)?.[1];
+  const after = text.match(/\b(?:marca|nome)\s+(?:(?:completa|nova)\s+)?(?:chamad[ao]\s+)?([^?!.;\n]{2,90})/i)?.[1];
   const afterLookup = text.match(/\b(?:dom[ií]nio|inpi|impi)\s+(?:de|do|da|para)\s+([^?!.;\n]{2,90})/i)?.[1];
   const target = (quoted ?? after ?? afterLookup)?.trim()
-    .split(/[,;]|\s+(?:no|na)\s+INPI\b|\s+se\b|\s+e\s+(?:(?:o|a|os|as)\s+)?(?:dom[ií]nios?|domibio|inpi|impi|concorrentes?|pesquis[ae]r?|verifi\w*|crie|criar|gere|gerar|site|logo|postagens?|influencer|infleuncer)\b/i)[0]?.trim();
-  return target && !/^(minha|meu|uma|um|essa|esta|esse|este|atual|registrada|dispon[ií]vel|tem|se|no|na|de|do|da|para|e|dom[ií]nio|inpi|crie|gere|analise|veja)(\s|$)/i.test(target) ? target.slice(0, 60) : undefined;
+    .split(/[,;]|\s+(?:no|na)\s+INPI\b|\s+se\b|\s+e\s+(?:(?:o|a|os|as)\s+)?(?:dom[ií]nios?|domibio|inpi|impi|concorrentes?|pesquis[ae]r?|consult\w*|verifi\w*|crie|criar|gere|gerar|site|logo|postagens?|influencer|infleuncer)\b/i)[0]?.trim();
+  return target && !/^(minha|meu|uma|um|essa|esta|esse|este|atual|com|para|que|deve|registrada|dispon[ií]vel|tem|se|no|na|de|do|da|para|e|dom[ií]nio|inpi|crie|gere|analise|veja)(\s|$)/i.test(target) ? target.slice(0, 60) : undefined;
 }
 export function isLookupIntent(intent: UniversalIntent): intent is LookupIntent {
   return intent.kind === 'domain' || intent.kind === 'inpi' || intent.kind === 'both';
 }
-const instructional = (clean: string) => /^\s*(como|o que|qual a diferenca|explique|por que|nao\s+(?:quero|preciso|gere|gerar|crie|criar|faca|fazer|consulte|consultar|pesquise|verifique))\b/.test(clean);
+export const isPriceQuestion = (text: string) => /^\s*(?:quanto(?: custa| vou pagar| fica| cobrar)|qual(?: e)? (?:o (?:preco|valor|custo)|a (?:mensalidade|taxa))|tem custo|e gratis)\b/.test(normalize(text));
+export const isChatQuestion = (text: string) => isPriceQuestion(text) || /^\s*(quanto tempo|como funciona|posso|consigo)\b/.test(normalize(text));
+const instructional = (clean: string) => isChatQuestion(clean) || /^\s*(como|o que|qual a diferenca|explique|por que|nao\s+(?:quero|preciso|gere|gerar|crie|criar|faca|fazer|consulte|consultar|pesquise|verifique))\b/.test(clean);
+function positiveCommand(text: string): string {
+  if (!/^\s*nao\b/.test(normalize(text))) return text;
+  return text.match(/[,;]\s*(?:(?:mas|s[oó]|apenas)\s+)*(?=(?:consulte|verifique|pesquise|analise|crie|gere|abra)\b)(.+)/i)?.[1] ?? text;
+}
+export type ChatApp = 'gmail' | 'drive' | 'calendar' | 'other';
+export function detectChatApp(text: string): ChatApp | undefined {
+  const clean = normalize(text);
+  if (instructional(clean)) return undefined;
+  const route = /\b(conect\w*|integr\w*|sincroniz\w*|autoriza\w*|leit\w*|leia|ler|confira|consult\w*|ver|mostre|pesquis\w*|busc\w*|envie|enviar|responda|respond\w*|salve|salvar|agend\w*|abra|acesse|quero|meus|minhas)\b/.test(clean);
+  if (!route && !/^(gmail|google drive|google agenda|google calendar|apps|plugins|mcp|integracoes)$/.test(clean.trim())) return undefined;
+  if (/\b(gmail|e-mails?|emails?|caixa de entrada)\b/.test(clean)) return 'gmail';
+  if (/\b(google drive|drive)\b/.test(clean)) return 'drive';
+  if (/\b(google (?:agenda|calendar)|agenda|calendar)\b/.test(clean)) return 'calendar';
+  if (/\b(?:conect\w*|integr\w*|sincroniz\w*|autoriza\w*|abra|acesse)\b/.test(clean) && /\b(google|canva|figma|github|whatsapp|n8n|mercado pago|elevenlabs)\b/.test(clean) || /^(?:apps|plugins|mcp|integracoes)$/.test(clean.trim())) return 'other';
+  return undefined;
+}
+export function isProjectHistoryCommand(text: string): boolean {
+  return /\b(meus projetos|minhas marcas|historico (?:de|das) marcas|marca (?:de ontem|criada ontem)|retom\w* (?:minha|meu|a|o) (?:marca|projeto))\b/.test(normalize(text));
+}
+export function isContextualEdit(text: string): boolean {
+  return !instructional(normalize(text)) && /\b(edite|edita|altere|alterar|troque|trocar|mude|mudar|ajuste|deixe|melhore|refine|faz (?:ela|ele)|faca (?:ela|ele))\b/.test(normalize(text));
+}
+export function isCancelCommand(text: string): boolean { return /^(?:cancelar|cancele|pare|esquece|deixa pra la)[.!]?$/i.test(normalize(text).trim()); }
 export function detectUniversalIntent(text: string): UniversalIntent {
   const clean = normalize(text);
+  // A negated first clause must not suppress an explicit, positive second request.
+  const positive = positiveCommand(text);
+  if (positive !== text) return detectUniversalIntent(positive);
   const asks = action.test(clean);
   const short = clean.trim().replace(/[.!?]+$/, '');
   if (/^(logo|logotipo|logomarca)$/.test(short)) return { kind: 'logo' };
@@ -41,10 +69,10 @@ export function detectUniversalIntent(text: string): UniversalIntent {
   const hasDomain = /\bdominios?\b/.test(clean) || Boolean(extractDomain(text));
   if (!educational && (lookup || (hasInpi && /\bdominios?\b/.test(clean))) && hasInpi && hasDomain) {
     const domainTarget = extractDomain(text);
-    return { kind: 'both', target: namedTarget(text), ...(domainTarget ? { domainTarget } : {}) };
+    return { kind: 'both', target: namedBrandTarget(text), ...(domainTarget ? { domainTarget } : {}) };
   }
-  if (!educational && lookup && hasInpi) return { kind: 'inpi', target: namedTarget(text) };
-  if (!educational && lookup && hasDomain && (!/https?:\/\//.test(text) || /\bdominios?\b/.test(clean))) return { kind: 'domain', target: extractDomain(text) ?? namedTarget(text) };
+  if (!educational && lookup && hasInpi) return { kind: 'inpi', target: namedBrandTarget(text) };
+  if (!educational && lookup && hasDomain && (!/https?:\/\//.test(text) || /\bdominios?\b/.test(clean))) return { kind: 'domain', target: extractDomain(text) ?? namedBrandTarget(text) };
   if (!educational && asks && /\b(logos?|logotipo|logomarca)\b/.test(clean) && !/\b(edite|editar|altere|alterar|troque|mude|refinar|refine|site|website|post|arte|video|album|mockup)\b/.test(clean)) return { kind: 'logo' };
   const album = /\b(album|albuns|ensaio)\b/.test(clean);
   if (!educational && album && (asks || /^(album|ensaio)\b/.test(clean))) {
@@ -60,7 +88,7 @@ export function resolveLookupFollowUp(text: string, pending: PendingLookup): Uni
   const explicit = detectUniversalIntent(text);
   if (explicit.kind !== 'other' || !pending) return explicit;
   const target = text.trim();
-  if (target.length < 2 || target.length > 60 || /[?!\n]/.test(target) || action.test(normalize(target)) || instructional(normalize(target)) || /^(sim|nao|cancelar|pare|voltar|obrigad[oa])$/i.test(normalize(target))) return explicit;
+  if (detectChatApp(target) || isProjectHistoryCommand(target) || isContextualEdit(target) || isCancelCommand(target) || detectBrandChatActions(target).length > 0 || target.length < 2 || target.length > 60 || /[?!\n]/.test(target) || action.test(normalize(target)) || instructional(normalize(target)) || /^(sim|nao|cancelar|pare|voltar|obrigad[oa])$/i.test(normalize(target))) return explicit;
   const kind = typeof pending === 'string' ? pending : pending.kind;
   if (kind !== 'domain' && extractDomain(target)) return explicit;
   const domainTarget = typeof pending === 'object' ? pending.domainTarget : undefined;
@@ -75,14 +103,17 @@ export const BRAND_ACTION_LABELS: Record<BrandChatAction, string> = {
   dna: 'Brand DNA', brandbook: 'Manual da marca', research: 'Pesquisar concorrentes',
 };
 export function detectBrandChatActions(text: string): BrandChatAction[] {
+  const positive = positiveCommand(text);
+  if (positive !== text) return detectBrandChatActions(positive);
   const clean = normalize(text);
-  if (instructional(clean)) return [];
+  if (instructional(clean) || detectChatApp(text)) return [];
   const actions: BrandChatAction[] = [];
   const add = (type: BrandChatAction, match: boolean) => { if (match) actions.push(type); };
-  const wants = /\b(cri\w*|ger\w*|fac[ao]|fazer|quero|mont\w*|desenvolv\w*|edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|melhor\w*|revise|refin\w*|abr\w*|veja|mostre|planej\w*|sugir\w*|lanc\w*)\b/.test(clean);
+  const wants = /\b(cri\w*|ger\w*|fac[ao]|fazer|quero|mont\w*|desenvolv\w*|edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|melhor\w*|revise|refin\w*|abr\w*|veja|mostre|planej\w*|sugir\w*|lanc\w*|me de|deixe|troqu\w*|troc\w*|coloque|public\w*)\b/.test(clean);
   const edit = /\b(edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|troqu\w*|troc\w*)\b/.test(clean);
   const site = /\b(site|website|landing page|pagina)\b/.test(clean);
-  add('new_brand', /\b(criar|crie|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:uma\s+)?(?:nova\s+)?marca\b/.test(clean));
+  const businessBrief = /\b(?:quero|pretendo|vou|preciso)\s+(?:abrir|montar|criar|lancar|ter)\s+(?:um|uma|meu|minha)\s+(?:restaurante|cafeteria|padaria|loja|clinica|barbearia|hamburgueria|pizzaria|empresa|negocio|academia|salao|escritorio|pet shop|mercado)\b/.test(clean);
+  add('new_brand', businessBrief || /\b(criar|crie|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:uma\s+)?(?:nova\s+)?marca\b/.test(clean));
   add('names', (wants || /\b(novos|outros|mais) nomes\b/.test(clean)) && /\b(nomes?|naming)\b/.test(clean) && !isLookupIntent(detectUniversalIntent(text)));
   add('logo', !(site && edit) && (wants || /^(logo|logotipo|logomarca)$/.test(clean)) && /\b(logos?|logotipo|logomarca)\b/.test(clean));
   add('identity', wants && /\b(identidade visual|paleta|tipografia)\b/.test(clean));
