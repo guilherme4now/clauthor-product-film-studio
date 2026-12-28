@@ -1,3 +1,5 @@
+import { buildSocialCampaignDownload } from '@/lib/branding/social-campaign-download';
+import { downloadZipArchive } from '@/lib/studio/zip-export';
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -93,7 +95,17 @@ function readSavedReferenceSummary(projectId: string): string {
   }
 }
 
-export function SocialCampaign15Studio({
+// Remount project-scoped state (including private reference photos) when switching brands.
+export function SocialCampaign15Studio(props: {
+  projectId: string;
+  dna: BrandDNA;
+  brandLogoUrl?: string;
+  chatRequest?: { id: number; text: string };
+}) {
+  return <SocialCampaign15StudioSession key={props.projectId} {...props} />;
+}
+
+function SocialCampaign15StudioSession({
   projectId,
   dna,
   brandLogoUrl,
@@ -133,6 +145,7 @@ export function SocialCampaign15Studio({
   );
   const [channelPreset, setChannelPreset] = useState<CampaignChannelPreset>('all');
   const artQuantity = 15;
+  const [campaignPhoto, setCampaignPhoto] = useState<string>();
   const [customerPhotos, setCustomerPhotos] = useState<Record<string, string>>({});
   const [toneOfVoice, setToneOfVoice] = useState<SocialToneOfVoice>('premium');
   const [includeHashtags, setIncludeHashtags] = useState(true);
@@ -172,6 +185,8 @@ export function SocialCampaign15Studio({
   const [editCommands, setEditCommands] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [downloadingCampaign, setDownloadingCampaign] = useState(false);
+  const downloadInFlight = useRef(false);
   const [research, setResearch] = useState<SocialCampaignDraft['research']>();
 
   useEffect(() => {
@@ -352,35 +367,34 @@ export function SocialCampaign15Studio({
     [entitlement, projectId, variationCounts],
   );
 
+  const mergeItemPatch = (item: SocialCampaignPostItem, patch: Partial<SocialCampaignPostItem>): SocialCampaignPostItem => {
+    const changed = Object.entries(patch).some(([key, value]) =>
+      key !== 'approvalStatus' && key !== 'consistencyReport' && key !== 'brandAdherenceScore' &&
+      item[key as keyof SocialCampaignPostItem] !== value);
+    const merged = { ...item, ...patch, ...(changed ? { approvalStatus: 'pending' as const } : {}) };
+    const report = patch.consistencyReport ?? evaluateBrandConsistency({
+      dna,
+      usedColors: dna.colorPalette.map((c) => c.hex),
+      backgroundColor: dna.colors?.background || dna.colorPalette[1]?.hex,
+      textColor: dna.colors?.text || dna.colorPalette[0]?.hex,
+      usedFonts: [dna.typography.headings, dna.typography.body],
+      hasLogo: Boolean(brandLogoUrl),
+      format: merged.format,
+      artText: [merged.artText, merged.subtitle].join(' '),
+      captionText: [merged.caption, merged.cta, merged.hook, merged.shortVariation, merged.storyVariation, ...merged.hashtags].join(' '),
+      visualDirectionUsed: effectiveVisualDirection || dna.visualDirection,
+      knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
+    });
+    return {
+      ...merged,
+      approvalStatus: merged.approvalStatus === 'approved' && (!merged.imageUrl || !report.passed) ? 'pending' : merged.approvalStatus,
+      brandAdherenceScore: report.score,
+      consistencyReport: report,
+    };
+  };
+
   const updateItem = (id: string, patch: Partial<SocialCampaignPostItem>, expected?: SocialCampaignPostItem) => {
-    setItems((prev) =>
-      prev.map((item) => {
-        if (item.id !== id || (expected && item !== expected)) return item;
-        const changed = Object.entries(patch).some(([key, value]) =>
-          key !== 'approvalStatus' && key !== 'consistencyReport' && key !== 'brandAdherenceScore' &&
-          item[key as keyof SocialCampaignPostItem] !== value);
-        const merged = { ...item, ...patch, ...(changed ? { approvalStatus: 'pending' as const } : {}) };
-        const report = patch.consistencyReport ?? evaluateBrandConsistency({
-          dna,
-          usedColors: dna.colorPalette.map((c) => c.hex),
-          backgroundColor: dna.colors?.background || dna.colorPalette[1]?.hex,
-          textColor: dna.colors?.text || dna.colorPalette[0]?.hex,
-          usedFonts: [dna.typography.headings, dna.typography.body],
-          hasLogo: Boolean(brandLogoUrl),
-          format: merged.format,
-          artText: [merged.artText, merged.subtitle].join(' '),
-          captionText: [merged.caption, merged.cta, merged.hook, merged.shortVariation, merged.storyVariation, ...merged.hashtags].join(' '),
-          visualDirectionUsed: effectiveVisualDirection || dna.visualDirection,
-          knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
-        });
-        return {
-          ...merged,
-          approvalStatus: merged.approvalStatus === 'approved' && (!merged.imageUrl || !report.passed) ? 'pending' : merged.approvalStatus,
-          brandAdherenceScore: report.score,
-          consistencyReport: report,
-        };
-      }),
-    );
+    setItems(prev => prev.map(item => item.id !== id || (expected && item !== expected) ? item : mergeItemPatch(item, patch)));
   };
 
   const handleDuplicateItem = (source: SocialCampaignPostItem) => {
@@ -400,7 +414,7 @@ export function SocialCampaign15Studio({
     setNotice(`Arte #${source.index} duplicada como #${copy.index} (0 créditos).`);
   };
 
-  const selectCustomerPhoto = async (id: string, file?: File) => {
+  const selectCustomerPhoto = async (id: string | null, file?: File) => {
     if (!file) return;
     if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 5 * 1024 * 1024) {
       setError('Escolha uma imagem JPG, PNG ou WebP de até 5 MB.');
@@ -413,7 +427,9 @@ export function SocialCampaign15Studio({
         reader.onerror = () => reject(new Error('Não foi possível ler a imagem.'));
         reader.readAsDataURL(file);
       });
-      setCustomerPhotos(current => ({ ...current, [id]: dataUrl }));
+      if (!mounted.current) return;
+      if (id === null) setCampaignPhoto(dataUrl);
+      else setCustomerPhotos(current => ({ ...current, [id]: dataUrl }));
       setError('');
     } catch {
       setError('Não foi possível abrir a foto. Tente outro arquivo.');
@@ -461,7 +477,7 @@ export function SocialCampaign15Studio({
             : item.referenceAssetId ? [item.referenceAssetId] : undefined,
           editInstruction,
           sourceAssetId: editInstruction ? item.generatedAssetId ?? undefined : undefined,
-          clientReferenceImageDataUrl: editInstruction ? undefined : customerPhotos[item.id],
+          clientReferenceImageDataUrl: editInstruction ? undefined : (customerPhotos[item.id] ?? campaignPhoto),
           knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
           forceNewGeneration: isRegeneration,
           isVariation: isRegeneration,
@@ -622,9 +638,19 @@ export function SocialCampaign15Studio({
         const original = snapshot.find(item => item.index === index);
         if (!original || original.imageUrl || original.generatedAssetId || original.approvalStatus === 'approved') continue;
         const visualPrompt = buildSocialArtVisualPrompt({ item: { ...original, ...patch }, dna: { ...dna, segment: segmentProfile.label, category: segmentProfile.label }, visualDirectionDoc: effectiveVisualDirection }).slice(0, 2390);
-        updateItem(original.id, { ...patch, visualPrompt, toneOfVoice }, original);
-        planned.push({ ...original, ...patch, visualPrompt, toneOfVoice });
+        planned.push(mergeItemPatch(original, { ...patch, visualPrompt, toneOfVoice }));
       }
+      // Persist the exact approved briefing/research before a single image credit is spent.
+      const current = latestDraft.current.draft;
+      const byId = new Map(planned.map(item => [item.id, item]));
+      const next = { ...current, research: plan.research, items: current.items.map(item => byId.get(item.id) ?? item) };
+      latestDraft.current = { canEditDraft: true, draft: next };
+      setItems(next.items);
+      if (!await persistDraft(next)) {
+        if (mounted.current) setError('Não foi possível salvar o planejamento. Nenhuma arte foi gerada.');
+        return null;
+      }
+      if (!mounted.current) return null;
       setNotice('Planejamento de 15 conteúdos concluído. As artes já geradas ou aprovadas foram preservadas. Revise antes de gerar.');
       return planned;
     } catch (error) {
@@ -684,6 +710,32 @@ export function SocialCampaign15Studio({
     [visibleItems],
   );
   const slug = (dna.brandName || dna.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const canDownloadCampaign = visibleItems.length === 15 && visibleItems.every(item => item.imageUrl && item.generatedAssetId);
+  const downloadCampaign = async () => {
+    if (!canDownloadCampaign || downloadInFlight.current) return;
+    downloadInFlight.current = true;
+    setDownloadingCampaign(true);
+    setError('');
+    try {
+      const filename = `${slug || 'marca'}-15-postagens.zip`;
+      await requestAuthorizedDownload({
+        projectId, assetType: 'social_art', filename,
+        onAuthorized: async () => {
+          try {
+            const entries = await buildSocialCampaignDownload(visibleItems);
+            if (!mounted.current) return;
+            downloadZipArchive(entries, filename);
+            setNotice('ZIP com 15 artes e calendário preparado para download.');
+          } catch (error) {
+            if (mounted.current) setError(error instanceof Error ? error.message : 'Não foi possível preparar o ZIP.');
+          }
+        },
+      });
+    } finally {
+      downloadInFlight.current = false;
+      if (mounted.current) setDownloadingCampaign(false);
+    }
+  };
   const activeCanvasItem = canvasArtId ? items.find((i) => i.id === canvasArtId) ?? null : null;
 
   if (!canEditDraft) return (
@@ -736,6 +788,11 @@ export function SocialCampaign15Studio({
               onClick={() => setViewMode('calendar')}
             >
               <Calendar size={12} /> Calendário Editorial
+            </button>
+            <button type="button" className={btnPrimary} disabled={!canDownloadCampaign || downloadingCampaign || batchRunning || Boolean(busyId)}
+              onClick={() => void downloadCampaign()}>
+              {downloadingCampaign ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+              {downloadingCampaign ? 'Preparando ZIP…' : 'Baixar 15 artes (ZIP)'}
             </button>
             <button
               type="button"
@@ -932,6 +989,24 @@ export function SocialCampaign15Studio({
           />
         </label>
 
+        <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/75">
+          <label className="block space-y-2">
+            <span className="font-semibold text-white">Foto do seu produto ou da sua equipe (opcional)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp"
+              aria-label="Foto própria para toda a campanha"
+              disabled={batchRunning || Boolean(busyId)}
+              onChange={event => { void selectCustomerPhoto(null, event.target.files?.[0]); event.target.value = ''; }}
+              className="block w-full text-xs text-white/70 file:mr-2 file:rounded file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-white" />
+          </label>
+          {campaignPhoto && <div className="flex items-center gap-3">
+            <img src={campaignPhoto} alt="Foto da campanha selecionada" className="h-16 w-16 rounded object-cover" />
+            <span>Foto aplicada às próximas artes, salvo quando houver foto individual.</span>
+            <button type="button" disabled={batchRunning || Boolean(busyId)}
+              onClick={() => setCampaignPhoto(undefined)} className="underline">Remover foto da campanha</button>
+          </div>}
+          <p className="text-white/50">Envie uma vez para as 15 artes. A foto orienta a identidade real do produto ou pessoa; a composição varia por postagem. JPG, PNG ou WebP até 5 MB. Use fotos autorizadas. A seleção fica nesta sessão.</p>
+        </div>
+
         {selectedCollection?.id.startsWith(PREMIUM_SOCIAL_PREFIX) && (
           <div className="rounded-xl border border-white/10 bg-black/20 p-3">
             <p className="text-sm font-semibold text-white">{selectedCollection.title} · {selectedCollection.assetIds.length} referências originais</p>
@@ -1117,7 +1192,7 @@ export function SocialCampaign15Studio({
                 {!item.imageUrl && !item.generatedAssetId && (
                   <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/75">
                     <label className="block space-y-2">
-                      <span>Foto real do produto ou da pessoa (opcional)</span>
+                      <span>{campaignPhoto ? "Substituir foto da campanha nesta arte (opcional)" : "Foto real do produto ou da pessoa (opcional)"}</span>
                       <input type="file" accept="image/jpeg,image/png,image/webp"
                         aria-label={`Foto própria para arte ${item.index}`}
                         disabled={batchRunning || Boolean(busyId)}
@@ -1130,6 +1205,7 @@ export function SocialCampaign15Studio({
                         onClick={() => setCustomerPhotos(current => { const next = { ...current }; delete next[item.id]; return next; })}
                         className="underline">Remover foto</button>
                     </div>}
+                    {campaignPhoto && !customerPhotos[item.id] && <p className="text-white/65">Usando a foto da campanha.</p>}
                     <p className="text-white/45">JPG, PNG ou WebP · até 5 MB. A seleção fica nesta sessão; utilize somente fotos autorizadas.</p>
                   </div>
                 )}

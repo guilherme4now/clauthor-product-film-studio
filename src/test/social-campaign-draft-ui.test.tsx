@@ -7,7 +7,7 @@ import type { SocialCampaignDraft } from '@/lib/branding/social-campaign-draft';
 import { SocialCampaign15Studio } from '@/components/brand-launch/social-campaign-15-studio';
 
 const mocks = vi.hoisted(() => ({
-  load: vi.fn(), save: vi.fn(), collections: vi.fn(), generate: vi.fn(), copy: vi.fn(), plan: vi.fn(),
+  load: vi.fn(), save: vi.fn(), collections: vi.fn(), generate: vi.fn(), copy: vi.fn(), plan: vi.fn(), download: vi.fn(), zip: vi.fn(),
 }));
 vi.mock('@tanstack/react-start', async () => ({
   ...await vi.importActual<typeof import('@tanstack/react-start')>('@tanstack/react-start'),
@@ -22,8 +22,9 @@ vi.mock('@/lib/branding/branding-studio.functions', () => ({
 }));
 vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
   BrandingEntitlementBar: () => null,
-  useBrandingEntitlement: () => ({ entitlement: { availableCredits: 30, variationCounts: {}, isTrialMode: false }, setEntitlement: vi.fn(), requestAuthorizedDownload: vi.fn() }),
+  useBrandingEntitlement: () => ({ entitlement: { availableCredits: 30, variationCounts: {}, isTrialMode: false }, setEntitlement: vi.fn(), requestAuthorizedDownload: mocks.download }),
 }));
+vi.mock('@/lib/studio/zip-export', () => ({ downloadZipArchive: mocks.zip }));
 vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
 
 const dna = normalizeBrandDNA({}, { name: 'Aurora', brief: 'Cafeteria artesanal', segment: 'cafeteria' })!;
@@ -40,7 +41,7 @@ beforeEach(() => {
   mocks.collections.mockResolvedValue({ collections: [] });
   mocks.save.mockResolvedValue({ saved: true });
 });
-afterEach(cleanup);
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('UX de recuperação de campanhas', () => {
   it('recupera a campanha, conserva a imagem ao mudar formato e salva o tema editado', async () => {
@@ -173,6 +174,76 @@ describe('Proteção contra consumo e perda de postagens', () => {
     expect(mocks.generate).toHaveBeenCalledTimes(15);
     expect(saved.items.filter(item => item.generatedAssetId)).toHaveLength(15);
   });
+
+  it('planeja, gera 15 artes com uma foto comum e uma substituição, salva e autoriza os downloads', async () => {
+    let saved = fixture();
+    mocks.load.mockResolvedValue(saved);
+    mocks.save.mockImplementation(async ({ data }) => { saved = data.draft; return { saved: true }; });
+    mocks.plan.mockResolvedValue({
+      posts: saved.items.map(({ index, title, subtitle, hook, caption, cta, shortVariation, storyVariation, hashtags, imageSuggestion }) => ({
+        index, title, subtitle, artText: "Novo conteúdo " + index, hook, caption, cta, shortVariation, storyVariation, hashtags, imageSuggestion,
+      })),
+      research: { status: 'unavailable', sources: [] },
+    });
+    mocks.generate.mockImplementation(async ({ data }) => {
+      expect(saved.items.find(item => item.index === data.post.index)?.artText).toBe(data.post.artText);
+      expect(data.post.artText).toBe('Novo conteúdo ' + data.post.index);
+      return response(data.post.index);
+    });
+    mocks.download.mockResolvedValue(undefined);
+
+    const { rerender } = render(<SocialCampaign15Studio projectId="photo-campaign" dna={dna} />);
+    fireEvent.change(await screen.findByLabelText('Foto própria para toda a campanha'), {
+      target: { files: [new File(['shared-photo'], 'shared.png', { type: 'image/png' })] },
+    });
+    await screen.findByRole('img', { name: 'Foto da campanha selecionada' });
+    fireEvent.change(screen.getByLabelText('Foto própria para arte 2'), {
+      target: { files: [new File(['individual-photo'], 'individual.png', { type: 'image/png' })] },
+    });
+    await screen.findByRole('img', { name: 'Foto própria selecionada' });
+    fireEvent.click(screen.getByRole('button', { name: /Planejar e gerar 15 artes/ }));
+    await screen.findByText(/15 artes geradas e salvas/, {}, { timeout: 10000 });
+    expect(mocks.plan).toHaveBeenCalledTimes(1);
+    expect(mocks.generate).toHaveBeenCalledTimes(15);
+    const requests = mocks.generate.mock.calls.map(([request]) => request.data);
+    expect(requests.map(request => request.post.index)).toEqual(Array.from({ length: 15 }, (_, i) => i + 1));
+    expect(requests.every(request => request.projectId === 'photo-campaign' && request.expectedDnaVersion === dna.version)).toBe(true);
+    const shared = 'data:image/png;base64,' + btoa('shared-photo');
+    const individual = 'data:image/png;base64,' + btoa('individual-photo');
+    expect(requests.map(request => request.clientReferenceImageDataUrl)).toEqual(Array.from({ length: 15 }, (_, i) => i === 1 ? individual : shared));
+    expect(saved.items.filter(item => item.generatedAssetId)).toHaveLength(15);
+    expect(JSON.stringify(saved)).not.toContain(shared);
+    expect(JSON.stringify(saved)).not.toContain(individual);
+
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Exportar JSON' }));
+    expect(mocks.download).toHaveBeenCalledTimes(2);
+    expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'photo-campaign', filename: expect.stringMatching(/\.csv$/), onAuthorized: expect.any(Function) }));
+    expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({ projectId: 'photo-campaign', filename: expect.stringMatching(/\.json$/), onAuthorized: expect.any(Function) }));
+
+    const imageBytes = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+    const fetchImage = vi.fn(async () => ({ ok: true, arrayBuffer: async () => imageBytes.buffer }));
+    vi.stubGlobal('fetch', fetchImage);
+    fireEvent.click(screen.getByRole('button', { name: 'Baixar 15 artes (ZIP)' }));
+    expect(fetchImage).not.toHaveBeenCalled();
+    expect(mocks.zip).not.toHaveBeenCalled();
+    const authorization = mocks.download.mock.lastCall?.[0];
+    expect(authorization).toEqual(expect.objectContaining({ projectId: 'photo-campaign', filename: expect.stringMatching(/\.zip$/) }));
+    await authorization.onAuthorized();
+    await waitFor(() => expect(mocks.zip).toHaveBeenCalledTimes(1));
+    expect(fetchImage).toHaveBeenCalledTimes(15);
+    const [entries] = mocks.zip.mock.lastCall!;
+    expect(entries.map((entry: { filename: string }) => entry.filename)).toEqual([
+      ...Array.from({ length: 15 }, (_, i) => 'artes/post-' + String(i + 1).padStart(2, '0') + '.png'),
+      'calendario-e-legendas.csv',
+    ]);
+
+    mocks.load.mockResolvedValue(fixture());
+    rerender(<SocialCampaign15Studio projectId="another-brand" dna={dna} />);
+    await screen.findByLabelText('Foto própria para toda a campanha');
+    expect(screen.queryByRole('img', { name: 'Foto da campanha selecionada' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('img', { name: 'Foto própria selecionada' })).not.toBeInTheDocument();
+  }, 15000);
 
   it('para antes de cobrar a próxima arte se o primeiro resultado não for salvo', async () => {
     mocks.load.mockResolvedValue(fixture());
