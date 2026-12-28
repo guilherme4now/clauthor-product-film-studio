@@ -33,6 +33,7 @@ import {
   Smartphone,
   Sparkles,
   Wand2,
+  X,
   Utensils,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
@@ -1224,6 +1225,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     (n) => !n.domainChecks || n.domainChecks.length === 0 || n.domainChecks.some((d) => d.status === 'available'),
   );
   const visibleNames = availableDomainNames.length > 0 ? availableDomainNames : nonHiddenNames;
+  const compactEntryHeader = embedded && !data && !busyLabel && draftReady && !namingFocused && !runId;
 
   return (
     <div
@@ -1234,17 +1236,31 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       }
     >
       {/* Apple-style frosted top bar */}
-      <div className="mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.07] pb-3">
-        <div className="flex items-center gap-2.5">
-          <span className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-white/[0.07] text-white ring-1 ring-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]">
+      <div className={`mb-4 flex flex-wrap items-center justify-between gap-2.5 border-b border-white/[0.07] pb-3 ${compactEntryHeader ? 'bl-compact-entry-header' : ''}`}>
+        <div className="bl-entry-identity flex min-w-0 items-center gap-2.5">
+          <span className={`${compactEntryHeader ? 'hidden sm:inline-flex' : 'inline-flex'} h-8 w-8 shrink-0 items-center justify-center rounded-[10px] bg-white/[0.07] text-white ring-1 ring-white/[0.1] shadow-[inset_0_1px_0_rgba(255,255,255,0.12)]`}>
             <BrandMarkIcon size={16} />
           </span>
-          <div className="flex items-center gap-2">
-            <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">{entryTool === 'complete' ? 'Brand Studio' : BRAND_ENTRY_LABELS[entryTool]}</strong>
+          <div className="flex min-w-0 items-center gap-2">
+            {embedded && !data && !busyLabel && draftReady && !namingFocused ? (
+              <select
+                aria-label="Ferramenta de criação"
+                title="Trocar ferramenta de criação"
+                value={entryTool}
+                onChange={(event) => chooseEntryTool(parseBrandEntryTool(event.target.value))}
+                className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-xl border border-white/20 bg-[#17171b] px-3 text-[15px] font-semibold text-white [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
+              >
+                {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
+                  <option key={tool} value={tool}>{BRAND_ENTRY_LABELS[tool]}</option>
+                ))}
+              </select>
+            ) : (
+              <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">{entryTool === 'complete' ? 'Brand Studio' : BRAND_ENTRY_LABELS[entryTool]}</strong>
+            )}
           </div>
         </div>
 
-        <div className="flex flex-wrap items-center gap-1.5">
+        <div className="bl-entry-actions flex flex-wrap items-center gap-1.5">
           {projects.length > 0 && (
             <button
               type="button"
@@ -1296,18 +1312,22 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             disabled={Boolean(busyLabel)}
             onClick={() => openWorkspace('overview', 'list')}
             title="Abrir ferramentas e configurações avançadas da marca"
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98]"
+            aria-label="Estúdio Completo"
+            className={`inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98] ${compactEntryHeader ? 'bl-entry-compact-action' : ''}`}
           >
-            <SlidersHorizontal size={12} strokeWidth={1.65} aria-hidden="true" />
-            Estúdio Completo
+            <SlidersHorizontal size={compactEntryHeader ? 18 : 12} strokeWidth={1.65} aria-hidden="true" />
+            <span className={compactEntryHeader ? 'hidden sm:inline' : ''}>Estúdio Completo</span>
           </button>
           {onClose && (
             <button
               type="button"
               onClick={onClose}
-              className="rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/65 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
+              title="Fechar Brand Studio"
+              aria-label="Fechar"
+              className={`inline-flex items-center justify-center rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/65 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98] ${compactEntryHeader ? 'bl-entry-compact-action' : ''}`}
             >
-              Fechar
+              {compactEntryHeader && <X size={18} aria-hidden="true" className="sm:hidden" />}
+              <span className={compactEntryHeader ? 'hidden sm:inline' : ''}>Fechar</span>
             </button>
           )}
         </div>
@@ -1392,8 +1412,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         )}
 
         {!data && !busyLabel && draftReady ? (
-          <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : 'py-4 sm:py-6'} text-center`}>
+          <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : embedded ? 'py-0 sm:py-2' : 'py-4 sm:py-6'} text-center`}>
             {!namingFocused && <>
+            {!embedded && <>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
               {entryTool === 'complete' ? 'O que você quer criar?' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
@@ -1411,8 +1432,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 );
               })}
             </div>
+            </>}
+            {embedded && entryTool !== 'complete' && <h1 className="sr-only">{BRAND_ENTRY_LABELS[entryTool]}</h1>}
             {entryTool === 'complete' && (<>
-            {/* Apple iOS/macOS Segmented Control */}
+            {embedded && <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Você já tem o nome da marca?</h1>}
+            {/* Naming mode */}
             <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
               <button
                 type="button"
@@ -1460,39 +1484,39 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   e.preventDefault();
                   void startFromDirectName(directName, directSegment, entryTool === 'logo', entryTool);
                 }}
-                className="mt-5 w-full max-w-md space-y-3 rounded-[24px] bg-white/[0.03] p-5 text-left ring-1 ring-white/[0.08]"
+                className={`w-full max-w-lg space-y-4 rounded-2xl bg-white/[0.03] p-4 text-left ring-1 ring-white/[0.10] sm:p-5 ${embedded && entryTool !== 'complete' ? 'mt-0' : 'mt-5'}`}
               >
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="bl-direct-name">
+                  <label className="mb-1.5 block text-sm font-medium text-white/85" htmlFor="bl-direct-name">
                     Nome da marca
                   </label>
                   <input
                     id="bl-direct-name"
                     value={directName}
                     onChange={(e) => setDirectName(e.target.value)}
-                    placeholder="Ex.: Veloce Fit, Café Nômade, Aura Lab…"
-                    className="w-full rounded-2xl bg-black/35 px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:ring-white/35 focus:outline-none"
+                    placeholder="Ex.: Café Nômade"
+                    className="min-h-11 w-full rounded-xl bg-black/35 px-3.5 py-2.5 text-base text-white ring-1 ring-white/20 placeholder:text-white/50 focus:ring-red-400 focus:outline-none"
                     required
                   />
                 </div>
                 <div>
-                  <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="bl-direct-seg">
-                    Segmento ou especialidade {entryTool !== 'posts' && <span className="text-white/35">(opcional)</span>}
+                  <label className="mb-1.5 block text-sm font-medium text-white/85" htmlFor="bl-direct-seg">
+                    Segmento ou especialidade {entryTool !== 'posts' && <span className="text-white/60">(opcional)</span>}
                   </label>
                   <input
                     id="bl-direct-seg"
                     value={directSegment}
                     onChange={(e) => setDirectSegment(e.target.value)}
-                    placeholder="Ex.: Restaurante árabe, sushi, roupas fitness premium"
+                    placeholder="Ex.: Restaurante, moda, clínica"
                     required={entryTool === 'posts'}
                     maxLength={400}
-                    className="w-full rounded-2xl bg-black/35 px-3.5 py-2.5 text-sm text-white ring-1 ring-white/[0.1] placeholder:text-white/30 focus:ring-white/35 focus:outline-none"
+                    className="min-h-11 w-full rounded-xl bg-black/35 px-3.5 py-2.5 text-base text-white ring-1 ring-white/20 placeholder:text-white/50 focus:ring-red-400 focus:outline-none"
                   />
                 </div>
                 <button
                   type="submit"
                   disabled={directName.trim().length < 2 || (entryTool === 'posts' && !directSegment.trim())}
-                  className="inline-flex w-full items-center justify-center gap-2 rounded-full bg-white px-5 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/92 active:scale-[0.98] disabled:opacity-35"
+                  className="inline-flex min-h-11 w-full items-center justify-center gap-2 rounded-xl bg-[#b91f36] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#a31c31] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400 disabled:cursor-not-allowed disabled:bg-white/10 disabled:text-white/45"
                 >
                   {entryTool === 'complete' ? 'Criar marca completa' : `Continuar · ${BRAND_ENTRY_LABELS[entryTool]}`}
                   <ChevronRight size={14} strokeWidth={2} aria-hidden="true" />
