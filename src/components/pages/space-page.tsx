@@ -1,4 +1,5 @@
 import { brandEntryHref } from '@/lib/brand-launch/entry-intent';
+import { useNativeDraftBridge } from '@/lib/mobile/native-draft-bridge';
 
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useServerFn } from '@tanstack/react-start';
@@ -543,6 +544,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const isNearBottomRef = useRef(true);
   const prevMsgCountRef = useRef(0);
   const composerInputRef = useRef<HTMLTextAreaElement | null>(null);
+  // Native clients may prefill this composer, never submit on the user's behalf.
+  useNativeDraftBridge(freeText, setFreeText, () => Boolean(composerInputRef.current) && !routing && !sending);
   const [dictating, setDictating] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
   const [appsOpen, setAppsOpen] = useState(() => searchParams.get('mcp_google') === '1');
