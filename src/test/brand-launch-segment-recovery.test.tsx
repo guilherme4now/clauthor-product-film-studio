@@ -493,3 +493,47 @@ describe('draft continuity without paid calls', () => {
     expect(calls.execute).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Mockups direct shortcut', () => {
+  it('opens the mockup-specific briefing without starting paid creation and persists the tool', async () => {
+    const context = vi.fn();
+    const { unmount } = render(<BrandLaunchChatFlow embedded ownerId="qa-user" requestedTool="mockups" onComposerContextChange={context} />);
+    expect(await screen.findByRole('combobox', { name: 'Ferramenta de criação' })).toHaveValue('mockups');
+    expect(context).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Mockups' }));
+    expect(screen.getByRole('region', { name: 'Referências de mockups' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Cedro' } });
+    unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="qa-user" requestedTool="mockups" />);
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Cedro');
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+    expect(calls.mockups).not.toHaveBeenCalled();
+  });
+
+  it('uses a saved brand for mockups and switches to the site or posts without generation', async () => {
+    const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="mockups" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Cedro/ }));
+    expect(await screen.findByRole('heading', { name: /Mockups da Marca Cedro/ })).toBeInTheDocument();
+    const tools = within(screen.getByRole('group', { name: 'Ferramentas da marca' }));
+    expect(tools.getByRole('button', { name: 'Mockups', pressed: true })).toBeInTheDocument();
+    fireEvent.click(tools.getByRole('button', { name: 'Site' }));
+    expect(screen.getByRole('heading', { name: 'Montar site profissional de Cedro' })).toBeInTheDocument();
+    fireEvent.click(tools.getByRole('button', { name: '15 postagens' }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="mockups" externalPrompt={{ id: 1, text: 'Crie mockups' }} />);
+    expect(await screen.findByRole('heading', { name: /Mockups da Marca Cedro/ })).toBeInTheDocument();
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.mockups).not.toHaveBeenCalled();
+    expect(calls.website).not.toHaveBeenCalled();
+  });
+});

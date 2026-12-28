@@ -1,3 +1,4 @@
+import { ChatCreationDock, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
@@ -26,7 +27,7 @@ import {
   Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Mic, MicOff, Plug, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
-  Globe, Layers, PenTool, Sparkles, TrendingUp, UserRound, Video, X, Zap,
+  Sparkles, TrendingUp, UserRound, X, Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,
@@ -358,7 +359,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (query !== undefined) setSiteSearchRequest(current => ({ id: (current?.id ?? 0) + 1, query }));
     router.replace(SITE_WORKSPACE_HREF);
   };
-  const openBrandTool = (tool: 'complete' | 'posts' | 'website' | 'logo') => {
+  const openBrandTool = (tool: 'complete' | 'posts' | 'website' | 'logo' | 'mockups') => {
     if (!isVisible('brand-launch')) return;
     if (tool === 'website') { openSiteStudio(); return; }
     // Navigate with both view and tool together. Opening optimistically first
@@ -2092,13 +2093,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                 </div>
               }
-              headerActions={view === 'brand-launch' ? (
-                <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('tokens'); setView('account'); }}
-                  title="Ver créditos, tokens e histórico de consumo" aria-label={`Créditos: ${studioPhotoCreditsRemaining} fotos, ${profile.credits} vídeos. Ver saldo completo.`}>
-                  <Coins size={12} strokeWidth={1.7} />
-                  <span>{studioPhotoCreditsRemaining} fotos · {profile.credits} vídeos</span>
-                </button>
-              ) : view === 'site-studio' ? undefined : workspaceChips}
+              headerActions={view === 'site-studio' ? undefined : (
+                <WorkspaceCreditsMenu photos={studioPhotoCreditsRemaining} videos={profile.credits}
+                  tokensUsed={profile.tokens_used} tokensLimit={profile.tokens_limit} tokenPercent={tokenPercent}
+                  isTest={workspaceAccess?.isDemoTester} onOpenAccount={() => { setAccountInitialTab('tokens'); setView('account'); }} />
+              )}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel
@@ -2404,7 +2403,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
                 >
                   {activeComposerContext && (
-                    <div className="ms-v2-composer-context" aria-live="polite">
+                    <div className="ms-v2-composer-context" aria-live="polite" aria-label="Ferramenta ativa">
                       <span className="ms-v2-context-dot" aria-hidden="true" />
                       {activeComposerContext.label}
                     </div>
@@ -2506,29 +2505,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   </div>
                 </div>
 
-                {/* Direct creation shortcuts stay visible even on small screens. */}
-                {view === 'home' && (isVisible('brand-launch') || isVisible('studio') || isVisible('influencer')) && (
-                  <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
-                    {([
-                      { label: 'Logo', hint: 'Criar um logo', Icon: PenTool, visible: isVisible('brand-launch'), action: () => openBrandTool('logo') },
-                      { label: 'Mockups', hint: 'Escolher uma marca para criar mockups', Icon: Layers, visible: isVisible('brand-launch'), action: () => {
-                        setActiveChatTeamId('');
-                        setAdTeamActivatedNotice(false);
-                        setView('brand-launch');
-                        setBrandLaunchPrompt(current => ({ id: current.id + 1, text: 'Quero criar mockups' }));
-                      } },
-                      { label: 'Site', hint: 'Escolher e personalizar um site no chat', Icon: Globe, visible: isVisible('brand-launch'), action: () => openBrandTool('website') },
-                      { label: '15 posts', hint: 'Criar uma campanha visual', Icon: LayoutGrid, visible: isVisible('brand-launch'), action: () => openBrandTool('posts') },
-                      { label: 'Álbuns', hint: 'Escolher fotos do álbum', Icon: Images, visible: isVisible('studio'), action: () => setAlbumPickerOpen(true) },
-                      { label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video, visible: isVisible('influencer'), action: openInfluencerInChat },
-                    ]).filter(tool => tool.visible).map(({ label, hint, Icon, action }) => (
-                      <button key={label} type="button" title={hint} onClick={action} disabled={routing || homeUploading}
-                        className="ms-v2-tool">
-                        <Icon size={19} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
-                        <span>{label}</span>
-                      </button>
-                    ))}
-                  </div>
+                {/* Direct creation shortcuts navigate without submitting a chat message or starting generation. */}
+                {view === 'home' && (
+                  <ChatCreationDock brand={isVisible('brand-launch')} influencer={isVisible('influencer')} albums={isVisible('studio')}
+                    disabled={routing || homeUploading} onSelect={(tool: ChatCreationTool) => {
+                      if (tool === 'influencer') { openInfluencerInChat(); return; }
+                      if (tool === 'albums') { setAlbumPickerOpen(true); return; }
+                      openBrandTool(tool);
+                    }} />
                 )}
 
                 {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}

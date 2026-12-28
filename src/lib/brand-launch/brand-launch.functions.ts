@@ -2,6 +2,7 @@ import { BRANDING_SEGMENT_PROFILES, detectSegmentFromFilenameOrText } from '@/li
 import { NATIVE_SITE_PRESET_IDS } from './website-presets';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
+import { BRAND_ENTRY_TOOLS } from './entry-intent';
 
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
@@ -72,7 +73,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
         brandName: z.string().trim().min(2, 'Informe o nome da marca (mín. 2 letras).').max(60),
         segment: z.string().trim().max(400).optional(),
         logoOnly: z.boolean().optional(),
-        purpose: z.enum(['complete', 'posts', 'influencer', 'website', 'logo']).optional(),
+        purpose: z.enum(BRAND_ENTRY_TOOLS).optional(),
       })
       .parse(input),
   )

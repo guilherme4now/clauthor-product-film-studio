@@ -9,6 +9,7 @@ export const WORKSPACE_CREATION_ITEMS = [
   { view: 'brand-launch', label: '15 postagens', href: brandEntryHref('posts') },
   { view: 'site-studio', label: 'Site profissional', href: SITE_WORKSPACE_HREF },
   { view: 'brand-launch', label: 'Logo', href: brandEntryHref('logo') },
+  { view: 'brand-launch', label: 'Mockups', href: brandEntryHref('mockups') },
   { view: 'influencer', label: 'Influencer IA', href: '/space?view=influencer' },
   { view: 'creatives', label: 'Artes e carrosséis', href: '/space?view=creatives' },
   { view: 'ad-video', label: 'Vídeo publicitário', href: '/space?view=ad-video' },

@@ -29,6 +29,7 @@ describe('workspace navigation', () => {
       ['15 postagens', '/space?view=brand-launch&tool=posts'],
       ['Site profissional', '/space?view=site-studio'],
       ['Logo', '/space?view=brand-launch&tool=logo'],
+      ['Mockups', '/space?view=brand-launch&tool=mockups'],
       ['Influencer IA', '/space?view=influencer'],
     ]);
     expect(new Set(items.map(item => item.href)).size).toBe(items.length);
@@ -39,7 +40,7 @@ describe('workspace navigation', () => {
     expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Influencer IA']);
     flags['brand-launch'] = true;
     flags.influencer = false;
-    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Marca completa', '15 postagens', 'Site profissional', 'Logo']);
+    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Marca completa', '15 postagens', 'Site profissional', 'Logo', 'Mockups']);
   });
   it('recognizes the default chat route', () => {
     expect(workspaceNavActive('/space?view=home', new URLSearchParams())).toBe(true);

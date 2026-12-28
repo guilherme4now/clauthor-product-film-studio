@@ -887,7 +887,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setNotice('Informe o nome da marca e confirme para gerar somente o logo.');
       return;
     }
-    if (!runId && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer')) {
+    if (!runId && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer' || action === 'mockups')) {
       chooseEntryTool(action === 'monthly' ? 'posts' : action);
       if (target) setDirectName(target);
       setDirectSegment(text.slice(0, 400));
@@ -907,6 +907,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setStudioCategory('marca');
         setLogoOnly(true);
         setNotice('Revise as opções de logo e confirme a geração, se necessário.');
+        return;
+      }
+      if (action === 'mockups') {
+        setAdvancedMode(false);
+        setLogoOnly(false);
+        setStudioCategory('mockups');
+        setNotice('Mockups abertos nesta marca. Escolha as peças e confirme antes de gerar.');
         return;
       }
       if (action === 'influencer' && data.brandDna && data.project) {
@@ -1381,15 +1388,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
       {/* Main chat timeline */}
       <div className={embedded ? 'space-y-5' : 'flex-1 space-y-5 overflow-y-auto pr-1'}>
-        {logoOnly && data?.names.some(n => n.approved) && !data.visualIdentity && !busyLabel && (
-          <div className="rounded-2xl bg-white/[0.05] p-4">
-            <p className="text-sm text-white">Crie propostas de logo para esta marca, sem gerar os demais materiais.</p>
-            <button type="button" className="mt-3 rounded-full bg-white px-4 py-2 text-xs font-semibold text-black" onClick={() => {
-              setError('');
-              void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? err.message : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
-            }}>Gerar somente logo</button>
-          </div>
-        )}
+
 
         {chatCommandPanel}
 
@@ -1420,7 +1419,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             </h1>
             <div className="mt-5 grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Escolha o que criar">
               {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => {
-                const Icon = { complete: Sparkles, logo: PenTool, posts: LayoutGrid, website: Globe, influencer: Video }[tool];
+                const Icon = { complete: Sparkles, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video }[tool];
                 const selected = entryTool === tool;
                 return (
                   <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool)}
@@ -1677,6 +1676,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               <div className="mt-6 w-full space-y-4 text-left"><Suspense fallback={<BrandToolLoading />}>
 <LogoReferencesShowcase compact />
 </Suspense></div>
+            ) : entryTool === 'mockups' ? (
+              <section aria-label="Referências de mockups" className="mt-4 w-full max-w-xl space-y-2 text-left">
+                <h2 className="text-sm font-semibold text-white">Referências de mockups</h2>
+                <div className="grid grid-cols-3 gap-2">
+                  {BRAND_MOCKUP_BOARDS.slice(0, 3).map(board => (
+                    <img key={board.id} src={board.templateSrc} alt={board.title} loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-xl object-cover" />
+                  ))}
+                </div>
+              </section>
             ) : entryTool === 'complete' && !namingFocused ? (
               <div className="mt-4 w-full text-center">
                 <button type="button" aria-expanded={namingReferencesOpen} onClick={() => setNamingReferencesOpen(v => !v)} className="rounded-lg px-3 py-2 text-xs font-medium text-white/65 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{namingReferencesOpen ? 'Ocultar' : 'Ver'} referências de marcas e logos</button>
@@ -1977,13 +1985,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Ferramentas da marca">
                     {(
                       [
-                        ['marca', 'Marca & Logos', PenTool],
-                        ['identidade', 'Identidade Visual', Sparkles],
-                        ['materiais', 'Materiais Gráficos', Package],
-                        ['artes', 'Artes & 15 Posts', LayoutGrid],
+                        ['marca', 'Logo', PenTool],
+                        ['identidade', 'Identidade visual', Sparkles],
+                        ['materiais', 'Materiais gráficos', Package],
+                        ['artes', '15 postagens', LayoutGrid],
                         ['influencer', 'Influencer IA', Video],
-                        ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`, Layers],
-                        ['website', 'Website & Templates', Globe],
+                        ['mockups', 'Mockups', Layers],
+                        ['website', 'Site', Globe],
                       ] as const
                     ).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label, Icon]) => (
                       <button
@@ -1991,7 +1999,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         type="button"
                         title={label}
                         aria-pressed={studioCategory === cat}
-                        onClick={() => setStudioCategory(cat)}
+                        onClick={() => { setStudioCategory(cat); setLogoOnly(cat === 'marca'); setError(''); }}
                         className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.98] ${
                           studioCategory === cat
                             ? 'border-red-400 bg-red-950 text-white'
@@ -2006,15 +2014,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </div>
 
                   {/* Direct 1-click shortcuts to new Branding Platform modules for this active brand */}
-                  <div className="flex flex-wrap items-center gap-1.5 border-t border-white/[0.06] pt-2">
-                    <span className="text-[10px] font-medium uppercase tracking-wider text-white/40">Plataforma:</span>
+                  <details className="border-t border-white/10 pt-1">
+                    <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium text-white/90 focus-visible:outline-2 focus-visible:outline-white">Mais ferramentas</summary>
+                    <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
                     {(
                       [
-                        ['dna', 'Brand DNA & Versões'],
+                        ['dna', 'DNA da marca'],
                         ['references', 'Referências'],
-                        ['identity', 'Logo 2 Fases'],
-                        ['social15', '15 Artes + Consistência'],
-                        ['history', 'Histórico & Custos'],
+                        ['identity', 'Editor de logo'],
+                        ['social15', 'Revisar 15 artes'],
+                        ['history', 'Histórico e custos'],
                         ['connectors', 'Conectores'],
                       ] as const
                     ).map(([targetTab, label]) => (
@@ -2022,31 +2031,29 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         key={targetTab}
                         type="button"
                         onClick={() => openWorkspace(targetTab, 'list')}
-                        className="rounded-full bg-emerald-500/10 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/25 transition hover:bg-emerald-500/20 hover:text-white"
+                        className="min-h-11 rounded-lg border border-white/20 bg-white/5 px-2 py-2 text-xs font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
                       >
                         {label}
                       </button>
                     ))}
-                  </div>
+                    </div>
+                  </details>
                 </div>
+
+                {logoOnly && studioCategory === 'marca' && data?.names.some(n => n.approved) && !data.visualIdentity && !busyLabel && (
+                  <div className="rounded-2xl bg-white/[0.05] p-4">
+                    <p className="text-sm text-white">Crie propostas de logo para esta marca, sem gerar os demais materiais.</p>
+                    <button type="button" className="mt-3 min-h-12 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-black" onClick={() => {
+                      setError('');
+                      void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? err.message : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
+                    }}>Gerar somente logo</button>
+                  </div>
+                )}
 
                 {/* CATEGORY 1: MARCA & LOGOS (Nano Banana 3 proposals, refinement, versions & system sync) */}
                 {entryTool === 'complete' && studioCategory === 'marca' && data.brandDna && (
                   <div className="rounded-[20px] bg-white/[0.04] p-4 ring-1 ring-white/10">
                     <h3 className="text-sm font-semibold text-white">Seu projeto de marca completo</h3>
-                    <div className="mt-3 grid gap-2 sm:grid-cols-2">
-                      {([
-                        ['identidade', 'Identidade visual'],
-                        ['mockups', 'Mockups da marca'],
-                        ['artes', '15 postagens'],
-                        ['website', 'Site profissional'],
-                        ['influencer', 'Influencer IA'],
-                      ] as const).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label]) => (
-                        <button key={cat} type="button" onClick={() => setStudioCategory(cat)} className="flex items-center justify-between rounded-xl bg-white/[0.05] px-3 py-2 text-left text-xs font-medium text-white/80 hover:bg-white/10">
-                          {label}<ChevronRight size={14} />
-                        </button>
-                      ))}
-                    </div>
                     <p className="mt-2 text-[11px] text-white/50">Uma única marca para todas as ferramentas. Revise a identidade antes de gerar as próximas entregas.</p>
                     {data.visualIdentity && (
                       <button type="button" disabled={Boolean(busyLabel)} onClick={() => void prepareFullKit()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"><Sparkles size={14} /> Preparar mockups e site · continuar para 15 posts</button>
@@ -2192,6 +2199,22 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </div>
                 )}
 
+                {studioCategory === 'identidade' && (!data.visualIdentity || !data.brandDna) && (
+                  <div className="rounded-xl border border-white/20 bg-white/5 p-4 text-sm text-white">
+                    Prepare cores, tipografia e identidade desta marca.
+                    <button type="button" disabled={Boolean(busyLabel)} className="mt-3 flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-xs font-semibold text-black disabled:opacity-45" onClick={async () => {
+                      if (!runId) return;
+                      setBusyLabel('Preparando identidade visual…');
+                      setError('');
+                      try {
+                        if (!data.brandDna) await genDna({ data: { id: runId } });
+                        await genIdentity({ data: { id: runId } });
+                        await refreshRun(runId);
+                      } catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível preparar a identidade.'); }
+                      finally { setBusyLabel(null); }
+                    }}>Preparar identidade visual</button>
+                  </div>
+                )}
                 {/* CATEGORY 2: IDENTIDADE VISUAL (6 Logo Variants + Palette + DNA) */}
                 {studioCategory === 'identidade' && data.visualIdentity && data.brandDna && (
                   <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
@@ -2281,7 +2304,20 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       />
                       </Suspense>
                     )}
-                    {studioCategory === 'mockups' && (
+                    {studioCategory === 'mockups' && !data.brandDna && (
+                      <div className="rounded-xl border border-white/20 bg-white/5 p-4 text-sm text-white">
+                        Prepare a direção da marca antes de criar mockups.
+                        <button type="button" disabled={Boolean(busyLabel)} className="mt-3 flex min-h-11 items-center justify-center rounded-lg bg-white px-4 text-xs font-semibold text-black disabled:opacity-45" onClick={async () => {
+                          if (!runId) return;
+                          setBusyLabel('Preparando DNA da marca…');
+                          setError('');
+                          try { await genDna({ data: { id: runId } }); await refreshRun(runId); }
+                          catch (err) { setError(err instanceof Error ? err.message : 'Não foi possível preparar a marca.'); }
+                          finally { setBusyLabel(null); }
+                        }}>Preparar marca</button>
+                      </div>
+                    )}
+                    {studioCategory === 'mockups' && data.brandDna && (
                       <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
@@ -2547,7 +2583,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       <div className="flex flex-wrap items-center gap-2">
                         <button
                           type="button"
-                          disabled={busyLabel !== null}
+                          disabled={busyLabel !== null || !data.brandDna}
                           onClick={async () => {
                             if (!runId) return;
                             setError('');
