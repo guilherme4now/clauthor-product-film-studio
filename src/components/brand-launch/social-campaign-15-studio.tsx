@@ -172,6 +172,7 @@ export function SocialCampaign15Studio({
   const [editCommands, setEditCommands] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
+  const [research, setResearch] = useState<SocialCampaignDraft['research']>();
 
   useEffect(() => {
     let active = true;
@@ -194,6 +195,7 @@ export function SocialCampaign15Studio({
         setSelectedCollectionId(draft.selectedCollectionId);
         setBusinessFactsRaw(draft.businessFactsRaw);
         setDraftDnaVersion(draft.dnaVersion);
+        setResearch(draft.research);
         // Older drafts allowed partial campaigns. Keep already generated or edited posts, fill missing slots.
         const profile = BRANDING_SEGMENT_PROFILES[draft.segment];
         const fullMatrix = buildEditable15SocialMatrix({
@@ -217,9 +219,9 @@ export function SocialCampaign15Studio({
   const draft = useMemo<SocialCampaignDraft>(() => ({
     schemaVersion: 1, dnaVersion: draftDnaVersion, segment, campaignTheme,
     channelPreset, artQuantity, toneOfVoice, includeHashtags, selectedCollectionId,
-    businessFactsRaw, items, versionHistory,
+    businessFactsRaw, items, versionHistory, research,
   }), [draftDnaVersion, segment, campaignTheme, channelPreset, artQuantity, toneOfVoice,
-    includeHashtags, selectedCollectionId, businessFactsRaw, items, versionHistory]);
+    includeHashtags, selectedCollectionId, businessFactsRaw, items, versionHistory, research]);
 
   const persistDraft = useCallback((snapshot: SocialCampaignDraft): Promise<boolean> => {
     let normalized: SocialCampaignDraft;
@@ -599,8 +601,8 @@ export function SocialCampaign15Studio({
     }
   };
 
-  const handlePlanEditorial = async () => {
-    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || busyId || draftDnaVersion !== dna.version) return;
+  const handlePlanEditorial = async (): Promise<SocialCampaignPostItem[] | null> => {
+    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || busyId || draftDnaVersion !== dna.version) return null;
     planningLock.current = true;
     setBusyId('editorial-plan');
     setError('');
@@ -613,15 +615,21 @@ export function SocialCampaign15Studio({
         knownBusinessFacts: normalizeBusinessFacts(businessFactsRaw),
         posts: snapshot.map(({ index, pillar, objective, format, title }) => ({ index, pillar, objective, format, title })),
       } });
+      if (!mounted.current) return null;
+      setResearch(plan.research);
+      const planned: SocialCampaignPostItem[] = [];
       for (const { index, ...patch } of plan.posts) {
         const original = snapshot.find(item => item.index === index);
         if (!original || original.imageUrl || original.generatedAssetId || original.approvalStatus === 'approved') continue;
         const visualPrompt = buildSocialArtVisualPrompt({ item: { ...original, ...patch }, dna: { ...dna, segment: segmentProfile.label, category: segmentProfile.label }, visualDirectionDoc: effectiveVisualDirection }).slice(0, 2390);
         updateItem(original.id, { ...patch, visualPrompt, toneOfVoice }, original);
+        planned.push({ ...original, ...patch, visualPrompt, toneOfVoice });
       }
       setNotice('Planejamento de 15 conteúdos concluído. As artes já geradas ou aprovadas foram preservadas. Revise antes de gerar.');
+      return planned;
     } catch (error) {
       setError(error instanceof Error ? error.message : 'Não foi possível planejar os conteúdos.');
+      return null;
     } finally {
       planningLock.current = false;
       setBusyId(null);
@@ -629,28 +637,37 @@ export function SocialCampaign15Studio({
   };
 
   const missingItems = visibleItems.filter(item => !item.imageUrl && !item.generatedAssetId);
-  const handleGenerateMissing = async () => {
-    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !missingItems.length) return;
+  const handleGenerateMissing = async (pending = missingItems) => {
+    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !pending.length) return;
     batchInFlight.current = true;
     stopAfterCurrent.current = false;
     setStopRequested(false);
     setBatchRunning(true);
     let completed = 0;
     try {
-      for (const item of missingItems) {
+      for (const item of pending) {
         if (!mounted.current || stopAfterCurrent.current) break;
         const image = await handleGenerateOne(item, false);
         if (!image) break;
         completed++;
       }
       if (mounted.current) {
-        if (completed === missingItems.length) setNotice(`${completed} artes geradas e salvas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
+        if (completed === pending.length) setNotice(`${completed} artes geradas e salvas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
         else if (stopAfterCurrent.current) setNotice('Lote interrompido. As artes concluídas foram preservadas.');
       }
     } finally {
       batchInFlight.current = false;
       if (mounted.current) { setBatchRunning(false); setStopRequested(false); }
     }
+  };
+
+  const planAndGenerateCampaign = async () => {
+    if (!entitlement || entitlement.availableCredits < missingItems.length || !missingItems.length) return;
+    const planned = await handlePlanEditorial();
+    if (!mounted.current || !planned?.length) return;
+    // Use the new plan, not the stale React render snapshot. Every image remains
+    // individually guarded and charged by the existing server entitlement flow.
+    await handleGenerateMissing(planned);
   };
 
   const calendar = useMemo(() => buildEditorialCalendar15(visibleItems), [visibleItems]);
@@ -926,12 +943,22 @@ export function SocialCampaign15Studio({
             </div>
           </div>
         )}
+        {research && <div className="rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/65">
+          {research.status === 'researched' ? <>
+            <strong className="text-white">Pesquisa editorial · fontes públicas consultadas</strong>
+            <ul className="mt-1 space-y-1">{research.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{source.title || source.url}</a></li>)}</ul>
+          </> : 'Pesquisa web indisponível neste planejamento. Usamos o briefing, conhecimento editorial e referências internas; nenhuma consulta externa foi simulada.'}
+        </div>}
         <div className="flex flex-wrap items-center gap-3">
           <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
             {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
             {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Planejar 15 conteúdos com IA'}
           </button>
-          <button type="button" className={btnPrimary} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
+          <button type="button" className={btnPrimary} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
+            onClick={() => void planAndGenerateCampaign()}>
+            <Wand2 size={14} /> Planejar e gerar {missingItems.length} artes ({missingItems.length} créditos + planejamento)
+          </button>
+          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
             onClick={()=>void handleGenerateMissing()}>
             {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
             {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes pendentes (${missingItems.length} créditos)`}
@@ -1050,6 +1077,7 @@ export function SocialCampaign15Studio({
                   <input
                     value={item.title}
                     maxLength={160}
+                    disabled={batchRunning || Boolean(busyId)}
                     onChange={(e) => updateItem(item.id, { title: e.target.value })}
                     placeholder="Título"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white"
@@ -1071,6 +1099,7 @@ export function SocialCampaign15Studio({
                   <input
                     value={item.artText}
                     maxLength={240}
+                    disabled={batchRunning || Boolean(busyId)}
                     onChange={(e) => updateItem(item.id, { artText: e.target.value })}
                     placeholder="Texto curto na arte"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
@@ -1078,6 +1107,7 @@ export function SocialCampaign15Studio({
                   <input
                     value={item.cta}
                     maxLength={140}
+                    disabled={batchRunning || Boolean(busyId)}
                     onChange={(e) => updateItem(item.id, { cta: e.target.value })}
                     placeholder="CTA da arte"
                     className="rounded-lg border border-white/10 bg-black/30 px-2.5 py-1.5 text-white sm:col-span-2"
@@ -1162,6 +1192,7 @@ export function SocialCampaign15Studio({
                     rows={3}
                     value={item.caption}
                     maxLength={1400}
+                    disabled={batchRunning || Boolean(busyId)}
                     onChange={(e) => updateItem(item.id, { caption: e.target.value })}
                     className="w-full rounded-lg border border-white/10 bg-black/30 p-2 text-[11px] text-white/85"
                   />

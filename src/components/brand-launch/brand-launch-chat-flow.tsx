@@ -446,6 +446,39 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     [genDna, genIdentity, loadHistory, refreshRun],
   );
 
+  const fullKitLock = useRef(false);
+  const prepareFullKit = useCallback(async () => {
+    if (!runId || fullKitLock.current || busyLabel || !data?.brandDna || !data.visualIdentity) return;
+    fullKitLock.current = true;
+    const targetRunId = runId;
+    setError('');
+    try {
+      const snapshot = await refreshRun(targetRunId);
+      if (activeRunRef.current !== targetRunId) return;
+      if (!snapshot.mockups.some(mockup => !mockup.boardId)) {
+        setBusyLabel('Pacote completo · criando mockups…');
+        await genMockups({ data: { id: targetRunId } });
+        await refreshRun(targetRunId);
+      }
+      if (activeRunRef.current !== targetRunId) return;
+      if (!snapshot.website) {
+        setBusyLabel('Pacote completo · montando site…');
+        await genWebsite({ data: { id: targetRunId } });
+        await refreshRun(targetRunId);
+      }
+      if (activeRunRef.current === targetRunId) {
+        setStudioCategory('artes');
+        setNotice('Mockups e site preparados. Planeje e gere as 15 artes no próximo passo. O vídeo exige a foto e o roteiro confirmados.');
+        void loadHistory();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Não foi possível concluir o pacote. O progresso salvo foi preservado; tente novamente.');
+    } finally {
+      fullKitLock.current = false;
+      setBusyLabel(null);
+    }
+  }, [runId, busyLabel, data, genMockups, genWebsite, refreshRun, loadHistory]);
+
   const generateLogoOnly = useCallback(async (targetRunId: string, projectId: string, hasDna: boolean, instruction?: string) => {
     if (!hasDna) {
       setBusyLabel('Etapa 1/2 · Preparando a direção da marca…');
@@ -1740,7 +1773,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         </button>
                       ))}
                     </div>
-                    <p className="mt-2 text-[11px] text-white/50">Uma única marca para todas as ferramentas. Revise cada entrega e confirme a geração.</p>
+                    <p className="mt-2 text-[11px] text-white/50">Uma única marca para todas as ferramentas. Revise a identidade antes de gerar as próximas entregas.</p>
+                    {data.visualIdentity && (
+                      <button type="button" disabled={Boolean(busyLabel)} onClick={() => void prepareFullKit()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"><Sparkles size={14} /> Preparar mockups e site · continuar para 15 posts</button>
+                    )}
+                    <p className="mt-2 text-[11px] text-white/50">Preserva o trabalho já criado. Postagens e vídeo têm confirmação de custo antes da geração.</p>
                   </div>
                 )}
                 {studioCategory === 'marca' && data.visualIdentity && data.brandDna && (

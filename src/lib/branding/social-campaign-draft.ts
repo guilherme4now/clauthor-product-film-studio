@@ -45,6 +45,7 @@ export const socialCampaignDraftSchema = z.object({
     new Set(items.map(i=>i.id)).size === items.length && new Set(items.map(i=>i.index)).size === items.length,
     'A campanha não pode conter posições repetidas.'),
   versionHistory: z.record(id, z.array(version).max(5)),
+  research: z.object({ status: z.enum(['researched','unavailable']), sources: z.array(z.object({ title: z.string().max(200), url: z.string().max(2048).regex(/^https?:\/\//i) })).max(5) }).optional(),
 });
 export type SocialCampaignDraft = z.infer<typeof socialCampaignDraftSchema>;
 export type ArtVersionRecord = { version: number; imageUrl: string; assetId?: string | null; at: string };
