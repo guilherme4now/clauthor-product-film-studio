@@ -12,6 +12,27 @@ export const normalizeChatCommand = (text: string) => text.normalize('NFD').repl
   .replace(/\b(domibio|domimio|domino|domnio)\b/g, 'dominio').replace(/\b(impi|npi)\b/g, 'inpi')
   .replace(/\b(infleuncer|influecer|influenc(er|ers)|influenciador[ae]s?)\b/g, 'influencer');
 const normalize = normalizeChatCommand;
+
+/** An action alone is not a briefing. Keep genuinely unknown/specialized business descriptions. */
+export function isBareNewBrandCommand(text: string): boolean {
+  const clean = normalize(text).replace(/[,;:.!?]+/g, ' ').trim().replace(/\s+/g, ' ');
+  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|vamos)\s+)?(?:(?:criar|crie|fazer|faca|montar|monte|desenvolver|desenvolva|lancar|lance|iniciar|inicie|gerar|gere)\s+)?(?:uma?\s+)?(?:nova\s+)?marca(?:\s+(?:nova|completa|do zero|do inicio|para mim|pra mim|para meu negocio|para minha empresa|por favor))*$/.test(clean);
+}
+export function isBareNamingCommand(text: string): boolean {
+  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|me de|me sugira|sugira|sugerir|crie|criar|gere|gerar)\s+)*(?:\d{1,2}\s+)?(?:novos?\s+)?(?:nomes?|naming)(?:\s+(?:para (?:a|minha|uma) marca|por favor))*[.!?]?$/i.test(normalize(text).trim());
+}
+
+/** Only an explicitly given name is prefilled; "marca para sushi" is not a name. */
+export function explicitNewBrandBrief(text: string): { name: string; segment: string } | null {
+  const match = text.match(/\bmarca(?:\s+(?:nova|completa))*\s+(?:chamad[ao]|com o nome|de nome|se chama)\s+(.+)/i);
+  if (!match) return null;
+  const raw = match[1].trim();
+  const quoted = raw.match(/^["“']([^"”']{2,60})["”'](.*)$/);
+  const split = quoted ? [quoted[1], quoted[2].replace(/^\s*[,;.:]?\s*(?:para|no segmento de|do segmento de)?\s*/i, '')] : raw.split(/\s+(?:para|no segmento de|do segmento de)\s+|\s*[,;]\s*/i, 2);
+  const name = split[0].trim().replace(/[.!?]+$/, '').trim();
+  if (name.length < 2 || name.length > 60) return null;
+  return { name, segment: (split[1] || '').trim().slice(0, 400) };
+}
 const action = /\b(quero|preciso|criar|crie|fazer|faca|gerar|gere|abrir|abra|ver|mostre|consultar|consulte|verificar|verifique|checar|cheque|pesquisar|pesquise|buscar|busque|confira|esta|tem)\b/;
 export function extractDomain(text: string): string | undefined {
   return text.match(/\b(?:www\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z]{2,15}){1,2})\b/i)?.[1]?.toLowerCase();
@@ -113,8 +134,8 @@ export function detectBrandChatActions(text: string): BrandChatAction[] {
   const edit = /\b(edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|troqu\w*|troc\w*)\b/.test(clean);
   const site = /\b(site|website|landing page|pagina)\b/.test(clean);
   const businessBrief = /\b(?:quero|pretendo|vou|preciso)\s+(?:abrir|montar|criar|lancar|ter)\s+(?:um|uma|meu|minha)\s+(?:restaurante|cafeteria|padaria|loja|clinica|barbearia|hamburgueria|pizzaria|empresa|negocio|academia|salao|escritorio|pet shop|mercado)\b/.test(clean);
-  add('new_brand', businessBrief || /\b(criar|crie|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:uma\s+)?(?:nova\s+)?marca\b/.test(clean));
-  add('names', (wants || /\b(novos|outros|mais) nomes\b/.test(clean)) && /\b(nomes?|naming)\b/.test(clean) && !isLookupIntent(detectUniversalIntent(text)));
+  add('new_brand', isBareNewBrandCommand(text) || businessBrief || /\b(criar|crie|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:uma\s+)?(?:nova\s+)?marca\b/.test(clean));
+  add('names', (isBareNamingCommand(text) || wants || /\b(novos|outros|mais) nomes\b/.test(clean)) && /\b(nomes?|naming)\b/.test(clean) && !isLookupIntent(detectUniversalIntent(text)));
   add('logo', !(site && edit) && (wants || /^(logo|logotipo|logomarca)$/.test(clean)) && /\b(logos?|logotipo|logomarca)\b/.test(clean));
   add('identity', wants && /\b(identidade visual|paleta|tipografia)\b/.test(clean));
   add('influencer', /\binfluencer\b|\bapresentador[ae] (virtual|ia|de ia)\b/.test(clean) && (wants || /\b(influencer ia|foto|video)\b/.test(clean)));

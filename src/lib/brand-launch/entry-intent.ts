@@ -9,6 +9,19 @@ export function parseBrandEntryTool(value: string | null | undefined): BrandEntr
 export function brandEntryCategory(tool: BrandEntryTool): 'marca' | 'artes' | 'influencer' | 'website' | 'mockups' {
   return tool === 'mockups' ? 'mockups' : tool === 'posts' ? 'artes' : tool === 'influencer' ? 'influencer' : tool === 'website' ? 'website' : 'marca';
 }
+/** Explicit new creation clears only this account/tab's resume pointers.
+ * A reload never calls this; previously saved projects remain in history.
+ */
+export function clearBrandEntryResume(ownerId?: string): void {
+  if (typeof window === 'undefined') return;
+  try {
+    if (ownerId) {
+      localStorage.removeItem('clauthor:brand:last:' + ownerId);
+      localStorage.removeItem('clauthor:brand:start:v1:' + ownerId);
+    }
+  } catch { /* storage may be unavailable */ }
+  try { sessionStorage.removeItem('clauthor:brand:start:v1:visitor'); } catch { /* storage may be unavailable */ }
+}
 export function brandEntryNeedsNaming(tool: BrandEntryTool): boolean {
   return tool === 'complete';
 }

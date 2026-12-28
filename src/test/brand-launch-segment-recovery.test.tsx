@@ -1,6 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
+import { clearBrandEntryResume } from '@/lib/brand-launch/entry-intent';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
 const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
@@ -294,6 +295,115 @@ describe('brand chat command orchestration', () => {
   });
 });
 
+
+describe('Auditoria de nova marca sem geração paga', () => {
+  it.each(['Crie uma nova marca', 'Quero criar uma marca completa', 'Nova marca', 'Me dê 8 nomes'])('asks for a real business rather than generating from a bare command: %s', async (text) => {
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="complete" externalPrompt={{ id: 1, text }} />);
+    expect(await screen.findByRole('button', { name: /Restaurantes e gastronomia/ })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Gerar nomes para minha marca' })).not.toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="complete" externalPrompt={{ id: 2, text: 'Restaurante japonês especialista em sushi' }} />);
+    expect(await screen.findByRole('group', { name: 'Segmento escolhido' })).toHaveTextContent(BRANDING_SEGMENT_PROFILES.sushi.label);
+    expect(screen.getByRole('button', { name: 'Gerar nomes para minha marca' })).toBeEnabled();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.execute).not.toHaveBeenCalled();
+  });
+
+  it('starts an empty new brand without returning to the old saved project after reload', async () => {
+    const old = { id: 'name-1', name: 'Karam', rationale: 'Nome anterior', approved: true };
+    const result = { ...snapshot('awaiting_approval', [old]), project: { id: 'project-1', title: 'Restaurante árabe' } };
+    localStorage.setItem('clauthor:brand:last:owner-a', JSON.stringify({ id: 'run-1', category: 'marca', purpose: 'complete', routeTool: 'complete' }));
+    calls.get.mockResolvedValue(result);
+    const { rerender, unmount } = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    expect(await screen.findByText('Karam', { exact: true })).toBeInTheDocument();
+    rerender(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" externalPrompt={{ id: 1, text: 'Crie uma nova marca' }} />);
+    expect(await screen.findByRole('button', { name: /Restaurantes e gastronomia/ })).toBeInTheDocument();
+    expect(localStorage.getItem('clauthor:brand:last:owner-a')).toBeNull();
+    expect(screen.queryByText('Karam', { exact: true })).not.toBeInTheDocument();
+    unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    expect(await screen.findByRole('button', { name: /Restaurantes e gastronomia/ })).toBeInTheDocument();
+    expect(calls.get).toHaveBeenCalledTimes(1);
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+
+  it('the explicit new action clears only the current account resume pointer, not another account', () => {
+    localStorage.setItem('clauthor:brand:last:owner-a', 'previous-a');
+    localStorage.setItem('clauthor:brand:start:v1:owner-a', 'draft-a');
+    localStorage.setItem('clauthor:brand:last:owner-b', 'previous-b');
+    clearBrandEntryResume('owner-a');
+    expect(localStorage.getItem('clauthor:brand:last:owner-a')).toBeNull();
+    expect(localStorage.getItem('clauthor:brand:start:v1:owner-a')).toBeNull();
+    expect(localStorage.getItem('clauthor:brand:last:owner-b')).toBe('previous-b');
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+
+  it('starts a new brand from the existing project button without deleting the saved project', async () => {
+    const old = { id: 'name-1', name: 'Karam', rationale: 'Nome anterior', approved: true };
+    const result = { ...snapshot('awaiting_approval', [old]), project: { id: 'project-1', title: 'Restaurante árabe' } };
+    localStorage.setItem('clauthor:brand:last:owner-a', JSON.stringify({ id: 'run-1', category: 'marca', purpose: 'complete', routeTool: 'complete' }));
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project: result.project, run: result.run, approvedName: old.name }] });
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Nova marca' }));
+    expect(await screen.findByRole('button', { name: /Restaurantes e gastronomia/ })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: /Marcas \(1\)/ })).toBeInTheDocument();
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+
+  it('lets a customer in the known-name mode answer only their name and business through chat', async () => {
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="complete" />);
+    fireEvent.click(screen.getByRole('button', { name: 'Já tenho o nome' }));
+    rerender(<BrandLaunchChatFlow embedded requestedTool="complete" externalPrompt={{ id: 1, text: 'Kaori' }} />);
+    await waitFor(() => expect(screen.getByLabelText('Nome da marca')).toHaveValue('Kaori'));
+    expect(screen.getByRole('button', { name: 'Criar marca completa' })).toBeDisabled();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="complete" externalPrompt={{ id: 2, text: 'Restaurante japonês' }} />);
+    await waitFor(() => expect(screen.getByLabelText('Segmento ou especialidade')).toHaveValue('Restaurante japonês'));
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Kaori');
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('uses the explicit brand name, asks for segment, and keeps the name when answered in the chat', async () => {
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 1, text: 'Crie uma nova marca chamada Kaori' }} />);
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Kaori');
+    expect(screen.getByRole('button', { name: 'Criar marca completa' })).toBeDisabled();
+    // The URL can finish updating after the chat intent; do not reset the known-name mode.
+    rerender(<BrandLaunchChatFlow embedded requestedTool="complete" externalPrompt={{ id: 2, text: 'Restaurante japonês de sushi' }} />);
+    await waitFor(() => expect(screen.getByLabelText('Segmento ou especialidade')).toHaveValue('Restaurante japonês de sushi'));
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Kaori');
+    expect(screen.getByRole('button', { name: 'Criar marca completa' })).toBeEnabled();
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('keeps an already-created direct project when snapshot retrieval fails', async () => {
+    const name = { id: 'name-1', name: 'Kaori', rationale: 'Nome informado', approved: true };
+    const result = { ...snapshot('awaiting_approval', [name]), project: { id: 'project-1', title: 'Restaurante japonês' } };
+    calls.launch.mockResolvedValue({ runId: 'run-1', projectId: 'project-1', brandName: 'Kaori' });
+    calls.get.mockRejectedValueOnce(new Error('Conexão interrompida')).mockResolvedValue(result);
+    render(<BrandLaunchChatFlow embedded requestedTool="complete" initialDirectBrief={{ name: 'Kaori', segment: 'Sushi', purpose: 'complete' }} />);
+    fireEvent.click(screen.getByRole('button', { name: 'Criar marca completa' }));
+    fireEvent.click(await screen.findByRole('button', { name: 'Recuperar projeto' }));
+    expect(await screen.findByRole('button', { name: 'Continuar identidade da marca' })).toBeInTheDocument();
+    expect(calls.launch).toHaveBeenCalledTimes(1);
+    expect(calls.dna).not.toHaveBeenCalled();
+  });
+
+  it('resumes missing identity without generating the already saved brand DNA twice', async () => {
+    const name = { id: 'name-1', name: 'Kaori', rationale: 'Nome informado', approved: true };
+    const result = { ...snapshot('awaiting_approval', [name]), project: { id: 'project-1', title: 'Restaurante japonês' },
+      brandDna: { name: 'Kaori', segment: 'Sushi', colorPalette: [] } };
+    calls.get.mockResolvedValue(result);
+    calls.identity.mockRejectedValueOnce(new Error('Identidade temporariamente indisponível'));
+    localStorage.setItem('clauthor:brand:last:owner-a', JSON.stringify({ id: 'run-1', category: 'marca', purpose: 'complete', routeTool: 'complete' }));
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    fireEvent.click(await screen.findByRole('button', { name: 'Continuar identidade da marca' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Identidade temporariamente indisponível');
+    expect(calls.dna).not.toHaveBeenCalled();
+    expect(calls.identity).toHaveBeenCalledTimes(1);
+    expect(screen.getByRole('button', { name: 'Continuar identidade da marca' })).toBeEnabled();
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+});
 
 describe('15-post shortcut journey', () => {
   const approvedName = { id: 'name-1', name: 'Sushi da Vila', rationale: 'Nome informado', approved: true };

@@ -2,7 +2,7 @@ import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCom
 import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
-import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
+import { brandEntryHref, brandComposerContext, clearBrandEntryResume, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
 import '@/styles/chat-creation-v2.css';
 import { useNativeDraftBridge } from '@/lib/mobile/native-draft-bridge';
 
@@ -377,6 +377,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const openBrandTool = (tool: 'complete' | 'posts' | 'website' | 'logo' | 'mockups') => {
     if (!isVisible('brand-launch')) return;
     if (tool === 'website') { openSiteStudio(); return; }
+    // The explicit "Crie sua marca completa" action starts a new brand.
+    // Reload and the project history remain the resume paths.
+    if (tool === 'complete') {
+      clearBrandEntryResume(auth.userId ?? undefined);
+      setPendingBrandBrief(null);
+    }
     // Navigate with both view and tool together. Opening optimistically first
     // briefly mounts the complete-brand flow with the previous URL.
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -1385,8 +1391,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if (!isVisible('brand-launch')) { unavailable(); return; }
       setPendingLookup(null);
       setActiveChatTeamId('');
-      // Do not rewrite the URL and discard tool=posts on follow-up chat messages.
-      if (view !== 'brand-launch') {
+      // A new-brand command is an explicit change of workspace, including
+      // when the existing campaign window was minimized. Ordinary follow-ups
+      // still keep the active tool and project intact.
+      if (!isLookupIntent(intent) && brandActions.length === 1 && brandActions[0] === 'new_brand') {
+        setCreationWindowMinimized(false);
+        setPendingBrandBrief(null);
+        if (view !== 'brand-launch' || searchParams.get('tool') !== 'complete') router.replace(brandEntryHref('complete'));
+      } else if (view !== 'brand-launch') {
         setCreationWindowMinimized(false);
         if (brandActions.length === 1 && (brandActions[0] === 'posts' || brandActions[0] === 'monthly')) router.replace(brandEntryHref('posts'));
         else setView('brand-launch');

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { activeLookupTarget, detectBrandChatActions, detectUniversalIntent, resolveLookupFollowUp, detectChatApp, namedBrandTarget, isChatQuestion, isContextualEdit, isProjectHistoryCommand } from '@/lib/chat/universal-intent';
+import { activeLookupTarget, detectBrandChatActions, detectUniversalIntent, resolveLookupFollowUp, detectChatApp, namedBrandTarget, isChatQuestion, isContextualEdit, isProjectHistoryCommand, isBareNewBrandCommand, explicitNewBrandBrief } from '@/lib/chat/universal-intent';
 
 describe('universal chat actions', () => {
   it('opens a logo studio without interpreting an editing instruction as a new logo', () => {
@@ -61,6 +61,15 @@ describe('safe conversational routing', () => {
     expect(detectBrandChatActions('Quanto custa criar um site?')).toEqual([]);
     expect(isChatQuestion('Quanto custa criar um site?')).toBe(true);
     expect(detectBrandChatActions('Qual o valor para criar um logo?')).toEqual([]);
+  });
+  it('distinguishes a new brand command from an actual business brief', () => {
+    for (const command of ['Crie uma nova marca', 'Nova marca', 'Quero criar uma marca do zero', 'Crie uma marca para mim']) {
+      expect(isBareNewBrandCommand(command)).toBe(true);
+      expect(detectBrandChatActions(command)).toContain('new_brand');
+    }
+    expect(isBareNewBrandCommand('Crie uma marca para restaurante japonês')).toBe(false);
+    expect(explicitNewBrandBrief('Crie uma nova marca chamada Kaori para restaurante japonês')).toEqual({ name: 'Kaori', segment: 'restaurante japonês' });
+    expect(explicitNewBrandBrief('Crie uma nova marca para restaurante japonês')).toBeNull();
   });
   it('recognizes business brief and numbered naming requests', () => {
     expect(detectBrandChatActions('Quero abrir um restaurante de sushi')).toContain('new_brand');
