@@ -13,6 +13,12 @@ describe('Chat creation shortcuts', () => {
       'Crie seu site', 'Crie sua influencer', 'Crie sua marca completa', 'Crie 15 postagens', 'Domínio e INPI',
     ]);
     expect(group.getAllByRole('button').every(button => button.querySelector('img')?.getAttribute('src')?.endsWith('.webp'))).toBe(true);
+    const site = group.getByRole('button', { name: 'Crie seu site' }).querySelector('img');
+    const posts = group.getByRole('button', { name: 'Crie 15 postagens' }).querySelector('img');
+    expect(site).toHaveAttribute('src', '/images/chat-showcase/site-sora.webp');
+    expect(site).toHaveAttribute('width', '760');
+    expect(posts).toHaveAttribute('src', '/images/chat-showcase/posts-roxo.webp');
+    expect(posts).toHaveAttribute('width', '640');
     expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(group.getByRole('button', { name: 'Crie sua marca completa' }));
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('complete');
@@ -27,9 +33,11 @@ describe('Chat creation shortcuts', () => {
   });
 
   it('ships all five optimized static images and places the showcase and compact shortcuts above the composer', () => {
-    const images = ['site', 'influencer', 'brand', 'posts', 'lookup'];
+    const images = ['site-sora', 'influencer', 'brand', 'posts-roxo', 'lookup'];
     const totalBytes = images.reduce((sum, name) => sum + statSync('public/images/chat-showcase/' + name + '.webp').size, 0);
-    expect(totalBytes).toBeLessThan(300_000);
+    expect(totalBytes).toBeLessThan(215_000);
+    const css = readFileSync('src/styles/chat-creation-v2.css', 'utf8');
+    expect(css).toContain('.ms-v2-showcase-card:is([data-tool="website"],[data-tool="posts"]) .ms-v2-showcase-media img { object-fit: contain; }');
     const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
     expect(page.indexOf('<ChatCreationShowcase {...creationActions}')).toBeGreaterThan(0);
     expect(page.indexOf('<ChatCreationShowcase {...creationActions}')).toBeLessThan(page.indexOf('data-tour="composer"'));
@@ -103,7 +111,7 @@ describe('Chat creation shortcuts', () => {
     render(<ChatCreationDock brand influencer albums={false} onSelect={onSelect} />);
     const dock = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
     expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'Influencer IA', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
-    expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site', 'influencer', 'brand', 'posts', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
+    expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site-sora', 'influencer', 'brand', 'posts-roxo', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
     fireEvent.click(dock.getByRole('button', { name: 'Mais ferramentas de criação' }));
     const menu = await screen.findByRole('dialog', { name: 'Mais ferramentas de criação' });
     fireEvent.click(within(menu).getByRole('button', { name: 'Logo' }));

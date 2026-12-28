@@ -5,11 +5,11 @@ import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/compone
 import { formatTokensCompact } from '@/lib/token-display';
 
 const PRIMARY_TOOLS = [
-  { id: 'website', label: 'Site', title: 'Crie seu site', hint: 'Escolher e personalizar um site', image: 'site', Icon: Globe },
-  { id: 'influencer', label: 'Influencer IA', title: 'Crie sua influencer', hint: 'Criar uma apresentadora virtual', image: 'influencer', Icon: Video },
-  { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', Icon: Sparkles },
-  { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts', Icon: LayoutGrid },
-  { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', Icon: Search },
+  { id: 'website', label: 'Site', title: 'Crie seu site', hint: 'Escolher e personalizar um site', image: 'site-sora', width: 760, height: 480, Icon: Globe },
+  { id: 'influencer', label: 'Influencer IA', title: 'Crie sua influencer', hint: 'Criar uma apresentadora virtual', image: 'influencer', width: 508, height: 508, Icon: Video },
+  { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', width: 508, height: 508, Icon: Sparkles },
+  { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts-roxo', width: 640, height: 404, Icon: LayoutGrid },
+  { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', width: 508, height: 508, Icon: Search },
 ] as const;
 const SECONDARY_TOOLS = [
   { id: 'logo', label: 'Logo', hint: 'Criar um logo', Icon: PenTool },
@@ -38,12 +38,12 @@ export function ChatCreationShowcase(props: CreationActionsProps) {
   if (!tools.length) return null;
   return <section className="ms-v2-showcase" aria-label="Principais ferramentas de criação" data-tour="quick-suggestions">
     <div className="ms-v2-showcase-grid" data-count={tools.length}>
-      {tools.map(({ id, title, hint, image, Icon }) => (
+      {tools.map(({ id, title, hint, image, width, height, Icon }) => (
         <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled}
           className="ms-v2-showcase-card" data-tool={id}>
           <span className="ms-v2-showcase-media">
             <Icon size={30} strokeWidth={1.4} aria-hidden="true" className="ms-v2-showcase-fallback" />
-            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={508} height={508} decoding="async"
+            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
               onError={(event) => { event.currentTarget.hidden = true; }} />
           </span>
           <span className="ms-v2-showcase-caption"><strong>{title}</strong><ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" /></span>
@@ -74,11 +74,11 @@ export function ChatCreationDock(props: CreationActionsProps) {
   if (!tools.length && !secondary.length) return null;
   return (
     <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
-      {tools.map(({ id, label, hint, image, Icon }) => (
+      {tools.map(({ id, label, hint, image, width, height, Icon }) => (
         <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
           <span className="ms-v2-tool-preview" aria-hidden="true">
             <Icon size={18} strokeWidth={1.8} className="ms-v2-tool-icon" />
-            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={508} height={508} decoding="async"
+            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
               onError={(event) => { event.currentTarget.hidden = true; }} />
           </span>
           <span>{label}</span>

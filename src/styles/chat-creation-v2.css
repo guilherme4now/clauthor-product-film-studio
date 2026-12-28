@@ -153,6 +153,12 @@
 .ms-v2-showcase-media img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; object-position: 50% 48%; display: block; }
 .ms-v2-showcase-media img[hidden] { display: none; }
 .ms-v2-showcase-card[data-tool="influencer"] .ms-v2-showcase-media img { object-position: 50% 30%; }
+/* Actual catalog previews: preserve the complete visible page and all 15 arts
+   at every card aspect ratio rather than cutting off the real content. */
+.ms-v2-showcase-card[data-tool="website"] .ms-v2-showcase-media { background: #141311; }
+.ms-v2-showcase-card[data-tool="posts"] .ms-v2-showcase-media { background: #f4f3ef; }
+.ms-v2-showcase-card:is([data-tool="website"],[data-tool="posts"]) .ms-v2-showcase-media img { object-fit: contain; }
+
 .ms-v2-showcase-fallback { position: absolute; left: 50%; top: 50%; transform: translate(-50%,-50%); color: var(--creation-accent); }
 .ms-v2-showcase-caption {
   flex: 1; display: flex; min-width: 0; min-height: 52px; align-items: center; justify-content: space-between;
