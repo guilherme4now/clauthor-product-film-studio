@@ -1386,7 +1386,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setPendingLookup(null);
       setActiveChatTeamId('');
       // Do not rewrite the URL and discard tool=posts on follow-up chat messages.
-      if (view !== 'brand-launch') setView('brand-launch');
+      if (view !== 'brand-launch') {
+        setCreationWindowMinimized(false);
+        if (brandActions.length === 1 && (brandActions[0] === 'posts' || brandActions[0] === 'monthly')) router.replace(brandEntryHref('posts'));
+        else setView('brand-launch');
+      }
       setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
       return;
     }

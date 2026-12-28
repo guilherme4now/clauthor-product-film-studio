@@ -26,7 +26,7 @@ const BRAND_COMPOSER_CONTEXTS: Record<BrandComposerTool, BrandComposerContext> =
   logo: { label: 'Logo', placeholder: 'Estilo e cores do logo…' },
   mockups: { label: 'Mockups', placeholder: 'Onde aplicar sua marca?' },
   website: { label: 'Site', placeholder: 'Como será seu site?' },
-  posts: { label: '15 postagens', placeholder: 'Tema da campanha…' },
+  posts: { label: '15 postagens', placeholder: 'Ex.: Tenho um restaurante japonês. Crie 15 postagens de sushi.' },
   influencer: { label: 'Influencer IA', placeholder: 'Seu produto e influencer…' },
   identity: { label: 'Identidade visual', placeholder: 'Direção visual da marca…' },
   materials: { label: 'Materiais gráficos', placeholder: 'Quais peças deseja criar?' },

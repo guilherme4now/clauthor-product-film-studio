@@ -17,7 +17,7 @@ describe('Chat creation shortcuts', () => {
     const posts = group.getByRole('button', { name: 'Crie 15 postagens' }).querySelector('img');
     expect(site).toHaveAttribute('src', '/images/chat-showcase/site-sora.webp');
     expect(site).toHaveAttribute('width', '760');
-    expect(posts).toHaveAttribute('src', '/images/chat-showcase/posts-roxo.webp');
+    expect(posts).toHaveAttribute('src', '/images/chat-showcase/posts-umami.webp');
     expect(posts).toHaveAttribute('width', '640');
     expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(group.getByRole('button', { name: 'Crie sua marca completa' }));
@@ -33,7 +33,7 @@ describe('Chat creation shortcuts', () => {
   });
 
   it('ships all five optimized static images and places the showcase and compact shortcuts above the composer', () => {
-    const images = ['site-sora', 'influencer', 'brand', 'posts-roxo', 'lookup'];
+    const images = ['site-sora', 'influencer', 'brand', 'posts-umami', 'lookup'];
     const totalBytes = images.reduce((sum, name) => sum + statSync('public/images/chat-showcase/' + name + '.webp').size, 0);
     expect(totalBytes).toBeLessThan(215_000);
     const css = readFileSync('src/styles/chat-creation-v2.css', 'utf8');
@@ -111,7 +111,7 @@ describe('Chat creation shortcuts', () => {
     render(<ChatCreationDock brand influencer albums={false} onSelect={onSelect} />);
     const dock = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
     expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'Influencer IA', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
-    expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site-sora', 'influencer', 'brand', 'posts-roxo', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
+    expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site-sora', 'influencer', 'brand', 'posts-umami', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
     fireEvent.click(dock.getByRole('button', { name: 'Mais ferramentas de criação' }));
     const menu = await screen.findByRole('dialog', { name: 'Mais ferramentas de criação' });
     fireEvent.click(within(menu).getByRole('button', { name: 'Logo' }));

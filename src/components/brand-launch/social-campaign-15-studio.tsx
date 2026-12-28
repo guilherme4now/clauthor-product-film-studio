@@ -141,7 +141,7 @@ function SocialCampaign15StudioSession({
 
   const [segment, setSegment] = useState<BrandingSegmentId>(initialSegment);
   const [campaignTheme, setCampaignTheme] = useState(
-    () => BRANDING_SEGMENT_PROFILES[initialSegment].socialCampaignThemes[0] || '',
+    () => dna.specialty?.trim() || BRANDING_SEGMENT_PROFILES[initialSegment].socialCampaignThemes[0] || '',
   );
   const [channelPreset, setChannelPreset] = useState<CampaignChannelPreset>('all');
   const artQuantity = 15;
@@ -282,6 +282,13 @@ function SocialCampaign15StudioSession({
   }, [batchRunning, busyId]);
 
   const canEditDraft = draftStatus !== 'loading' && draftStatus !== 'load_error';
+  useEffect(() => {
+    if (!canEditDraft || !chatRequest || appliedChatRequest === chatRequest.id || batchRunning || busyId) return;
+    setCampaignTheme(chatRequest.text.slice(0, 600));
+    setAppliedChatRequest(chatRequest.id);
+    setNotice('Pedido do chat aplicado ao tema. Revise o planejamento antes de gerar. As artes prontas foram preservadas.');
+  }, [canEditDraft, chatRequest, appliedChatRequest, batchRunning, busyId]);
+
   const latestDraft = useRef({ canEditDraft, draft });
   latestDraft.current = { canEditDraft, draft };
   useEffect(() => () => {
@@ -766,13 +773,11 @@ function SocialCampaign15StudioSession({
       <div className={`${card} space-y-4 p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
-            <h2 className="text-base font-semibold text-white">
-              Campanha Social Consistente (15 Artes · Segmento: {segmentProfile.label})
+            <h2 className="text-xl font-semibold tracking-tight text-white">
+              15 postagens para {dna.brandName || dna.name}
             </h2>
-            <p className="mt-0.5 text-xs text-white/60">
-              Escolha segmento, tema, formato (Feed, Story, Reels, Carrossel), e tom de voz. São sempre 15 conteúdos.
-              O briefing usa o DNA e as referências escolhidas. A nota verifica o planejamento; revise a imagem final, texto e produto antes de aprovar. Você pode refazer cada arte individualmente (máx. 2 variações).
-            </p>
+            <p className="mt-1 text-sm font-medium text-white/75">{segmentProfile.label}</p>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/60">Confira as ideias da campanha. Gere as artes quando estiver pronto ou ajuste o tema e os conteúdos.</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
@@ -841,6 +846,41 @@ function SocialCampaign15StudioSession({
           </div>
         </div>
 
+          <label className="block space-y-1 text-sm">
+            <span className="text-white/65">O que você quer divulgar?</span>
+            <input
+              value={campaignTheme}
+              disabled={batchRunning || Boolean(busyId)}
+              onChange={(e) => setCampaignTheme(e.target.value)}
+              placeholder="Ex.: Lançamento de cardápio"
+              maxLength={600}
+              className="min-h-12 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-base text-white"
+            />
+          </label>
+
+        <div className="flex flex-wrap items-center gap-3">
+          <button type="button" className={btnPrimary + ' min-h-12 w-full px-4 text-sm sm:w-auto'} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
+            onClick={() => void planAndGenerateCampaign()}>
+            <Wand2 size={14} /> Gerar {missingItems.length} postagens ({missingItems.length} créditos + planejamento)
+          </button>
+          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
+            {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+            {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Revisar ideias com IA'}
+          </button>
+          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
+            onClick={()=>void handleGenerateMissing()}>
+            {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
+            {batchRunning ? 'Gerando artes pendentes…' : `Gerar sem novo planejamento · ${missingItems.length} artes (${missingItems.length} créditos)`}
+          </button>
+          {batchRunning && <button type="button" className={btnGhost} disabled={stopRequested} onClick={() => {
+            stopAfterCurrent.current = true;
+            setStopRequested(true);
+          }}>{stopRequested ? 'Interrompendo após a arte atual…' : 'Parar após a arte atual'}</button>}
+          {entitlement && missingItems.length > entitlement.availableCredits && <span className="text-xs text-amber-300">Saldo insuficiente para gerar todas de uma vez; você pode gerar individualmente.</span>}
+        </div>
+        <p className="text-xs text-white/55">As imagens serão geradas somente após sua confirmação. Ajustes e variações podem consumir créditos.</p>
+        <details className="space-y-4 rounded-xl border border-white/10 p-3">
+          <summary className="min-h-8 cursor-pointer py-1 text-sm font-semibold text-white/80 focus-visible:outline-2 focus-visible:outline-white">Personalizar campanha, referências e fotos</summary>
         {/* Segment, Campaign Theme, Channel Preset & Quantity */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-xs">
@@ -864,18 +904,6 @@ function SocialCampaign15StudioSession({
             >
               <BrandingSegmentOptions optionClassName="bg-[#121216]" />
             </select>
-          </label>
-
-          {chatRequest && appliedChatRequest !== chatRequest.id && <div className="col-span-full rounded-xl border border-white/15 bg-white/5 p-3 space-y-2"><p className="text-xs font-semibold">Pedido do chat</p><p className="text-sm whitespace-pre-wrap break-words">{chatRequest.text}</p><button type="button" className={btnGhost} disabled={!canEditDraft || batchRunning || Boolean(busyId)} onClick={() => { setCampaignTheme(chatRequest.text.slice(0, 180)); setAppliedChatRequest(chatRequest.id); }}>Usar como tema da campanha</button></div>}
-          <label className="space-y-1 text-xs">
-            <span className="text-white/65">Tema da campanha</span>
-            <input
-              value={campaignTheme}
-              disabled={batchRunning || Boolean(busyId)}
-              onChange={(e) => setCampaignTheme(e.target.value)}
-              placeholder="Ex.: Lançamento de cardápio"
-              className="w-full rounded-xl border border-white/10 bg-black/30 px-3 py-2 text-white"
-            />
           </label>
 
           <label className="space-y-1 text-xs">
@@ -1024,36 +1052,12 @@ function SocialCampaign15StudioSession({
             <ul className="mt-1 space-y-1">{research.sources.map(source => <li key={source.url}><a href={source.url} target="_blank" rel="noopener noreferrer" className="underline underline-offset-2">{source.title || source.url}</a></li>)}</ul>
           </> : 'Pesquisa web indisponível neste planejamento. Usamos o briefing, conhecimento editorial e referências internas; nenhuma consulta externa foi simulada.'}
         </div>}
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
-            {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
-            {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Planejar 15 conteúdos com IA'}
-          </button>
-          <button type="button" className={btnPrimary} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
-            onClick={() => void planAndGenerateCampaign()}>
-            <Wand2 size={14} /> Planejar e gerar {missingItems.length} artes ({missingItems.length} créditos + planejamento)
-          </button>
-          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
-            onClick={()=>void handleGenerateMissing()}>
-            {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
-            {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes pendentes (${missingItems.length} créditos)`}
-          </button>
-          {batchRunning && <button type="button" className={btnGhost} disabled={stopRequested} onClick={() => {
-            stopAfterCurrent.current = true;
-            setStopRequested(true);
-          }}>{stopRequested ? 'Interrompendo após a arte atual…' : 'Parar após a arte atual'}</button>}
-          {entitlement && missingItems.length > entitlement.availableCredits && <span className="text-xs text-amber-300">Saldo insuficiente para gerar todas de uma vez; você pode gerar individualmente.</span>}
-        </div>
+        </details>
         <div className="flex flex-wrap items-center gap-4 text-[11px] text-white/65">
           <span>
             Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong>
           </span>
-          <span>
-            Elementos do segmento: <strong className="text-white">{segmentProfile.visualMotifs.slice(0, 3).join(', ')}</strong>
-          </span>
-          <span>
-            Economia cache: <strong className="text-emerald-300">US$ {totals.saved.toFixed(3)}</strong>
-          </span>
+          <span>{visibleItems.filter(item => item.imageUrl || item.generatedAssetId).length}/{visibleItems.length} artes geradas</span>
         </div>
       </div>
 
@@ -1110,7 +1114,25 @@ function SocialCampaign15StudioSession({
             const prevVersion = history.length >= 2 ? history[history.length - 2] : null;
 
             return (
-              <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 space-y-3 p-4 text-xs`}>
+              <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 p-3 text-xs sm:p-4`}>
+                <details open={Boolean(item.imageUrl)} className="space-y-3">
+                  <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-white">
+                    <div className="flex items-center gap-3">
+                      {!item.imageUrl && item.referencePreviewUrl && (selectedCollection?.assetIds.includes(item.referenceAssetId ?? '') || premiumPostDirection(segment, item.index)?.referenceId === item.referenceAssetId) && (
+                        <div className="w-16 shrink-0 space-y-1 sm:w-20">
+                          <img src={item.referencePreviewUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-lg object-cover" />
+                          <span className="block text-center text-[10px] text-white/55">Referência</span>
+                        </div>
+                      )}
+                      <div className="min-w-0 flex-1 space-y-1">
+                        <p className="text-[11px] text-white/55">Postagem {item.index} · {SOCIAL_FORMAT_LABELS[item.format]}</p>
+                        <h3 className="break-words text-sm font-semibold text-white sm:text-base">{item.title}</h3>
+                        <p className="line-clamp-2 text-xs leading-relaxed text-white/65">{item.subtitle}</p>
+                      </div>
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-white/75"><Pencil size={14} /> <span className="hidden sm:inline">Editar</span></span>
+                    </div>
+                  </summary>
+
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex flex-wrap items-center gap-1.5">
                     <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-[10px] font-bold">
@@ -1377,6 +1399,7 @@ function SocialCampaign15StudioSession({
                     </button>
                   </div>
                 </div>
+                </details>
               </fieldset>
             );
           })}

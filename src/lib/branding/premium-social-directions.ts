@@ -1446,7 +1446,13 @@ export function findPremiumBoard(segment: string, collectionId?: string): Premiu
 /** A specialty that is merely the segment label must not disable its own reference board. */
 export function isDistinctPremiumSpecialty(segment: string, specialty?: string): boolean {
   if (!specialty?.trim()) return false;
-  const segmentId = findExactBrandingSegment(segment);
+  const segmentId = findExactBrandingSegment(segment) ?? detectSegmentFromFilenameOrText(segment);
+  if (segmentId === 'sushi') {
+    const words = specialty.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase()
+      .replace(/[^a-z0-9]+/g, ' ').trim();
+    const genericSushiWords = new Set('eu tenho possuo um uma meu minha restaurante japones japonesa culinaria gastronomia comida sushi e ai faz faca fazer crie criar gere gerar quero gostaria de da do para pra as os 15 postagens posts artes especializado especializada em'.split(' '));
+    if (/\b(?:sushi|japones|japonesa)\b/.test(words) && words.split(' ').every(word => genericSushiWords.has(word))) return false;
+  }
   return !segmentId || findExactBrandingSegment(specialty) !== segmentId;
 }
 export function premiumPostDirection(segment: string, index: number, collectionId?: string) {

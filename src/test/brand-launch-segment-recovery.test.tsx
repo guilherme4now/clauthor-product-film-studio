@@ -68,7 +68,7 @@ describe('Brand Studio segment selection and recovery', () => {
     expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: 'Logo', placeholder: expect.stringContaining('logo') }));
     const tool = await screen.findByRole('combobox', { name: 'Ferramenta de criação' });
     fireEvent.change(tool, { target: { value: 'posts' } });
-    expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: '15 postagens', placeholder: expect.stringContaining('campanha') }));
+    expect(onComposerContextChange).toHaveBeenLastCalledWith(expect.objectContaining({ label: '15 postagens', placeholder: expect.stringContaining('15 postagens de sushi') }));
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.launch).not.toHaveBeenCalled();
   });
@@ -325,6 +325,41 @@ describe('15-post shortcut journey', () => {
     expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
     expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('prepares a Japanese campaign from a natural-language chat request without launching a brand', async () => {
+    const text = 'eu tenho um restaurante japones e ai faz 15 postagens pra sushi';
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 1, text }} />);
+    expect(await screen.findByLabelText('Segmento ou especialidade')).toHaveValue(text);
+    expect(screen.getByText(/Segmento identificado: Sushi/i)).toBeInTheDocument();
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('');
+    expect(screen.getByRole('button', { name: 'Continuar · 15 postagens' })).toBeDisabled();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 2, text: 'Sora Sushi' }} />);
+    await waitFor(() => expect(screen.getByLabelText('Nome da marca')).toHaveValue('Sora Sushi'));
+    expect(screen.getByLabelText('Segmento ou especialidade')).toHaveValue(text);
+    expect(screen.getByRole('button', { name: 'Continuar · 15 postagens' })).toBeEnabled();
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+  });
+
+  it('does not put a Japanese request into an existing Arabic brand', async () => {
+    const approved = { id: 'name-1', name: 'Karam', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Karam', segment: 'Restaurante árabe', colorPalette: [] } };
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Karam/ }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    const text = 'eu tenho um restaurante japones e ai faz 15 postagens pra sushi';
+    rerender(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 9, text }} />);
+    expect(await screen.findByLabelText('Segmento ou especialidade')).toHaveValue(text);
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('');
+    expect(screen.queryByRole('region', { name: 'Editor de campanha de 15 postagens' })).not.toBeInTheDocument();
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
   });
 
   it('goes from the shortcut to an actual social campaign after a name and niche, without generating logos, mockups or a site', async () => {
