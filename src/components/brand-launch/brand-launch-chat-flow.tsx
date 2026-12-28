@@ -1,9 +1,9 @@
 import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
-import { BrandingSegmentOptions } from './branding-segment-options';
+import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
 import { buildBusinessSpecialtyBrief } from '@/lib/branding/business-specialty';
 import { BRANDING_SEGMENT_IDS, BRANDING_SEGMENT_PROFILES, findExactBrandingSegment, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -81,18 +81,14 @@ import {
 } from '@/lib/brand-launch/brand-launch.functions';
 import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
 import { riskBadgeClass, riskText } from './trademark-tab';
-import { BrandCanvasEditor, type BrandCanvasEditorProps } from './brand-canvas-editor';
-import { BrandLaunchWorkspace, type BrandWorkspaceTab } from './brand-launch-workspace';
+import type { BrandCanvasEditorProps } from './brand-canvas-editor';
+import type { BrandWorkspaceTab } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
-import { LogoStudioPanel } from './logo-studio-panel';
-import { BrandSegmentTemplatesSection } from './brand-segment-templates';
-import { SocialCampaign15Studio } from './social-campaign-15-studio';
-import { BrandInfluencerPanel } from './brand-influencer-panel';
 import { BRAND_ACTION_LABELS, activeLookupTarget, detectBrandChatActions, isLookupIntent, namedBrandTarget, isContextualEdit, isProjectHistoryCommand, isCancelCommand, isChatQuestion, isPriceQuestion, normalizeChatCommand, resolveLookupFollowUp, type BrandChatAction, type LookupIntent } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
-import { PublishSiteModal } from './publish-site-modal';
+
 import {
   InpiRiskHelpButton,
   InpiStatusModal,
@@ -100,10 +96,27 @@ import {
   formatInpiSourceForUser,
   type InpiInspectorDeepData,
 } from './inpi-status-modal';
-import { GraphicMaterials3DShowcase, LogoReferencesShowcase } from './graphic-materials-3d-showcase';
+
 import type { GraphicMaterialShowcaseItem } from '@/lib/brand-launch/graphic-materials-showcase';
 import { TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE } from '@/lib/branding/branding-entitlements';
 import { useBrandingEntitlement } from './branding-entitlement-bar';
+
+const BrandLaunchWorkspace = lazy(() => import('./brand-launch-workspace').then(module => ({ default: module.BrandLaunchWorkspace })));
+const BrandCanvasEditor = lazy(() => import('./brand-canvas-editor').then(module => ({ default: module.BrandCanvasEditor })));
+const LogoStudioPanel = lazy(() => import('./logo-studio-panel').then(module => ({ default: module.LogoStudioPanel })));
+const BrandSegmentTemplatesSection = lazy(() => import('./brand-segment-templates').then(module => ({ default: module.BrandSegmentTemplatesSection })));
+const SocialCampaign15Studio = lazy(() => import('./social-campaign-15-studio').then(module => ({ default: module.SocialCampaign15Studio })));
+const BrandInfluencerPanel = lazy(() => import('./brand-influencer-panel').then(module => ({ default: module.BrandInfluencerPanel })));
+const PublishSiteModal = lazy(() => import('./publish-site-modal').then(module => ({ default: module.PublishSiteModal })));
+const GraphicMaterials3DShowcase = lazy(() => import('./graphic-materials-3d-showcase').then(module => ({ default: module.GraphicMaterials3DShowcase })));
+const LogoReferencesShowcase = lazy(() => import('./graphic-materials-3d-showcase').then(module => ({ default: module.LogoReferencesShowcase })));
+const NamingReferencesShowcase = lazy(() => import('./graphic-materials-3d-showcase').then(module => ({
+  default: () => <><module.GraphicMaterials3DShowcase compact /><module.LogoReferencesShowcase compact /></>,
+})));
+
+function BrandToolLoading() {
+  return <div role="status" className="flex min-h-24 items-center justify-center gap-2 rounded-xl border border-white/10 p-4 text-sm text-white/70"><Loader2 size={16} className="motion-safe:animate-spin" aria-hidden="true" /> Abrindo ferramenta…</div>;
+}
 
 type RunData = {
   run: BrandRun;
@@ -281,15 +294,34 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [quickDetailsOpen, setQuickDetailsOpen] = useState(false);
   const [quickAdvancedDetailsOpen, setQuickAdvancedDetailsOpen] = useState(false);
   const [namingReferencesOpen, setNamingReferencesOpen] = useState(false);
+  const [catalogSearchOpen, setCatalogSearchOpen] = useState(false);
+  const [catalogQuery, setCatalogQuery] = useState('');
   const namingFocused = customSegmentOpen && startMode === 'segment';
   const hasQuickDetails = Boolean(customSegmentText.trim() || differential.trim() || businessAudience.trim());
   const specialtyFormRef = useRef<HTMLFormElement>(null);
+  const catalogMatches = useMemo(() => catalogSearchOpen && catalogQuery.trim()
+    ? matchingBrandingSegmentGroups(catalogQuery).flatMap(group => group.entries)
+    : [], [catalogSearchOpen, catalogQuery]);
   useEffect(() => {
-    if (customSegmentOpen) specialtyFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
+    if (!customSegmentOpen) return;
+    specialtyFormRef.current?.focus({ preventScroll: true });
+    const reducedMotion = typeof window !== 'undefined' && window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    specialtyFormRef.current?.scrollIntoView?.({ behavior: reducedMotion ? 'auto' : 'smooth', block: 'nearest' });
   }, [customSegmentOpen]);
+  const selectCatalogSegment = (id: BrandingSegmentId | null) => {
+    if (id !== customSegmentId) {
+      setCustomSegmentId(id);
+      setSpecialty('');
+      setError('');
+    }
+    setCatalogQuery('');
+    setCatalogSearchOpen(false);
+  };
   const chooseStarterSegment = (id: BrandingSegmentId) => {
     setStartMode('segment');
     setCustomSegmentOpen(true);
+    setCatalogSearchOpen(false);
+    setCatalogQuery('');
     if (customSegmentId !== id) {
       setCustomSegmentId(id);
       setCustomSegmentText('');
@@ -888,10 +920,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   if (advancedMode) {
     return (
-      <div className={embedded ? 'max-h-[72vh] w-full overflow-y-auto px-1 pt-1' : 'mx-auto w-full max-w-5xl px-4 pt-3'}>
+      <div className={embedded ? 'w-full min-w-0 px-1 pt-1' : 'mx-auto w-full max-w-5xl px-4 pt-3'}>
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-[11px] text-white/50">
-            Estúdio Completo · Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores
+            Estúdio completo
           </span>
           <button
             type="button"
@@ -907,7 +939,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         </div>
         {notice && <p role="status" className="mb-2 text-xs text-white/70">{notice}</p>}
         {chatCommandPanel}
-        <BrandLaunchWorkspace
+        <Suspense fallback={<BrandToolLoading />}>
+          <BrandLaunchWorkspace
           initialRunId={advancedScreen === 'new' ? null : runId}
           initialTab={advancedTab}
           initialScreen={advancedScreen}
@@ -916,6 +949,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           influencerEnabled={influencerEnabled}
           onCreditsChange={onCreditsChange}
         />
+        </Suspense>
       </div>
     );
   }
@@ -1056,9 +1090,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           </span>
           <div className="flex items-center gap-2">
             <strong className="text-[15px] font-semibold tracking-[-0.02em] text-white">{entryTool === 'complete' ? 'Brand Studio' : BRAND_ENTRY_LABELS[entryTool]}</strong>
-            <span className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10px] font-medium tracking-wide text-white/60 ring-1 ring-white/[0.06]">
-              1 clique
-            </span>
           </div>
         </div>
 
@@ -1098,7 +1129,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             type="button"
             disabled={Boolean(busyLabel)}
             onClick={() => openWorkspace('overview', 'list')}
-            title="Abrir Estúdio Completo (Naming v2, Brand DNA versionado, Referências, Logo 2 Fases, 15 Artes + Consistência, Histórico/Custos e Conectores)"
+            title="Abrir ferramentas e configurações avançadas da marca"
             className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-xs font-medium text-white/85 ring-1 ring-white/[0.12] transition hover:bg-white/[0.12] hover:text-white active:scale-[0.98]"
           >
             <SlidersHorizontal size={12} strokeWidth={1.65} aria-hidden="true" />
@@ -1204,12 +1235,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               {entryTool === 'complete' ? 'Crie sua marca' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              {entryTool === 'complete' ? 'Comece pelo nome ou use um nome que já tem.' : 'Informe sua marca e seu segmento. Abra somente a ferramenta que você precisa.'}
+              {entryTool === 'complete' ? 'Comece pelo nome ou use um nome que já tem.' : 'Informe o nome e o segmento da sua marca.'}
             </p>
 
             <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Escolha o que criar">
               {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
-                <button key={tool} type="button" aria-pressed={entryTool === tool} onClick={() => chooseEntryTool(tool)} className={`rounded-full px-4 py-2 text-xs font-semibold ring-1 transition ${entryTool === tool ? 'bg-white text-black ring-white' : 'bg-white/5 text-white/70 ring-white/15 hover:text-white'}`}>
+                <button key={tool} type="button" aria-pressed={entryTool === tool} onClick={() => chooseEntryTool(tool)} className={`min-h-11 rounded-full px-4 py-2 text-xs font-semibold ring-1 transition ${entryTool === tool ? 'bg-white text-black ring-white' : 'bg-white/5 text-white/70 ring-white/15 hover:text-white'}`}>
                   {BRAND_ENTRY_LABELS[tool]}
                 </button>
               ))}
@@ -1230,7 +1261,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     : 'text-white/65 hover:text-white'
                 }`}
               >
-                Por segmento
+                Criar nome
               </button>
               <button
                 type="button"
@@ -1302,7 +1333,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 </button>
               </form>
             ) : (
-              <div className={`${namingFocused ? 'mt-1 max-w-xl' : 'mt-5'} w-full space-y-3`}>
+              <div className={`${namingFocused ? 'mt-1 max-w-xl' : 'mt-5 max-w-3xl'} w-full space-y-3`}>
                 {!customSegmentOpen && <div className="grid w-full grid-cols-2 gap-2 text-left lg:grid-cols-3">
                   {STARTER_CARDS.map((card) => {
                     const Icon = card.icon;
@@ -1329,7 +1360,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   {/* 6th card: Any other business */}
                   <button
                     type="button"
-                    onClick={() => setCustomSegmentOpen((v) => !v)}
+                    onClick={() => { setCatalogSearchOpen(true); setCatalogQuery(''); setCustomSegmentOpen(true); }}
                     className={`group col-span-full flex min-h-12 items-center gap-2 rounded-xl px-3 py-2 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
                       customSegmentOpen
                         ? 'bg-white/[0.08] ring-1 ring-white/30'
@@ -1349,7 +1380,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 </div>}
 
                 {customSegmentOpen && (
-                  <form ref={specialtyFormRef}
+                  <form ref={specialtyFormRef} tabIndex={-1}
                     onSubmit={(e) => {
                       e.preventDefault();
                       try {
@@ -1368,19 +1399,20 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     </div>
                     <div>
                       <label htmlFor="brand-quick-segment" className="mb-1.5 block text-xs font-medium text-white/75">Segmento</label>
+                      {catalogSearchOpen && <div className="mb-2">
+                        <label htmlFor="brand-catalog-search" className="sr-only">Buscar segmentos</label>
+                        <input id="brand-catalog-search" value={catalogQuery} onChange={event => setCatalogQuery(event.target.value)} onKeyDown={event => { if (event.key === 'Enter') event.preventDefault(); }} placeholder="Buscar: sushi, estética, imobiliária…" className="min-h-11 w-full rounded-xl border border-white/15 bg-black/25 px-3 py-2 text-sm text-white placeholder:text-white/55 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" />
+                        {catalogQuery.trim() && <div className="mt-2 flex flex-wrap gap-1.5" role="group" aria-label="Segmentos encontrados">
+                          {catalogMatches.slice(0, 6).map(([id, label]) => <button key={id} type="button" onClick={() => selectCatalogSegment(id as BrandingSegmentId)} className="min-h-11 rounded-lg border border-white/15 bg-white/5 px-3 py-2 text-xs font-medium text-white hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{label}</button>)}
+                          {catalogMatches.length === 0 && <p role="status" className="text-xs text-white/65">Nenhum segmento encontrado. Você pode descrever seu próprio negócio.</p>}
+                        </div>}
+                      </div>}
                       <select id="brand-quick-segment" aria-label="Escolher segmento do catálogo"
                         value={customSegmentId ?? ''}
-                        onChange={e => {
-                          const id = e.target.value as BrandingSegmentId;
-                          if (id !== customSegmentId) {
-                            setCustomSegmentId(id || null);
-                            setSpecialty('');
-                            setError('');
-                          }
-                        }}
+                        onChange={e => selectCatalogSegment((e.target.value || null) as BrandingSegmentId | null)}
                         className="min-h-11 w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
                         <option value="">Outro segmento / personalizado</option>
-                        <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
+                        <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" query={catalogSearchOpen ? catalogQuery : ''} selectedId={customSegmentId} />
                       </select>
                     </div>
                     <BusinessSpecialtyFields key={customSegmentId ?? 'custom'} compact segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />
@@ -1439,9 +1471,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 ) : <p className="text-xs text-white/60">Seu nicho terá uma direção visual própria. Você pode consultar outras referências na galeria.</p>}
               </section>
             ) : entryTool === 'logo' ? (
-              <div className="mt-6 w-full space-y-4 text-left"><LogoReferencesShowcase compact /></div>
+              <div className="mt-6 w-full space-y-4 text-left"><Suspense fallback={<BrandToolLoading />}>
+<LogoReferencesShowcase compact />
+</Suspense></div>
             ) : entryTool === 'complete' && !namingFocused ? (
-              <div className="mt-4 w-full text-center"><button type="button" aria-expanded={namingReferencesOpen} onClick={() => setNamingReferencesOpen(v => !v)} className="rounded-lg px-3 py-2 text-xs font-medium text-white/65 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{namingReferencesOpen ? 'Ocultar' : 'Ver'} referências de marcas e logos</button>{namingReferencesOpen && <div className="mt-3 space-y-4 text-left"><GraphicMaterials3DShowcase compact /><LogoReferencesShowcase compact /></div>}</div>
+              <div className="mt-4 w-full text-center">
+                <button type="button" aria-expanded={namingReferencesOpen} onClick={() => setNamingReferencesOpen(v => !v)} className="rounded-lg px-3 py-2 text-xs font-medium text-white/65 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{namingReferencesOpen ? 'Ocultar' : 'Ver'} referências de marcas e logos</button>
+                {namingReferencesOpen && <div className="mt-3 space-y-4 text-left">
+                  <Suspense fallback={<BrandToolLoading />}><NamingReferencesShowcase /></Suspense>
+                </div>}
+              </div>
             ) : null}
           </div>
         ) : (
@@ -1914,7 +1953,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       </p>
                     )}
 
-                    <LogoStudioPanel
+                    <Suspense fallback={<BrandToolLoading />}>
+                      <LogoStudioPanel
                       projectId={data.run.projectId}
                       brandDna={data.brandDna}
                       visualIdentity={data.visualIdentity}
@@ -1938,7 +1978,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         )
                       }
                     />
-                    <LogoReferencesShowcase onSelectDirection={() => openWorkspace('identity', 'list')} />
+                    </Suspense>
+                    <Suspense fallback={<BrandToolLoading />}>
+                      <LogoReferencesShowcase onSelectDirection={() => openWorkspace('identity', 'list')} />
+                    </Suspense>
                   </div>
                 )}
 
@@ -2022,12 +2065,14 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 {(studioCategory === 'materiais' || studioCategory === 'mockups') && (
                   <div className="space-y-5">
                     {studioCategory === 'materiais' && (
-                      <GraphicMaterials3DShowcase
+                      <Suspense fallback={<BrandToolLoading />}>
+                        <GraphicMaterials3DShowcase
                         brandName={data.brandDna?.name || approved.name}
                         generatedByItemId={material3DGenerated}
                         generatingItemId={generatingMaterial3DId}
                         onGenerateWithBrand={(item) => void handleGenerate3DMaterial(item)}
                       />
+                      </Suspense>
                     )}
                     {studioCategory === 'mockups' && (
                       <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
@@ -2428,7 +2473,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
                 {studioCategory === 'influencer' && influencerEnabled && (
                   data.brandDna && data.project ? (
-                    <BrandInfluencerPanel key={data.project.id} projectId={data.project.id} dna={data.brandDna} onClose={() => setStudioCategory('marca')} onCreditsChange={onCreditsChange} />
+                    <Suspense fallback={<BrandToolLoading />}>
+                      <BrandInfluencerPanel key={data.project.id} projectId={data.project.id} dna={data.brandDna} onClose={() => setStudioCategory('marca')} onCreditsChange={onCreditsChange} />
+                    </Suspense>
                   ) : (
                     <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/70">
                       Configure o DNA da marca antes de criar a Influencer IA.
@@ -2458,13 +2505,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 {studioCategory === 'artes' && data.brandDna && (
                   <div className="space-y-4">
                     {data.project && (
-                      <SocialCampaign15Studio
+                      <Suspense fallback={<BrandToolLoading />}>
+                        <SocialCampaign15Studio
                         key={data.project.id}
                         projectId={data.project.id}
                         chatRequest={campaignRequest?.projectId === data.project.id ? campaignRequest : undefined}
                         dna={data.brandDna}
                         brandLogoUrl={data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
                       />
+                      </Suspense>
                     )}
                     <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                     <div>
@@ -2627,7 +2676,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 )}
 
                 {studioCategory === 'website' && (
-                  <BrandSegmentTemplatesSection
+                  <Suspense fallback={<BrandToolLoading />}>
+                    <BrandSegmentTemplatesSection
                     brandName={data.brandDna?.name || approved.name}
                     segmentContext={[
                       data.brandDna?.category,
@@ -2669,6 +2719,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       }
                     }}
                   />
+                  </Suspense>
                 )}
 
                 {studioCategory === 'website' && data.website && (
@@ -3087,7 +3138,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         </button>
                       </div>
                     </div>
-                    <PublishSiteModal
+                    {publishModalOpen && <Suspense fallback={<BrandToolLoading />}>
+                      <PublishSiteModal
                       open={publishModalOpen}
                       onClose={() => setPublishModalOpen(false)}
                       website={data.website}
@@ -3095,6 +3147,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         await handlePublish(opts);
                       }}
                     />
+                    </Suspense>}
                   </div>
                 )}
 
@@ -3105,11 +3158,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 />
 
                 {canvasTarget && (
-                  <BrandCanvasEditor
+                  <Suspense fallback={<BrandToolLoading />}>
+                    <BrandCanvasEditor
                     open={Boolean(canvasTarget)}
                     onClose={() => setCanvasTarget(null)}
                     {...canvasTarget}
                   />
+                  </Suspense>
                 )}
 
                 {/* Subtle legal disclaimer */}

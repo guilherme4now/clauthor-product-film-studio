@@ -270,19 +270,19 @@ describe('15-post shortcut journey', () => {
     return { ...snapshot('awaiting_approval', [approvedName]), project,
       brandDna: { name: approvedName.name, segment: 'Sushi', colorPalette: [] } };
   }
-  it('shows only post references on direct entry and keeps full-brand references on complete entry', () => {
+  it('shows only post references on direct entry and keeps full-brand references on complete entry', async () => {
     const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
     expect(screen.getByRole('heading', { name: '15 postagens' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Referências de postagens' })).toBeInTheDocument();
     expect(screen.getByRole('link', { name: 'Ver galeria de postagens' })).toHaveAttribute('href', '/posts');
     expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
-    expect(screen.queryByRole('button', { name: 'Por segmento' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Criar nome' })).not.toBeInTheDocument();
     rerender(<BrandLaunchChatFlow embedded requestedTool="complete" />);
     expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Ver referências de marcas e logos' }));
-    expect(screen.getByRole('region', { name: 'Galeria de mockups' })).toBeInTheDocument();
-    expect(screen.getByRole('region', { name: 'Galeria de logos' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Galeria de mockups' })).toBeInTheDocument();
+    expect(await screen.findByRole('region', { name: 'Galeria de logos' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Referências de postagens' })).not.toBeInTheDocument();
   });
 
@@ -362,6 +362,24 @@ describe('quick naming progressive disclosure', () => {
     expect(screen.queryByLabelText('Descreva seu negócio')).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: /Editar detalhes do negócio/ }));
     expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Receita de família para todas as idades');
+    expect(calls.create).not.toHaveBeenCalled();
+  });
+});
+
+describe('catalog search and on-demand tools', () => {
+  it('filters the complete catalog locally, tolerates accents, and requires explicit generation', () => {
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
+    const search = screen.getByLabelText('Buscar segmentos');
+    fireEvent.change(search, { target: { value: 'clinicas estetica' } });
+    const catalog = screen.getByLabelText('Escolher segmento do catálogo');
+    expect(within(catalog).getByRole('option', { name: 'Clínicas de estética' })).toBeInTheDocument();
+    expect(within(catalog).queryByRole('option', { name: 'Pizzarias' })).not.toBeInTheDocument();
+    fireEvent.keyDown(search, { key: 'Enter' });
+    expect(calls.create).not.toHaveBeenCalled();
+    fireEvent.click(within(screen.getByRole('group', { name: 'Segmentos encontrados' })).getByRole('button', { name: 'Clínicas de estética' }));
+    expect(catalog).toHaveValue('estetica');
+    expect(screen.queryByLabelText('Buscar segmentos')).not.toBeInTheDocument();
     expect(calls.create).not.toHaveBeenCalled();
   });
 });

@@ -1989,6 +1989,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               request={conversationActivity.request || lastUserMessage || freeText}
               roster={conversationRoster}
               className="ms-home-workspace"
+              focusMode={view === 'brand-launch'}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
@@ -2044,7 +2045,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   )}
                 </div>
               }
-              headerActions={workspaceChips}
+              headerActions={view === 'brand-launch' ? (
+                <button type="button" className="ms-credit-chip" onClick={() => { setAccountInitialTab('tokens'); setView('account'); }}
+                  title="Ver créditos, tokens e histórico de consumo" aria-label={`Créditos: ${studioPhotoCreditsRemaining} fotos, ${profile.credits} vídeos. Ver saldo completo.`}>
+                  <Coins size={12} strokeWidth={1.7} />
+                  <span>{studioPhotoCreditsRemaining} fotos · {profile.credits} vídeos</span>
+                </button>
+              ) : workspaceChips}
               liveContent={view === 'influencer' && influencerActivity.video ? (
                 <div className="infl-workspace-live">
                   <VideoProgressPanel
@@ -2292,7 +2299,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                   {view === 'brand-launch' && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Criar Marca dentro do chat">
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Criar Marca…</p></div>}>
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo Brand Studio…</p></div>}>
                         <BrandLaunchWorkspace
                           key={auth.userId ?? 'visitor'}
                           ownerId={auth.userId ?? undefined}
@@ -2366,7 +2373,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     onChange={(e) => setFreeText(e.target.value)}
                     placeholder={
                       view === 'brand-launch'
-                        ? 'Descreva a marca que você quer criar (ex.: roupas fitness femininas premium) ou peça ajustes nos nomes…'
+                        ? 'Ex.: crie um nome para meu restaurante mexicano…'
                         : view === 'crm-erp'
                           ? 'Digite no chat: "lead Maria 11999998888 1500", "receita Consultoria 2000" ou "pagar para criar página"…'
                           : view === 'ad-video' || activeChatTeamId === CHAT_TEAM_AD_ID

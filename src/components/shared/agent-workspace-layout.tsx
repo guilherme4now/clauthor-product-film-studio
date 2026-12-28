@@ -100,6 +100,7 @@ export function AgentWorkspaceLayout({
   className,
   liveContent,
   chatOnly = false,
+  focusMode = false,
   liveMode = 'panel',
   teamName = 'Time ativo',
   headerLeft,
@@ -113,6 +114,8 @@ export function AgentWorkspaceLayout({
   className?: string;
   liveContent?: ReactNode;
   chatOnly?: boolean;
+  /** Focused tools start with the agent rail collapsed, independently of the chat preference. */
+  focusMode?: boolean;
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
@@ -120,7 +123,13 @@ export function AgentWorkspaceLayout({
   headerActions?: ReactNode;
 }) {
   const [liveOpen, setLiveOpen] = useState(false);
-  const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [chatSidebarCollapsed, setChatSidebarCollapsed] = useState(false);
+  const [focusSidebarCollapsed, setFocusSidebarCollapsed] = useState(true);
+  const sidebarCollapsed = focusMode ? focusSidebarCollapsed : chatSidebarCollapsed;
+  const toggleSidebar = () => {
+    if (focusMode) setFocusSidebarCollapsed(value => !value);
+    else setChatSidebarCollapsed(value => !value);
+  };
   const [mobileSidebarOpen, setMobileSidebarOpen] = useState(false);
   if (chatOnly) {
     return <div className={cn('aw-layout', 'is-chat-only', className)}><div className="aw-main">{children}</div></div>;
@@ -176,7 +185,7 @@ export function AgentWorkspaceLayout({
         />
       )}
 
-      <aside className="aw-agents" aria-label="Especialistas do time" data-tour="agents-rail">
+      <aside className="aw-agents" aria-label="Especialistas do time" aria-hidden={sidebarCollapsed && !mobileSidebarOpen ? true : undefined} data-tour="agents-rail">
         <div className="aw-panel-heading">
           <div className="aw-panel-heading-title">
             <span className="aw-eyebrow">{teamName.toUpperCase()}</span>
@@ -249,10 +258,11 @@ export function AgentWorkspaceLayout({
                 className="aw-sidebar-toggle is-desktop"
                 aria-label={sidebarCollapsed ? 'Expandir barra de agentes' : 'Recolher barra de agentes'}
                 aria-expanded={!sidebarCollapsed}
-                onClick={() => setSidebarCollapsed((v) => !v)}
+                onClick={toggleSidebar}
                 title={sidebarCollapsed ? 'Mostrar agentes' : 'Recolher agentes'}
               >
                 {sidebarCollapsed ? <PanelLeftOpen size={15} /> : <PanelLeftClose size={15} />}
+                {focusMode && sidebarCollapsed && <span>Agentes</span>}
               </button>
               <button
                 type="button"
@@ -303,7 +313,7 @@ export function AgentWorkspaceLayout({
         {liveContent ?? (
           <>
             <div className="aw-live-visual">
-              <img src={WORKSPACE_LIVE_IMAGE_URL} alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
+              <img src={WORKSPACE_LIVE_IMAGE_URL} loading="lazy" decoding="async" alt="Clauthor e seus quatro agentes em vermelho, preto e branco" />
               <div className="aw-live-shade" />
               <div className="aw-live-request">
                 <span>{state === 'idle' ? 'SEU PRÓXIMO DESAFIO' : 'EM PRODUÇÃO'}</span>
