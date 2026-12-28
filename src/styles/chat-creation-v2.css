@@ -178,6 +178,11 @@
   .ms-home-workspace.is-chat-v2 .ms-v2-feature { padding: 10px; gap: 10px; }
   .ms-home-workspace.is-chat-v2 .ms-v2-feature img { width: 54px; height: 54px; }
 }
+@media (max-width: 360px) {
+  .ms-home-workspace.is-chat-v2 .cts-header-group:has(> .cts-trigger.is-compact) .cts-root { flex: 1 1 0; }
+  .ms-home-workspace.is-chat-v2 .cts-header-group:has(> .cts-trigger.is-compact) .cts-root .cts-trigger-name { max-width: 72px; }
+  .ms-home-workspace.is-chat-v2 .cts-header-group:has(> .cts-trigger.is-compact) .cts-root .cts-trigger > svg { flex-shrink: 0; }
+}
 @media (prefers-reduced-motion: reduce) {
   .ms-home-workspace.is-chat-v2 :is(.ms-v2-tool,.ms-v2-feature) { transition: none; }
 }
