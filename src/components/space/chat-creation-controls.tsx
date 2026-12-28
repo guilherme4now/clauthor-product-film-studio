@@ -1,35 +1,114 @@
 import { useState } from 'react';
-import { Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video } from 'lucide-react';
+import { ArrowUpRight, Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video, Search, MoreHorizontal } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
+import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { formatTokensCompact } from '@/lib/token-display';
 
-const CREATION_TOOLS = [
-  { id: 'complete', label: 'Marca completa', hint: 'Criar uma marca do nome até o site', Icon: Sparkles },
+const PRIMARY_TOOLS = [
+  { id: 'website', label: 'Site', title: 'Crie seu site', hint: 'Escolher e personalizar um site', image: 'site', Icon: Globe },
+  { id: 'influencer', label: 'Influencer IA', title: 'Crie sua influencer', hint: 'Criar uma apresentadora virtual', image: 'influencer', Icon: Video },
+  { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', Icon: Sparkles },
+  { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts', Icon: LayoutGrid },
+  { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', Icon: Search },
+] as const;
+const SECONDARY_TOOLS = [
   { id: 'logo', label: 'Logo', hint: 'Criar um logo', Icon: PenTool },
   { id: 'mockups', label: 'Mockups', hint: 'Aplicar a marca em embalagens, fachadas e outras peças', Icon: Layers },
-  { id: 'website', label: 'Site', hint: 'Escolher e personalizar um site', Icon: Globe },
-  { id: 'posts', label: '15 postagens', hint: 'Criar uma campanha visual de 15 postagens', Icon: LayoutGrid },
-  { id: 'influencer', label: 'Influencer IA', hint: 'Criar com um apresentador virtual', Icon: Video },
   { id: 'albums', label: 'Álbuns', hint: 'Escolher fotos do álbum', Icon: Images },
 ] as const;
-export type ChatCreationTool = typeof CREATION_TOOLS[number]['id'];
 
-export function ChatCreationDock({ brand, influencer, albums, disabled, onSelect }: {
+export type ChatCreationTool = typeof PRIMARY_TOOLS[number]['id'] | typeof SECONDARY_TOOLS[number]['id'];
+type CreationActionsProps = {
   brand: boolean; influencer: boolean; albums: boolean; disabled?: boolean;
   onSelect: (tool: ChatCreationTool) => void;
-}) {
-  const tools = CREATION_TOOLS.filter(({ id }) => id === 'influencer' ? influencer : id === 'albums' ? albums : brand);
+};
+function visibleTools<T extends { id: ChatCreationTool }>(tools: readonly T[], props: Pick<CreationActionsProps, 'brand' | 'influencer' | 'albums'>) {
+  return tools.filter(({ id }) => id === 'influencer' ? props.influencer : id === 'albums' ? props.albums : props.brand);
+}
+
+/** The initial chat screen is an image-led launcher, not a second generation flow. */
+export function ChatCreationShowcase(props: CreationActionsProps) {
+  const tools = visibleTools(PRIMARY_TOOLS, props);
   if (!tools.length) return null;
-  return (
-    <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
-      {tools.map(({ id, label, hint, Icon }) => (
-        <button key={id} type="button" title={hint} onClick={() => onSelect(id)} disabled={disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
-          <Icon size={20} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
-          <span>{label}</span>
+  return <section className="ms-v2-showcase" aria-label="Principais ferramentas de criação" data-tour="quick-suggestions">
+    <div className="ms-v2-showcase-grid" data-count={tools.length}>
+      {tools.map(({ id, title, hint, image, Icon }) => (
+        <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled}
+          className="ms-v2-showcase-card" data-tool={id}>
+          <span className="ms-v2-showcase-media">
+            <Icon size={30} strokeWidth={1.4} aria-hidden="true" className="ms-v2-showcase-fallback" />
+            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={508} height={508} decoding="async"
+              onError={(event) => { event.currentTarget.hidden = true; }} />
+          </span>
+          <span className="ms-v2-showcase-caption"><strong>{title}</strong><ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" /></span>
         </button>
       ))}
     </div>
+  </section>;
+}
+
+/** Less common tools remain directly accessible, without repeating the five cards. */
+export function ChatCreationSecondary(props: CreationActionsProps) {
+  const tools = visibleTools(SECONDARY_TOOLS, props);
+  if (!tools.length) return null;
+  return <div role="group" aria-label="Outras ferramentas de criação" className="ms-v2-secondary-tools">
+    {tools.map(({ id, label, hint, Icon }) => (
+      <button key={id} type="button" title={hint} disabled={props.disabled} onClick={() => props.onSelect(id)}>
+        <Icon size={15} strokeWidth={1.7} aria-hidden="true" /><span>{label}</span>
+      </button>
+    ))}
+  </div>;
+}
+
+/** Once messages exist, keep the same primary destinations in a compact control above the composer. */
+export function ChatCreationDock(props: CreationActionsProps) {
+  const tools = visibleTools(PRIMARY_TOOLS, props);
+  const secondary = visibleTools(SECONDARY_TOOLS, props);
+  const [moreOpen, setMoreOpen] = useState(false);
+  if (!tools.length && !secondary.length) return null;
+  return (
+    <div role="group" aria-label="Ferramentas de criação" className="ms-v2-tool-dock">
+      {tools.map(({ id, label, hint, Icon }) => (
+        <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
+          <Icon size={18} strokeWidth={1.8} className="ms-v2-tool-icon" aria-hidden="true" />
+          <span>{label}</span>
+        </button>
+      ))}
+      {secondary.length > 0 && <Popover open={moreOpen} onOpenChange={setMoreOpen}>
+        <PopoverTrigger asChild>
+          <button type="button" className="ms-v2-tool ms-v2-more-trigger" aria-label="Mais ferramentas de criação" disabled={props.disabled}>
+            <MoreHorizontal size={19} aria-hidden="true" /><span>Mais</span>
+          </button>
+        </PopoverTrigger>
+        <PopoverContent align="end" sideOffset={8} collisionPadding={12} aria-label="Mais ferramentas de criação" className="ms-v2-more-menu">
+          {secondary.map(({ id, label, hint, Icon }) => <button key={id} type="button" title={hint} disabled={props.disabled} onClick={() => { setMoreOpen(false); props.onSelect(id); }}>
+            <Icon size={17} strokeWidth={1.75} aria-hidden="true" /><span>{label}</span>
+          </button>)}
+        </PopoverContent>
+      </Popover>}
+    </div>
   );
+}
+
+/** Ask only for the name. The existing read-only report runs after explicit submit. */
+export function BrandLookupDialog({ open, onOpenChange, onLookup, busy }: {
+  open: boolean; onOpenChange: (open: boolean) => void; onLookup: (name: string) => void; busy?: boolean;
+}) {
+  const [name, setName] = useState('');
+  const target = name.trim();
+  const valid = target.length >= 2 && target.length <= 60;
+  return <Dialog open={open} onOpenChange={onOpenChange}>
+    <DialogContent className="ms-v2-lookup-dialog">
+      <DialogTitle>Domínio e INPI</DialogTitle>
+      <DialogDescription>Pesquise domínios relacionados e possíveis marcas semelhantes no INPI. A consulta é preliminar e não registra nada.</DialogDescription>
+      <form onSubmit={event => { event.preventDefault(); if (valid && !busy) onLookup(target); }} className="ms-v2-lookup-form">
+        <label htmlFor="chat-brand-lookup-name">Nome da marca</label>
+        <input id="chat-brand-lookup-name" autoComplete="off" maxLength={60} minLength={2} required value={name}
+          onChange={event => setName(event.target.value)} placeholder="Ex.: Casa Nativa" />
+        <button type="submit" disabled={!valid || busy}><Search size={17} aria-hidden="true" />{busy ? 'Consultando…' : 'Consultar domínio e INPI'}</button>
+      </form>
+    </DialogContent>
+  </Dialog>;
 }
 
 /** Existing balances are displayed, never recalculated or charged in this control. */

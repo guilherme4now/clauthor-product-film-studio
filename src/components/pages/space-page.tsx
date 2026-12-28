@@ -1,5 +1,5 @@
 import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
-import { ChatCreationDock, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
+import { BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
@@ -119,7 +119,7 @@ import {
 } from '@/lib/studio/album-selection-store';
 import { GoogleMcpPanel } from '@/components/connectors/google-mcp-panel';
 import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
-import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup } from '@/lib/chat/universal-intent';
+import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup, type LookupKind } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
@@ -303,6 +303,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const router = useRouter();
   const auth = useAuthGuard('optional');
   const [quickAuthOpen, setQuickAuthOpen] = useState(false);
+  const [brandLookupOpen, setBrandLookupOpen] = useState(false);
+  const resumeLookupAfterAuth = useRef(false);
+  const lookupRequestLock = useRef(false);
   const [pendingBrandBrief, setPendingBrandBrief] = useState<{ name: string; segment: string; purpose: string } | null>(null);
   useEffect(() => {
     // The authenticated, owner-keyed workspace initializes from this in-memory visitor brief.
@@ -1226,6 +1229,45 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     window.setTimeout(() => composerInputRef.current?.focus(), 40);
   };
 
+  const executeLookupReport = async (kind: LookupKind, target: string, domainTarget?: string) => {
+    if (lookupRequestLock.current) return;
+    lookupRequestLock.current = true;
+    setPendingLookup(null);
+    setRouting(true);
+    try {
+      const result = await lookupBrand({ data: { kind, target, domainTarget } });
+      addConversationMessage('assistant', result.reply);
+    } catch {
+      addConversationMessage('assistant', 'Não consegui concluir a consulta agora. Tente novamente em instantes.');
+    } finally {
+      lookupRequestLock.current = false;
+      setRouting(false);
+    }
+  };
+  const submitBrandLookup = (name: string) => {
+    const target = name.trim();
+    if (!isVisible('brand-launch') || routing || lookupRequestLock.current || target.length < 2 || target.length > 60) return;
+    if (auth.state !== 'authenticated') {
+      resumeLookupAfterAuth.current = true;
+      setBrandLookupOpen(false);
+      setQuickAuthOpen(true);
+      return;
+    }
+    setBrandLookupOpen(false);
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    if (view !== 'home') setView('home');
+    addConversationMessage('user', 'Consultar domínio e INPI para “' + target + '”.');
+    void executeLookupReport('both', target);
+  };
+  const finishQuickAuth = () => {
+    setQuickAuthOpen(false);
+    if (resumeLookupAfterAuth.current) {
+      resumeLookupAfterAuth.current = false;
+      setBrandLookupOpen(true);
+    }
+  };
+
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
@@ -1336,14 +1378,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         addConversationMessage('assistant', intent.kind === 'domain' ? 'Qual domínio ou nome você deseja consultar?' : intent.kind === 'both' ? 'Qual nome de marca você deseja consultar no INPI e nos domínios?' : 'Qual nome de marca você deseja consultar no INPI?');
         return;
       }
-      setPendingLookup(null);
-      setRouting(true);
-      try {
-        const result = await lookupBrand({ data: { kind: intent.kind, target: intent.target, domainTarget: intent.domainTarget } });
-        addConversationMessage('assistant', result.reply);
-      } catch {
-        addConversationMessage('assistant', 'Não consegui concluir a consulta agora. Tente novamente em instantes.');
-      } finally { setRouting(false); }
+      await executeLookupReport(intent.kind, intent.target, intent.domainTarget);
       return;
     }
     setPendingLookup(null);
@@ -2039,6 +2074,16 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   );
 
   const isStaticChatWorkspace = view === 'briefing' || view === 'preview' || view === 'execution';
+  const selectCreationTool = (tool: ChatCreationTool) => {
+    if (tool === 'influencer') { openInfluencerInChat(); return; }
+    if (tool === 'albums') { if (isVisible('studio')) setAlbumPickerOpen(true); return; }
+    if (tool === 'lookup') { if (isVisible('brand-launch')) setBrandLookupOpen(true); return; }
+    openBrandTool(tool);
+  };
+  const creationActions = {
+    brand: isVisible('brand-launch'), influencer: isVisible('influencer'), albums: isVisible('studio'),
+    disabled: routing || homeUploading, onSelect: selectCreationTool,
+  };
   const creationWindowTitle = view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
     setPendingBrandBrief(null);
@@ -2366,10 +2411,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               )}
 
               {view === 'home' && conversationMessages.length === 0 && (
-                <div className="ms-welcome-header">
-                  <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
-
-                </div>
+                <>
+                  <div className="ms-welcome-header">
+                    <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
+                  </div>
+                  <ChatCreationShowcase {...creationActions} />
+                </>
               )}
 
               {creationWindowActive && (
@@ -2430,6 +2477,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
               {/* Clean, minimalist chat input */}
               <div className="ms-chat-hero" data-tour="composer">
+                {view === 'home' && conversationMessages.length > 0 && <ChatCreationDock {...creationActions} />}
 
                 <div
                   className={cn('ms-chat-hero-box', homeDragOver && 'is-dragover')}
@@ -2539,16 +2587,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </button>
                   </div>
                 </div>
-
-                {/* Direct creation shortcuts navigate without submitting a chat message or starting generation. */}
-                {view === 'home' && (
-                  <ChatCreationDock brand={isVisible('brand-launch')} influencer={isVisible('influencer')} albums={isVisible('studio')}
-                    disabled={routing || homeUploading} onSelect={(tool: ChatCreationTool) => {
-                      if (tool === 'influencer') { openInfluencerInChat(); return; }
-                      if (tool === 'albums') { setAlbumPickerOpen(true); return; }
-                      openBrandTool(tool);
-                    }} />
-                )}
 
                 {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
@@ -2789,21 +2827,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   { id: 'financas', label: 'Finanças' },
                 ];
                 return (
-                  <div className="ms-welcome-templates" data-tour="quick-suggestions">
-                    {isVisible('brand-launch') && (
-                      <button type="button" className="ms-v2-feature" onClick={() => openBrandTool('complete')}
-                        title="Abrir Brand Studio: nome, identidade visual, materiais e site">
-                        <img src="/brand-mockups/board-01.jpg" alt="" loading="lazy" decoding="async" />
-                        <span className="ms-v2-feature-copy">
-                          <strong>Criar marca completa</strong>
-                          <span>Identidade visual, materiais e site em um só projeto.</span>
-                        </span>
-                        <ArrowRight size={17} aria-hidden="true" />
-                      </button>
-                    )}
-
-                    {/* Subtle minimal toggle for extra albums & templates without visual clutter */}
-                    <div className="ms-v2-explore" role="group" aria-label="Modelos e sugestões">
+                  <div className="ms-welcome-templates">
+                    <div className="ms-v2-explore" role="group" aria-label="Outras ferramentas e modelos">
+                      <ChatCreationSecondary {...creationActions} />
                       <button
                         type="button"
                         className="ms-v2-explore-button"
@@ -3740,12 +3766,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         </button>
       </nav>
 
+      {isVisible('brand-launch') && <BrandLookupDialog open={brandLookupOpen} onOpenChange={setBrandLookupOpen} onLookup={submitBrandLookup} busy={routing} />}
       <QuickAccountModal
         open={quickAuthOpen}
         source="site"
-        onClose={() => setQuickAuthOpen(false)}
+        onClose={finishQuickAuth}
         onSuccess={() => {
-          setQuickAuthOpen(false);
+          finishQuickAuth();
           void loadWorkspace();
         }}
       />

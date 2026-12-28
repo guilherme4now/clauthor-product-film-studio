@@ -1,20 +1,89 @@
+import { readFileSync, statSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { ChatCreationDock, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
+import { BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
 afterEach(cleanup);
 
 describe('Chat creation shortcuts', () => {
-  it('exposes the complete-brand workflow and individual tools in order and invokes only the selected navigation', () => {
-    const select = vi.fn();
-    render(<ChatCreationDock brand influencer albums={false} onSelect={select} />);
-    const group = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
-    expect(group.getAllByRole('button').map(button => button.textContent)).toEqual(['Marca completa', 'Logo', 'Mockups', 'Site', '15 postagens', 'Influencer IA']);
-    fireEvent.click(group.getByRole('button', { name: 'Marca completa' }));
-    expect(select).toHaveBeenCalledExactlyOnceWith('complete');
-    fireEvent.click(group.getByRole('button', { name: 'Mockups' }));
-    expect(select).toHaveBeenLastCalledWith('mockups');
-    fireEvent.click(group.getByRole('button', { name: 'Site' }));
-    expect(select).toHaveBeenLastCalledWith('website');
+  it('shows five photo-led primary tools and routes only on explicit click', () => {
+    const onSelect = vi.fn();
+    render(<ChatCreationShowcase brand influencer albums={false} onSelect={onSelect} />);
+    const group = within(screen.getByRole('region', { name: 'Principais ferramentas de criação' }));
+    expect(group.getAllByRole('button').map(button => button.textContent)).toEqual([
+      'Crie seu site', 'Crie sua influencer', 'Crie sua marca completa', 'Crie 15 postagens', 'Domínio e INPI',
+    ]);
+    expect(group.getAllByRole('button').every(button => button.querySelector('img')?.getAttribute('src')?.endsWith('.webp'))).toBe(true);
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(group.getByRole('button', { name: 'Crie sua marca completa' }));
+    expect(onSelect).toHaveBeenCalledExactlyOnceWith('complete');
+    fireEvent.click(group.getByRole('button', { name: 'Domínio e INPI' }));
+    expect(onSelect).toHaveBeenLastCalledWith('lookup');
+    fireEvent.click(group.getByRole('button', { name: 'Crie seu site' }));
+    expect(onSelect).toHaveBeenLastCalledWith('website');
+    fireEvent.click(group.getByRole('button', { name: 'Crie 15 postagens' }));
+    expect(onSelect).toHaveBeenLastCalledWith('posts');
+    fireEvent.click(group.getByRole('button', { name: 'Crie sua influencer' }));
+    expect(onSelect).toHaveBeenLastCalledWith('influencer');
+  });
+
+  it('ships all five optimized static images and places the showcase and compact shortcuts above the composer', () => {
+    const images = ['site', 'influencer', 'brand', 'posts', 'lookup'];
+    const totalBytes = images.reduce((sum, name) => sum + statSync('public/images/chat-showcase/' + name + '.webp').size, 0);
+    expect(totalBytes).toBeLessThan(300_000);
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    expect(page.indexOf('<ChatCreationShowcase {...creationActions}')).toBeGreaterThan(0);
+    expect(page.indexOf('<ChatCreationShowcase {...creationActions}')).toBeLessThan(page.indexOf('data-tour="composer"'));
+    expect(page.indexOf('<ChatCreationDock {...creationActions}')).toBeLessThan(page.indexOf("className={cn('ms-chat-hero-box'"));
+    expect(page).not.toContain('className="ms-v2-feature"');
+    expect(page).toContain("void executeLookupReport('both', target)");
+  });
+
+  it('keeps logo and mockups accessible without duplicating the primary cards', async () => {
+    const onSelect = vi.fn();
+    const { unmount } = render(<ChatCreationSecondary brand influencer albums={false} onSelect={onSelect} />);
+    const secondary = within(screen.getByRole('group', { name: 'Outras ferramentas de criação' }));
+    expect(secondary.getAllByRole('button').map(button => button.textContent)).toEqual(['Logo', 'Mockups']);
+    fireEvent.click(secondary.getByRole('button', { name: 'Mockups' }));
+    expect(onSelect).toHaveBeenLastCalledWith('mockups');
+    unmount();
+    render(<ChatCreationDock brand influencer albums={false} onSelect={onSelect} />);
+    const dock = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
+    expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'Influencer IA', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
+    fireEvent.click(dock.getByRole('button', { name: 'Mais ferramentas de criação' }));
+    const menu = await screen.findByRole('dialog', { name: 'Mais ferramentas de criação' });
+    fireEvent.click(within(menu).getByRole('button', { name: 'Logo' }));
+    expect(onSelect).toHaveBeenLastCalledWith('logo');
+  });
+
+  it('does not show disabled modules or allow clicks on a disabled photo card', () => {
+    const onSelect = vi.fn();
+    const { rerender } = render(<ChatCreationShowcase brand={false} influencer albums={false} disabled onSelect={onSelect} />);
+    expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Crie sua marca completa' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Crie sua influencer' }));
+    expect(onSelect).not.toHaveBeenCalled();
+    rerender(<ChatCreationShowcase brand influencer={false} albums={false} onSelect={onSelect} />);
+    expect(screen.queryByRole('button', { name: 'Crie sua influencer' })).not.toBeInTheDocument();
+    expect(screen.getAllByRole('button')).toHaveLength(4);
+  });
+
+  it('requires a valid name and explicit confirmation before submitting a combined search', () => {
+    const onLookup = vi.fn();
+    const onOpenChange = vi.fn();
+    const { rerender } = render(<BrandLookupDialog open onOpenChange={onOpenChange} onLookup={onLookup} />);
+    const input = screen.getByRole('textbox', { name: 'Nome da marca' });
+    const submit = screen.getByRole('button', { name: 'Consultar domínio e INPI' });
+    expect(submit).toBeDisabled();
+    expect(onLookup).not.toHaveBeenCalled();
+    fireEvent.change(input, { target: { value: ' Casa Nativa ' } });
+    expect(submit).toBeEnabled();
+    expect(onLookup).not.toHaveBeenCalled();
+    fireEvent.click(submit);
+    expect(onLookup).toHaveBeenCalledExactlyOnceWith('Casa Nativa');
+    rerender(<BrandLookupDialog open={false} onOpenChange={onOpenChange} onLookup={onLookup} />);
+    rerender(<BrandLookupDialog open onOpenChange={onOpenChange} onLookup={onLookup} busy />);
+    expect(screen.getByRole('textbox', { name: 'Nome da marca' })).toHaveValue(' Casa Nativa ');
+    expect(screen.getByRole('button', { name: 'Consultando…' })).toBeDisabled();
   });
 
   it('respects module visibility and prevents navigation while routing', () => {

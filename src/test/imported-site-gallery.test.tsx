@@ -173,9 +173,13 @@ describe('locally hosted original site templates', () => {
       const result=render(<ImportedSiteGallery {...props}/>);
       expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(62);
       expect(screen.getByText(/62 modelos HTML gratuitos/)).toBeTruthy();
+      // Read the rendered options and thumbnails once per catalog. Repeated
+      // accessibility-tree scans over dozens of iframes time out on busy CI runners.
+      const miniatureTitles=new Set(screen.getAllByTitle(/^Miniatura de /).map(element=>element.getAttribute('title')));
+      const segmentLabels=new Set(screen.getAllByRole('option').map(element=>element.textContent?.trim()));
       for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
-        expect(screen.queryByTitle('Miniatura de '+model.name)).toBeNull();
-        expect(screen.queryByRole('option',{name:model.label})).toBeNull();
+        expect(miniatureTitles.has('Miniatura de '+model.name)).toBe(false);
+        expect(segmentLabels.has(model.label)).toBe(false);
         expect(existsSync('public'+importedSiteUrl(model.id))).toBe(true);
       }
       fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'Marigold'}});
