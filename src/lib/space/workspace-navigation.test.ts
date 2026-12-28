@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { defaultModuleVisibility } from './module-visibility';
+import { chatModuleVisibility, defaultModuleVisibility } from './module-visibility';
 import { visibleCreationItems, workspaceNavActive } from './workspace-navigation';
 
 describe('workspace navigation', () => {
@@ -21,6 +21,25 @@ describe('workspace navigation', () => {
     expect(visibleCreationItems(flags).map(i => i.view)).toEqual(['studio']);
     flags.influencer = true;
     expect(visibleCreationItems(flags).map(i => i.view)).toEqual(['studio', 'influencer']);
+  });
+  it('offers one-click standalone tools and hides albums in the chat menu', () => {
+    const items = visibleCreationItems(chatModuleVisibility(defaultModuleVisibility(true)));
+    expect(items.map(({ label, href }) => [label, href])).toEqual([
+      ['Marca completa', '/space?view=brand-launch&tool=complete'],
+      ['15 postagens', '/space?view=brand-launch&tool=posts'],
+      ['Site profissional', '/templates'],
+      ['Logo', '/space?view=brand-launch&tool=logo'],
+      ['Influencer IA', '/space?view=influencer'],
+    ]);
+    expect(new Set(items.map(item => item.href)).size).toBe(items.length);
+  });
+  it('gates every Brand shortcut on the same administrator flag, and influencer independently', () => {
+    const flags = defaultModuleVisibility(false);
+    flags.influencer = true;
+    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Influencer IA']);
+    flags['brand-launch'] = true;
+    flags.influencer = false;
+    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Marca completa', '15 postagens', 'Site profissional', 'Logo']);
   });
   it('recognizes the default chat route', () => {
     expect(workspaceNavActive('/space?view=home', new URLSearchParams())).toBe(true);

@@ -369,7 +369,7 @@ export function AppShell({
           <DialogTitle>O que você quer criar?</DialogTitle>
           <DialogDescription>Escolha uma ferramenta para começar.</DialogDescription>
           <div className="app-create-options">
-            {creationItems.map(({ view, label }) => <Link key={view} href={'/space?view=' + view} className="app-create-option" onClick={() => setCreateOpen(false)}>{label}<ChevronRight size={16} /></Link>)}
+            {creationItems.map(({ href, label }) => <Link key={href} href={href} className="app-create-option" onClick={() => setCreateOpen(false)}>{label}<ChevronRight size={16} /></Link>)}
             {!creationItems.length && <p role="status">{loadingModules ? 'Carregando ferramentas…' : 'Nenhuma ferramenta de criação disponível no momento.'}</p>}
           </div>
         </DialogContent>

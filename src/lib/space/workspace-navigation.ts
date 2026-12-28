@@ -1,15 +1,19 @@
+import { brandEntryHref } from '../brand-launch/entry-intent';
 import { moduleVisible, type ModuleVisibility } from './module-visibility';
 
 export const OPEN_CREATE_MENU_EVENT = 'clauthor:open-create-menu';
 export const WORKSPACE_CREATION_ITEMS = [
-  { view: 'studio', label: 'Álbum de fotos' },
-  { view: 'brand-launch', label: 'Criar marca' },
-  { view: 'influencer', label: 'Influencer IA' },
-  { view: 'creatives', label: 'Artes e carrosséis' },
-  { view: 'ad-video', label: 'Vídeo publicitário' },
-  { view: 'reels', label: 'Reels' },
-  { view: 'propostas', label: 'Propostas e contratos' },
-  { view: 'crm-erp', label: 'CRM e financeiro' },
+  { view: 'studio', label: 'Álbum de fotos', href: '/space?view=studio' },
+  { view: 'brand-launch', label: 'Marca completa', href: brandEntryHref('complete') },
+  { view: 'brand-launch', label: '15 postagens', href: brandEntryHref('posts') },
+  { view: 'brand-launch', label: 'Site profissional', href: '/templates' },
+  { view: 'brand-launch', label: 'Logo', href: brandEntryHref('logo') },
+  { view: 'influencer', label: 'Influencer IA', href: '/space?view=influencer' },
+  { view: 'creatives', label: 'Artes e carrosséis', href: '/space?view=creatives' },
+  { view: 'ad-video', label: 'Vídeo publicitário', href: '/space?view=ad-video' },
+  { view: 'reels', label: 'Reels', href: '/space?view=reels' },
+  { view: 'propostas', label: 'Propostas e contratos', href: '/space?view=propostas' },
+  { view: 'crm-erp', label: 'CRM e financeiro', href: '/space?view=crm-erp' },
 ] as const;
 export function visibleCreationItems(flags: ModuleVisibility) {
   return WORKSPACE_CREATION_ITEMS.filter(({ view }) => moduleVisible(flags, view));
