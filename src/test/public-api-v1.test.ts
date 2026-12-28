@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readBrandSitePublishAccess } from '@/lib/brand-launch/site-publish-access.server';
+vi.mock('@/lib/brand-launch/site-publish-access.server', () => ({ readBrandSitePublishAccess: vi.fn(async () => 'review') }));
 import { ApiKeyManager } from '@/lib/brand-launch/api-keys.server';
 import { WebhookManager, signWebhookPayload } from '@/lib/brand-launch/webhooks.server';
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
@@ -116,6 +118,9 @@ describe('Brand Launch Public API /api/v1 (Phase 6)', () => {
     expect((await call('POST', `brands/${created.brandId}/generate-identity`, {})).status).toBe(200);
     expect((await call('POST', `brands/${created.brandId}/generate-mockups`)).status).toBe(200);
     expect((await call('POST', `brands/${created.brandId}/generate-website`, { theme: 'dark_luxury' })).status).toBe(200);
+    vi.mocked(readBrandSitePublishAccess).mockResolvedValueOnce('purchase_required');
+    expect((await call('POST', `brands/${created.brandId}/publish`, { subdomain: 'marca0x' })).status).toBe(400);
+    vi.mocked(readBrandSitePublishAccess).mockResolvedValueOnce('active');
     expect((await call('POST', `brands/${created.brandId}/publish`, { subdomain: 'marca0x' })).status).toBe(200);
     expect((await call('GET', `brands/${created.brandId}/assets`)).status).toBe(200);
     expect((await call('GET', `brands/${created.brandId}/brand-book`)).status).toBe(200);

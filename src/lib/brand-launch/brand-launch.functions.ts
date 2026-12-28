@@ -728,6 +728,14 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
     });
   });
 
+/** Account-scoped, read-only confirmation used before showing the checkout. */
+export const getBrandSitePublishAccessFn = createServerFn({ method: 'POST' })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { readBrandSitePublishAccess } = await import('./site-publish-access.server');
+    return { access: await readBrandSitePublishAccess(context.userId) };
+  });
+
 /** Publishes the website on <subdomain>.clauthor.site (and prepares custom domain). */
 export const publishWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])

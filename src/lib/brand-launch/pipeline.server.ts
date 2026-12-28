@@ -1,3 +1,4 @@
+import { readBrandSitePublishAccess } from './site-publish-access.server';
 import { getNativeSitePreset, type NativeSitePresetId } from './website-presets';
 import {
   NAME_OPTIONS_COUNT,
@@ -556,6 +557,15 @@ export async function publishWebsiteForRun(
   const current = await repo.getWebsite(userId, run.projectId);
   if (!current) throw new Error('Gere o site antes de publicar.');
   if (current.importedSite) throw new Error('Publique este modelo em Sites com efeitos.');
+
+  // Shared by the authenticated workspace and the public API. A client-side
+  // checkout status, an existing draft or a paid credit balance cannot grant access.
+  const access = await readBrandSitePublishAccess(userId);
+  if (access !== 'active') {
+    throw new Error(access === 'review'
+      ? 'Não foi possível confirmar sua publicação. Não faça outro pagamento; solicite a conferência do seu pedido.'
+      : 'Publicação requer pagamento confirmado do plano Site + CRM.');
+  }
 
   const published: WebsiteProject = {
     ...current,

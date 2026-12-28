@@ -4,7 +4,7 @@ import { useServerFn } from '@tanstack/react-start';
 import { Check, CheckCircle2, Copy, CreditCard, Globe, Loader2, RefreshCw, ShieldCheck, X } from 'lucide-react';
 import { checkMercadoPagoPurchase, startMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
 import { useLiveAddons } from '@/lib/billing/use-live-addons';
-import { verifyCustomDomainDnsFn } from '@/lib/brand-launch/brand-launch.functions';
+import { getBrandSitePublishAccessFn, verifyCustomDomainDnsFn } from '@/lib/brand-launch/brand-launch.functions';
 import type { WebsiteProject } from '@/lib/brand-launch/website';
 
 type Props = {
@@ -25,6 +25,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
   const startMp = useServerFn(startMercadoPagoPurchase);
   const checkMp = useServerFn(checkMercadoPagoPurchase);
   const verifyDns = useServerFn(verifyCustomDomainDnsFn);
+  const checkAccess = useServerFn(getBrandSitePublishAccessFn);
   const { getAddon, paymentConfig } = useLiveAddons();
 
   const siteAddon = getAddon('site-publish-49');
@@ -48,28 +49,54 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
     qrCodeBase64?: string;
     amountBrl: number;
   } | null>(null);
-  const [paid, setPaid] = useState(website.published);
+  const [access, setAccess] = useState<'checking' | 'active' | 'purchase_required' | 'review'>('checking');
+  const paid = access === 'active';
   const [copied, setCopied] = useState('');
   const [error, setError] = useState('');
 
   useEffect(() => {
-    if (!pixData?.paymentId || paid) return;
+    if (!open) return;
+    let cancelled = false;
+    setAccess('checking');
+    void checkAccess().then(res => {
+      if (!cancelled) setAccess(res.access);
+    }).catch(() => { if (!cancelled) setAccess('review'); });
+    return () => { cancelled = true; };
+  }, [open, checkAccess]);
+
+  useEffect(() => {
+    if (!open || !pixData?.paymentId || paid) return;
+    let cancelled = false;
+    let inFlight = false;
     const timer = setInterval(async () => {
+      if (inFlight) return;
+      inFlight = true;
       try {
         const res = await checkMp({ data: { paymentId: pixData.paymentId } });
         if (res.status === 'paid') {
-          setPaid(true);
-          await onConfirmPublish({
-            subdomain: subdomain.trim() || website.subdomain,
-            customDomain: domainMode === 'custom' ? customDomain.trim() : '',
-          });
+          const confirmed = await checkAccess();
+          if (!cancelled) setAccess(confirmed.access === 'active' ? 'active' : 'review');
+        } else if (res.status === 'review') {
+          if (!cancelled) setAccess('review');
+        } else if (res.status === 'failed') {
+          if (!cancelled) {
+            setPixData(null);
+            setAccess('review');
+            setError('Pagamento não confirmado. Confira o pedido antes de tentar novamente.');
+          }
         }
       } catch {
-        // Keep polling quietly
-      }
+        // No success claim on a network error. The next poll can reconcile.
+      } finally { inFlight = false; }
     }, 4500);
-    return () => clearInterval(timer);
-  }, [checkMp, customDomain, domainMode, onConfirmPublish, paid, pixData?.paymentId, subdomain, website.subdomain]);
+    return () => { cancelled = true; clearInterval(timer); };
+  }, [open, checkAccess, checkMp, paid, pixData?.paymentId]);
+
+  const recheckAccess = async () => {
+    setAccess('checking');
+    try { setAccess((await checkAccess()).access); }
+    catch { setAccess('review'); }
+  };
 
   if (!open || typeof document === 'undefined') return null;
 
@@ -94,9 +121,13 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
   };
 
   const handleStartCheckout = async (method: 'pix' | 'checkout') => {
+    if (access !== 'purchase_required' || pixData) return;
     setPixBusy(true);
     setError('');
     try {
+      const confirmed = await checkAccess();
+      setAccess(confirmed.access);
+      if (confirmed.access !== 'purchase_required') return;
       const res = await startMp({
         data: {
           item: { kind: 'ecosystem_addon', packId: 'site-publish-49' },
@@ -126,6 +157,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
   };
 
   const handleDirectPublish = async () => {
+    if (!paid) return;
     setPixBusy(true);
     setError('');
     try {
@@ -294,7 +326,14 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
             </p>
           )}
 
-          {paid ? (
+          {access === 'checking' ? (
+            <p role="status" className="text-xs text-white/70">Verificando pagamento de publicação…</p>
+          ) : access === 'review' ? (
+            <div className="space-y-2 text-xs text-amber-200" role="status">
+              <p>Seu pagamento precisa ser conferido. Não pague novamente.</p>
+              <button type="button" onClick={() => void recheckAccess()} className="underline">Verificar novamente</button>
+            </div>
+          ) : paid ? (
             <div className="space-y-3 rounded-2xl bg-emerald-500/12 p-4 text-center ring-1 ring-emerald-400/30">
               <CheckCircle2 size={24} className="mx-auto text-emerald-400" />
               <p className="text-sm font-semibold text-emerald-200">Publicação liberada!</p>
@@ -354,13 +393,8 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                   Pagar R$ {sitePriceBrl}/mês no Cartão (Mercado Pago)
                 </button>
               )}
-              <button
-                type="button"
-                disabled={pixBusy}
-                onClick={() => void handleDirectPublish()}
-                className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white/[0.05] px-4 py-2 text-[11.5px] font-medium text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white"
-              >
-                Publicar prévia grátis em /site/{subdomain || website.subdomain}
+              <button type="button" disabled={pixBusy} onClick={() => void recheckAccess()} className="text-xs text-white/70 underline">
+                Já paguei — verificar pagamento
               </button>
             </div>
           )}

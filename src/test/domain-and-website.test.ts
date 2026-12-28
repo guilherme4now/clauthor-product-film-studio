@@ -1,4 +1,6 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+import { readBrandSitePublishAccess } from '@/lib/brand-launch/site-publish-access.server';
+vi.mock('@/lib/brand-launch/site-publish-access.server', () => ({ readBrandSitePublishAccess: vi.fn(async () => 'review') }));
 import { buildCandidateDomains, isValidDomain, rdapUrlForDomain } from '@/lib/brand-launch/domain-check';
 import { checkSingleDomain } from '@/lib/brand-launch/domain-check.server';
 import { normalizeBrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -109,6 +111,12 @@ describe('block-based website generator & publisher (Phase 5)', () => {
 
     expect(await repo.getPublishedWebsiteBySubdomain('veloce-fit')).toBeNull();
 
+    vi.mocked(readBrandSitePublishAccess).mockResolvedValueOnce('purchase_required');
+    await expect(publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' })).rejects.toThrow('pagamento confirmado');
+    vi.mocked(readBrandSitePublishAccess).mockResolvedValueOnce('review');
+    await expect(publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' })).rejects.toThrow('Não faça outro pagamento');
+    expect(await repo.getPublishedWebsiteBySubdomain('veloce-fit')).toBeNull();
+    vi.mocked(readBrandSitePublishAccess).mockResolvedValueOnce('active');
     const published = await publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' });
     expect(published.published).toBe(true);
     expect(published.publishedAt).toBeTruthy();
