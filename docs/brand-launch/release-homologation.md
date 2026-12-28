@@ -17,6 +17,14 @@ O SKU brand-complete-v1 está em homologação. Manter venda desativada até que
 4. Reutilizar a campanha social e o exportador existentes, com vínculo ao pedido e checagem server-side de cada ativo; ZIP só com as 15 artes aprovadas. Não expor originais privados em prévia.
 5. Testar duplicatas, concorrência, pagamento pendente, estorno, usuário alheio, falha da IA, retorno após recarregar, retomada sem nova cobrança e exportação.
 
+## Candidato transacional testável (sem ativação)
+
+- `brand-complete-commerce.proposal.sql`: proposta de sete RPCs exclusivos do servidor, com RLS e sem alteração de tabelas existentes. O Lovable deve revisar e aplicar somente em ambiente de homologação após confirmar tipos/identidade de projetos e política de exclusão. As tabelas não são migrações ativas.
+- `brand-complete-commerce.local-test.mjs`: cluster PostgreSQL temporário, dados e recibos fictícios, sem rede Mercado Pago. Testa concorrência de criação, intenção de checkout, pagamento, reservas, 15ª/16ª posição e revogação.
+- `src/lib/billing/brand-complete-checkout.ts`: contrato puro que exige a concessão atômica de abertura, os termos do pedido e escopo correto para montar o payload exclusivo. A venda continua bloqueada; não chama provedor nem substitui os fluxos existentes.
+- Para retomar Pix/Checkout Pro, consultar o identificador persistido do provedor; se a solicitação ficou ambígua, reconciliar a mesma intenção antes de repetir. Não liberar novo checkout com outra forma enquanto existir uma intenção.
+- Antes de ligar endpoints: conferir titular e nome aprovado via BrandRepository; obter recibos diretamente de Mercado Pago pelo serviço existente; associar assinatura/refund ao pedido e invocar o RPC em todas as notificações; confirmar ownership e persistência de cada arte antes de finalizar posição; usar a lista autorizada para assinar URLs privadas e montar ZIP. Tratar estorno antes de liberar originais. Reconciliação de chamadas de IA incertas é obrigatória: não há expiração automática de tentativa. O preço cobre um projeto; alteração do nome e novo pagamento após revogação exigem processo explícito, não silencioso.
+
 ## Gate de lançamento (sem dados reais)
 
 - Build e suíte do PR precisam passar. A última execução em main tinha um timeout na galeria de sites; a asserção foi otimizada sem retirar os 17 IDs do teste.

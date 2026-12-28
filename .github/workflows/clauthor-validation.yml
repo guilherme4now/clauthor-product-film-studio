@@ -42,3 +42,6 @@ jobs:
       - name: Verify billing migration and concurrent transactions
         run: |
           BILLING_TEST_MODULES="$RUNNER_TEMP/clauthor-billing-test" node docs/billing/atomic-billing.local-test.mjs
+      - name: Verify Brand Complete order, checkout claim and 15-art delivery
+        run: |
+          BILLING_TEST_MODULES="$RUNNER_TEMP/clauthor-billing-test" node docs/brand-launch/brand-complete-commerce.local-test.mjs
