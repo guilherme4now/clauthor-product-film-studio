@@ -108,7 +108,7 @@ export function BrandLookupDialog({ open, onOpenChange, onLookup, busy }: {
   const target = name.trim();
   const valid = target.length >= 2 && target.length <= 60;
   return <Dialog open={open} onOpenChange={onOpenChange}>
-    <DialogContent className="ms-v2-lookup-dialog">
+    <DialogContent className="ms-v2-lookup-dialog" closeLabel="Fechar">
       <DialogTitle>Domínio e INPI</DialogTitle>
       <DialogDescription>Pesquise domínios relacionados e possíveis marcas semelhantes no INPI. A consulta é preliminar e não registra nada.</DialogDescription>
       <form onSubmit={event => { event.preventDefault(); if (valid && !busy) onLookup(target); }} className="ms-v2-lookup-form">

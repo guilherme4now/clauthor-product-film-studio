@@ -42,6 +42,8 @@ export interface UnifiedOnboardingSession {
   selectedPlan: SelectedPlanDraft | null;
   albumDraft: StudioAlbumDraftSnapshot | null;
   conversation: WorkspaceConversationMessage[];
+  conversationResetAt?: string;
+  previousConversation?: { messages: WorkspaceConversationMessage[]; endedAt: string };
   offerState: PostAlbumOfferState;
   albumEntitlement: SingleAlbumEntitlementDraft | null;
   updatedAt: string;
@@ -79,6 +81,10 @@ export function loadOnboardingSession(): UnifiedOnboardingSession {
       conversation: Array.isArray(parsed.conversation)
         ? parsed.conversation.slice(-MAX_CONVERSATION_ITEMS)
         : [],
+      conversationResetAt: typeof parsed.conversationResetAt === "string" ? parsed.conversationResetAt : undefined,
+      previousConversation: parsed.previousConversation && Array.isArray(parsed.previousConversation.messages)
+        ? { messages: parsed.previousConversation.messages.slice(-MAX_CONVERSATION_ITEMS), endedAt: parsed.previousConversation.endedAt }
+        : undefined,
       offerState:
         parsed.offerState === "dismissed" ||
         parsed.offerState === "chose_plan" ||
@@ -202,6 +208,21 @@ export function appendUnifiedConversation(
   return next.conversation;
 }
 
+/** Start a new active chat without deleting saved projects, album state or the previous transcript. */
+export function startNewUnifiedConversation(messages?: WorkspaceConversationMessage[]): UnifiedOnboardingSession {
+  return patchOnboardingSession((current) => {
+    const previous = messages?.length ? messages : current.conversation;
+    const endedAt = new Date().toISOString();
+    return {
+      conversation: [],
+      conversationResetAt: endedAt,
+      previousConversation: previous.length
+        ? { messages: previous.slice(-MAX_CONVERSATION_ITEMS), endedAt }
+        : current.previousConversation,
+    };
+  });
+}
+
 export function syncUnifiedConversation(messages: WorkspaceConversationMessage[]): void {
   if (messages.length === 0) return;
   patchOnboardingSession(() => ({
@@ -319,6 +340,7 @@ export interface CloudContinuitySnapshot {
   selectedPlan: SelectedPlanDraft | null;
   albumDraft: Omit<StudioAlbumDraftSnapshot, "uploadedImageDataUrl"> | null;
   conversation: WorkspaceConversationMessage[];
+  conversationResetAt?: string;
   offerState: PostAlbumOfferState;
   updatedAt: string;
 }
@@ -355,6 +377,7 @@ export function buildCloudContinuityPayload(
     selectedPlan: session.selectedPlan,
     albumDraft: compactDraft,
     conversation: session.conversation.slice(-12),
+    conversationResetAt: session.conversationResetAt,
     offerState: session.offerState,
     updatedAt: session.updatedAt,
   };
@@ -375,9 +398,16 @@ export function hydrateOnboardingFromCloud(
   const cloudTs = Date.parse(raw.updatedAt || "") || 0;
   const localEmpty = !local.albumDraft && !local.selectedPlan && local.conversation.length === 0;
 
-  if (!localEmpty && localTs >= cloudTs) {
+  const localReset = Date.parse(local.conversationResetAt || "") || 0;
+  const cloudReset = Date.parse(raw.conversationResetAt || "") || 0;
+  // An explicit new chat is not an uninitialized empty session. Never revive an
+  // older cloud transcript simply because the fresh conversation has no messages.
+  if ((!localEmpty || localReset > cloudReset) && localTs >= cloudTs && cloudReset <= localReset) {
     return local;
   }
+  const preferCloudConversation = cloudReset > localReset ||
+    (cloudReset === localReset && local.conversation.length === 0);
+  const cloudConversation = Array.isArray(raw.conversation) ? raw.conversation.slice(-12) : [];
 
   const merged: UnifiedOnboardingSession = {
     entrySource:
@@ -385,12 +415,11 @@ export function hydrateOnboardingFromCloud(
       (raw.entrySource === "album" || raw.entrySource === "site" ? raw.entrySource : null),
     selectedPlan: local.selectedPlan ?? raw.selectedPlan ?? null,
     albumDraft: local.albumDraft ?? (raw.albumDraft ? { ...raw.albumDraft } : null),
-    conversation:
-      local.conversation.length > 0
-        ? local.conversation
-        : Array.isArray(raw.conversation)
-          ? raw.conversation.slice(-12)
-          : [],
+    conversation: preferCloudConversation ? cloudConversation : local.conversation,
+    conversationResetAt: cloudReset > localReset ? raw.conversationResetAt : local.conversationResetAt,
+    previousConversation: cloudReset > localReset && local.conversation.length
+      ? { messages: local.conversation, endedAt: raw.conversationResetAt! }
+      : local.previousConversation,
     offerState:
       local.offerState !== "pending"
         ? local.offerState

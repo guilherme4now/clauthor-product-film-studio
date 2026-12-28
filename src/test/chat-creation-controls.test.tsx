@@ -81,6 +81,17 @@ describe('Chat creation shortcuts', () => {
     expect(page).toContain("{creationSurface === 'compact' && <ChatCreationDock");
   });
 
+  it('never shows an empty Vídeos tab and reuses the existing influencer studio', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    expect(page).toContain("isVisible('influencer') || isVisible('reels') || isVisible('ad-video')");
+    const panel = page.slice(page.indexOf("{visibleArea === 'videos'"), page.indexOf("{visibleArea === 'criacao'"));
+    expect(panel).toContain("isVisible('influencer')");
+    expect(panel).toContain('onClick={openInfluencerInChat}');
+    expect(page).toContain("areaTabs.some(tab => tab.id === templateArea) ? templateArea : 'all'");
+    const reset = page.slice(page.indexOf('const resetChatHome ='), page.indexOf("window.addEventListener('clauthor:reset-chat-home'"));
+    expect(reset).toContain('startNewUnifiedConversation(conversationMessages)');
+  });
+
   it('keeps logo and mockups accessible without duplicating the primary cards', async () => {
     const onSelect = vi.fn();
     const { unmount } = render(<ChatCreationSecondary brand influencer albums={false} onSelect={onSelect} />);
@@ -115,6 +126,7 @@ describe('Chat creation shortcuts', () => {
     const onLookup = vi.fn();
     const onOpenChange = vi.fn();
     const { rerender } = render(<BrandLookupDialog open onOpenChange={onOpenChange} onLookup={onLookup} />);
+    expect(screen.getByRole('button', { name: 'Fechar' })).toBeInTheDocument();
     const input = screen.getByRole('textbox', { name: 'Nome da marca' });
     const submit = screen.getByRole('button', { name: 'Consultar domínio e INPI' });
     expect(submit).toBeDisabled();

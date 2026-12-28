@@ -2,6 +2,10 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { fireEvent, render, screen, waitFor } from "@testing-library/react";
 import {
   appendUnifiedConversation,
+  startNewUnifiedConversation,
+  buildCloudContinuityPayload,
+  hydrateOnboardingFromCloud,
+  syncUnifiedConversation,
   loadOnboardingSession,
   mapStudioTypeToAlbumId,
   markGuidedTourCompleted,
@@ -39,6 +43,41 @@ vi.mock("@/lib/supabase", () => ({
 describe("Clauthor Unified Onboarding & Conversion Flows", () => {
   beforeEach(() => {
     window.localStorage.clear();
+  });
+
+  it("keeps a new chat empty after refresh and stale cloud hydration without deleting the album, plan or prior transcript", () => {
+    saveSitePlanSelection({ planId: "scale", billing: "annual" });
+    saveStudioAlbumDraft({ albumId: mapStudioTypeToAlbumId("produto"), uploadedImageName: "produto.jpg" });
+    appendUnifiedConversation("user", "Minha conversa anterior");
+    const old = buildCloudContinuityPayload();
+    const reset = startNewUnifiedConversation();
+    expect(reset.conversation).toEqual([]);
+    expect(loadOnboardingSession().conversation).toEqual([]);
+    expect(loadOnboardingSession().previousConversation?.messages[0].text).toBe("Minha conversa anterior");
+    const merged = hydrateOnboardingFromCloud({ clauthor_continuity: old });
+    expect(merged.conversation).toEqual([]);
+    expect(merged.albumDraft?.uploadedImageName).toBe("produto.jpg");
+    expect(merged.selectedPlan?.planId).toBe("scale");
+    const cloud = buildCloudContinuityPayload();
+    expect(cloud.conversation).toEqual([]);
+    expect(cloud.conversationResetAt).toBe(reset.conversationResetAt);
+    expect(cloud).not.toHaveProperty("previousConversation");
+    startNewUnifiedConversation();
+    expect(loadOnboardingSession().previousConversation?.messages[0].text).toBe("Minha conversa anterior");
+    syncUnifiedConversation([{ id: "new", role: "user", text: "Nova conversa" }]);
+    expect(hydrateOnboardingFromCloud({ clauthor_continuity: old }).conversation[0].id).toBe("new");
+  });
+
+  it("honors explicit empty chats from the cloud but still recovers legacy sessions on a new device", () => {
+    appendUnifiedConversation("user", "Conversa antiga");
+    const old = buildCloudContinuityPayload();
+    window.localStorage.clear();
+    expect(hydrateOnboardingFromCloud({ clauthor_continuity: old }).conversation).toHaveLength(1);
+    const cloudReset = { ...old, conversation: [], conversationResetAt: "2099-01-01T00:00:00.000Z", updatedAt: "2099-01-01T00:00:00.000Z" };
+    const merged = hydrateOnboardingFromCloud({ clauthor_continuity: cloudReset });
+    expect(merged.conversation).toEqual([]);
+    expect(merged.previousConversation?.messages[0].text).toBe("Conversa antiga");
+    expect(hydrateOnboardingFromCloud({ clauthor_continuity: old }).conversation).toEqual([]);
   });
 
   it("Flow A: preserves selected plan and auto-starts guided tour only on first site visit", () => {

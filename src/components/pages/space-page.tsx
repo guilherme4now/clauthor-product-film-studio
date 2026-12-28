@@ -64,6 +64,7 @@ import {
   loadOnboardingSession,
   shouldAutoStartGuidedTour,
   syncUnifiedConversation,
+  startNewUnifiedConversation,
   type OnboardingEntrySource,
 } from '@/lib/onboarding/unified-session';
 import { GLOBAL_PLANS } from '@/lib/billing/pricing-catalog';
@@ -514,6 +515,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     () => searchParams.get('album') ?? restoredAlbumDraft?.albumId ?? null,
   );
 
+  // Hydrate cross-device continuity before writing a snapshot back to the cloud.
+  const [continuityHydratedFor, setContinuityHydratedFor] = useState<string | null>(null);
+  const localChatEdited = useRef(false);
   // Hydrate cross-device continuity from Supabase user_metadata (mobile -> desktop)
   useEffect(() => {
     if (!auth.userId) return;
@@ -522,32 +526,34 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if (!active || !data.user?.user_metadata) return;
       const merged = hydrateOnboardingFromCloud(data.user.user_metadata as Record<string, unknown>);
       setOnboardingSession(merged);
-      if (merged.conversation.length > 0) {
-        setConversationMessages((curr) => (curr.length > 0 ? curr : merged.conversation));
-      }
+      setConversationMessages((curr) => localChatEdited.current ? curr : merged.conversation);
       if (merged.albumDraft?.albumId) {
         setActiveStudioAlbumId((curr) => curr ?? merged.albumDraft?.albumId ?? null);
       }
-    }).catch(() => {});
+    }).catch(() => {}).finally(() => {
+      if (active) setContinuityHydratedFor(auth.userId ?? null);
+    });
     return () => {
       active = false;
     };
   }, [auth.userId]);
 
   useEffect(() => {
-    if (conversationMessages.length > 0) {
-      syncUnifiedConversation(conversationMessages);
-      if (auth.userId) {
-        const timer = window.setTimeout(() => {
-          void supabase.auth
-            .updateUser({ data: { clauthor_continuity: buildCloudContinuityPayload() } })
-            .catch(() => {});
-        }, 1200);
-        return () => window.clearTimeout(timer);
-      }
+    if (auth.userId && continuityHydratedFor !== auth.userId && !localChatEdited.current) return;
+    if (conversationMessages.length > 0) syncUnifiedConversation(conversationMessages);
+    const session = loadOnboardingSession();
+    // Empty initial sessions do not replace an existing cloud conversation.
+    // Explicitly reset sessions must, even if the user has not sent a new message.
+    if (auth.userId && continuityHydratedFor === auth.userId && (conversationMessages.length > 0 || session.conversationResetAt)) {
+      const timer = window.setTimeout(() => {
+        void supabase.auth
+          .updateUser({ data: { clauthor_continuity: buildCloudContinuityPayload() } })
+          .catch(() => {});
+      }, 1200);
+      return () => window.clearTimeout(timer);
     }
     return undefined;
-  }, [conversationMessages, auth.userId]);
+  }, [conversationMessages, auth.userId, continuityHydratedFor]);
   const fetchPublishedAlbums = useServerFn(getPublishedStudioAlbums);
   const [publishedAlbums, setPublishedAlbums] = useState<StudioAlbum[]>(() =>
     filterPublishedAlbums(BUILTIN_STUDIO_ALBUMS, 'chat'),
@@ -694,6 +700,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   }, [view, conversationMessages, threadEl]);
 
   const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
+    localChatEdited.current = true;
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
 
@@ -820,6 +827,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const resetChatHome = useCallback(() => {
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
+    localChatEdited.current = true;
+    startNewUnifiedConversation(conversationMessages);
     setConversationMessages([]);
     setSiteSearchRequest(null);
     setSiteEditRequest(null);
@@ -832,7 +841,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setError('');
     setViewState('home');
     router.replace('/space?view=home');
-  }, [router]);
+  }, [router, conversationMessages]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -2812,10 +2821,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 };
                 const areaTabs: Array<{ id: 'all' | 'videos' | 'criacao' | 'financas'; label: string }> = [
                   { id: 'all', label: 'Essenciais' },
-                  { id: 'videos', label: 'Vídeos' },
+                  ...(isVisible('influencer') || isVisible('reels') || isVisible('ad-video')
+                    ? [{ id: 'videos' as const, label: 'Vídeos' }]
+                    : []),
                   { id: 'criacao', label: 'Criação' },
                   { id: 'financas', label: 'Finanças' },
                 ];
+                const visibleArea = areaTabs.some(tab => tab.id === templateArea) ? templateArea : 'all';
                 return (
                   <div className="ms-welcome-templates">
                     <div className="ms-v2-explore" role="group" aria-label="Outras ferramentas e modelos">
@@ -2840,8 +2852,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           key={tab.id}
                           type="button"
                           role="tab"
-                          aria-selected={templateArea === tab.id}
-                          className={cn('ms-template-tab', templateArea === tab.id && 'is-active')}
+                          aria-selected={visibleArea === tab.id}
+                          className={cn('ms-template-tab', visibleArea === tab.id && 'is-active')}
                           onClick={() => setTemplateArea(tab.id)}
                         >
                           {tab.label}
@@ -2850,7 +2862,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </div>
 
                     <div className="ms-mission-grid" aria-label="Sugestões rápidas">
-                      {templateArea === 'all' && (
+                      {visibleArea === 'all' && (
                         <>
                           {isVisible('ad-video') && (<button type="button" className="ms-mission-card" onClick={openAdTeamInChat}>
                             <span className="ms-mission-icon"><Film size={15} strokeWidth={1.65} /></span>
@@ -2885,8 +2897,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </>
                       )}
 
-                      {templateArea === 'videos' && (
+                      {visibleArea === 'videos' && (
                         <>
+                          {isVisible('influencer') && (
+                            <button type="button" className="ms-mission-card" onClick={openInfluencerInChat}>
+                              <span className="ms-mission-icon"><Film size={16} /></span>
+                              <div>
+                                <strong>Influencer IA</strong>
+                                <span>Crie uma apresentadora virtual e vídeos com seu produto</span>
+                              </div>
+                            </button>
+                          )}
                           {isVisible('reels') && reelsTeam && (
                             <button type="button" className="ms-mission-card" onClick={() => openTeam(reelsTeam)}>
                               <span className="ms-mission-icon"><Clapperboard size={16} /></span>
@@ -2924,7 +2945,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </>
                       )}
 
-                      {templateArea === 'criacao' && (
+                      {visibleArea === 'criacao' && (
                         <>
                           {isVisible('studio') && (<button type="button" className="ms-mission-card" onClick={openStudioInChat}>
                             <span className="ms-mission-icon"><Images size={16} /></span>
@@ -2973,7 +2994,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </>
                       )}
 
-                      {templateArea === 'financas' && (
+                      {visibleArea === 'financas' && (
                         <>
                           <button
                             type="button"
