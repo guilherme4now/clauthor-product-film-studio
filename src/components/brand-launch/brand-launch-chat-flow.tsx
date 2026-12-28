@@ -1052,7 +1052,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   if (advancedMode) {
     return (
-      <div className={embedded ? 'w-full min-w-0 px-1 pt-1' : 'mx-auto w-full max-w-5xl px-4 pt-3'}>
+      <div className={embedded ? 'dark w-full min-w-0 rounded-2xl bg-[#0A0A0C] px-3 py-3 text-white' : 'dark mx-auto w-full max-w-5xl rounded-2xl bg-[#0A0A0C] px-4 py-3 text-white'}>
         <div className="mb-2 flex items-center justify-between gap-2">
           <span className="text-[11px] text-white/50">
             Estúdio completo
@@ -1210,8 +1210,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     <div
       className={
         embedded
-          ? 'flex w-full flex-col text-white antialiased'
-          : 'mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col px-4 py-3 text-white antialiased'
+          ? 'dark flex w-full min-w-0 flex-col rounded-2xl bg-[#0A0A0C] p-3 text-white antialiased'
+          : 'dark mx-auto flex h-[calc(100dvh-4.5rem)] w-full max-w-4xl flex-col rounded-2xl bg-[#0A0A0C] px-4 py-3 text-white antialiased'
       }
     >
       {/* Apple-style frosted top bar */}
