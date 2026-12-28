@@ -1011,6 +1011,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       if (isChatQuestion(text)) { setLookupPending(null); setChatPlan(null); reply(isPriceQuestion(text) ? 'Consulte o valor exibido em cada ferramenta antes de confirmar. Nenhuma geração foi iniciada. A criação no editor de templates é gratuita; hospedagem e domínio são separados.' : 'Posso preparar seu projeto e explicar as etapas sem iniciar uma geração. Escolha logo, campanha, site ou influencer para ver o fluxo antes de confirmar.'); return; }
       const parsed = resolveLookupFollowUp(text, lookupPending?.intent ?? null);
       const actions = detectBrandChatActions(text);
+      // In the campaign workspace, a different business description is itself a
+      // campaign request. The customer need not repeat "15 postagens".
+      if (!actions.length && runId && studioCategory === 'artes' && !advancedMode && !isContextualEdit(text)) {
+        const describedSegment = detectSegmentFromFilenameOrText(text);
+        const activeSegment = detectSegmentFromFilenameOrText(data?.brandDna?.segment || data?.run.brief.segment || '');
+        if (describedSegment && (describedSegment !== activeSegment || /\b(?:tenho|possuo|abri|estou abrindo)\s+(?:um|uma|meu|minha)\b/.test(normalizeChatCommand(text)))) actions.push('posts');
+      }
       if (!actions.length && isContextualEdit(text) && data?.website && studioCategory === 'website') actions.push('edit_website');
       if (mode && !actions.includes(mode)) actions.push(mode);
       if (isLookupIntent(parsed)) {
@@ -1076,9 +1083,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           prepareNamingFromChat(text);
           reply('Entendi seu negócio. Confira o pedido e confirme para criar os nomes.');
         }
-      } else if (data?.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
-        setArtPrompt(text.slice(0, 600));
-        setNotice('Pedido preparado no gerador de arte. Revise e confirme antes de gerar.');
+      } else if (data?.project && data.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
+        setCampaignRequest(previous => ({ projectId: data.project!.id, text: text.slice(0, 600), id: (previous?.id ?? 0) + 1 }));
+        setNotice('Tema atualizado na campanha de 15 postagens. Revise antes de gerar.');
       } else {
         reply('Posso consultar domínio e INPI, criar logo, posts, site, influencer ou pesquisar concorrentes. Qual etapa você deseja abrir?');
       }
@@ -1347,6 +1354,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 setRunId(null);
                 setData(null);
                 setSegmentRecovery(null);
+                setCampaignRequest(null);
+                if (studioCategory === 'artes') chooseEntryTool('posts');
                 setError('');
                 setNotice('');
               }}

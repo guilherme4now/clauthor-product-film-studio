@@ -342,7 +342,10 @@ describe('15-post shortcut journey', () => {
     expect(calls.dna).not.toHaveBeenCalled();
   });
 
-  it('does not put a Japanese request into an existing Arabic brand', async () => {
+  it.each([
+    'eu tenho um restaurante japones e ai faz 15 postagens pra sushi',
+    'Tenho um restaurante japonês',
+  ])('does not put a Japanese request into an existing Arabic brand: %s', async (text) => {
     const approved = { id: 'name-1', name: 'Karam', rationale: 'Nome aprovado', approved: true };
     const project = { id: 'project-1', title: 'Restaurante árabe' };
     const result = { ...snapshot('awaiting_approval', [approved]), project,
@@ -353,7 +356,6 @@ describe('15-post shortcut journey', () => {
     fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
     fireEvent.click(screen.getByRole('button', { name: /Karam/ }));
     expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
-    const text = 'eu tenho um restaurante japones e ai faz 15 postagens pra sushi';
     rerender(<BrandLaunchChatFlow embedded requestedTool="posts" externalPrompt={{ id: 9, text }} />);
     expect(await screen.findByLabelText('Segmento ou especialidade')).toHaveValue(text);
     expect(screen.getByLabelText('Nome da marca')).toHaveValue('');
