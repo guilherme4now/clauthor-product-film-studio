@@ -8,6 +8,8 @@ import { buildImportedSiteZip, getEditFields, initialSiteDraft, modelPages, read
 import { ImportedSiteEditor } from '@/components/templates/imported-site-editor';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { buildZipBytes } from '@/lib/studio/zip-export';
+import { proposeSiteTextEdits } from '@/lib/templates/site-chat-edit.functions';
+vi.mock('@/lib/templates/site-chat-edit.functions',()=>({proposeSiteTextEdits:vi.fn()}));
 
 const template=IMPORTED_SITE_TEMPLATES.find(t=>t.id==='tavola')!;
 const root='public/site-models';
@@ -281,7 +283,7 @@ describe('personalização dos sites HTML originais',()=>{
     await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('sandbox')).toBe('allow-scripts'));
     fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Clínica Horizonte'}});
     await waitFor(()=>expect(readSiteDraft('liftoff').name).toBe('Clínica Horizonte'));
-    fireEvent.click(screen.getByRole('button',{name:'Modelos',exact:true}));
+    fireEvent.click(screen.getByRole('button',{name:'Modelos'}));
     fireEvent.click(screen.getByRole('button',{name:'Retomar rascunho · Liftoff'}));
     expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Clínica Horizonte');
   });
@@ -294,5 +296,49 @@ describe('personalização dos sites HTML originais',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Salvar rascunho'}));
     expect(readSiteDraft('tavola',{scope:'customer:project',name:'Marca DNA'}).logo).toBe(image);
     expect(readSiteDraft('tavola').logo).toBe('');
+  });
+});
+
+describe('edição pelo chat',()=>{
+  it('opens the same editor from the preview, updates the draft and undoes a chat edit',async()=>{
+    mockFiles();
+    const reply=vi.fn();
+    const {rerender}=render(<ImportedSiteGallery inChat onEditReply={reply}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Cacau Dourado'}));
+    rerender(<ImportedSiteGallery inChat onEditReply={reply} editRequest={{id:1,command:{kind:'value',field:'name',value:'Cacau Horizonte'}}}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Nome da marca')).toHaveValue('Cacau Horizonte'));
+    await waitFor(()=>expect(reply).toHaveBeenCalledTimes(1));
+    const key=siteDraftKey('cacau-dourado');
+    await waitFor(()=>expect(JSON.parse(localStorage.getItem(key)??'{}').name).toBe('Cacau Horizonte'));
+    fireEvent.click(screen.getByRole('button',{name:'Desfazer edição do chat'}));
+    await waitFor(()=>expect(screen.getByLabelText('Nome da marca')).toHaveValue(''));
+    await waitFor(()=>expect(JSON.parse(localStorage.getItem(key)??'{}').name).toBe(''));
+  });
+  it('does not undo a chat edit over a subsequent manual change',async()=>{
+    mockFiles();
+    const reply=vi.fn();
+    const {rerender}=render(<ImportedSiteEditor template={template} autoSave onEditReply={reply} editRequest={{id:1,command:{kind:'value',field:'name',value:'Primeira'}}}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Nome da marca')).toHaveValue('Primeira'));
+    fireEvent.change(screen.getByLabelText('Nome da marca'),{target:{value:'Manual'}});
+    rerender(<ImportedSiteEditor template={template} autoSave onEditReply={reply} editRequest={{id:2,command:{kind:'undo'}}}/>);
+    await waitFor(()=>expect(reply).toHaveBeenCalledWith(2,expect.stringContaining('sem afetar')));
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('Manual');
+  });
+  it('asks before calling AI, reviews changes before applying and saves only on approval',async()=>{
+    mockFiles();
+    const reply=vi.fn();
+    const title=getEditFields(source(template.id,'index.html')).find(f=>f.label==='h1')!;
+    vi.mocked(proposeSiteTextEdits).mockResolvedValue({ok:true,changes:[{key:title.key,value:'Um novo título'}]});
+    render(<ImportedSiteEditor template={template} autoSave onEditReply={reply} editRequest={{id:1,command:{kind:'ai',instruction:'Reescreva o título'}}}/>);
+    await screen.findByRole('region',{name:'Confirmar proposta de IA'});
+    expect(proposeSiteTextEdits).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar proposta'}));
+    await screen.findByRole('region',{name:'Revisar alterações de IA'});
+    expect(proposeSiteTextEdits).toHaveBeenCalledTimes(1);
+    expect(localStorage.getItem(siteDraftKey(template.id))).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Aplicar alterações'}));
+    await waitFor(()=>expect(readSiteDraft(template.id).pages['index.html']?.[title.key]).toBe('Um novo título'));
+    fireEvent.click(screen.getByRole('button',{name:'Desfazer edição do chat'}));
+    await waitFor(()=>expect(readSiteDraft(template.id).pages['index.html']?.[title.key]).toBeUndefined());
   });
 });

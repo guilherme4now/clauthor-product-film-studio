@@ -1,3 +1,4 @@
+import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandComposerContext, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
 import '@/styles/chat-creation-v2.css';
@@ -474,6 +475,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [studioActivity, setStudioActivity] = useState<StudioWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [studioCommand, setStudioCommand] = useState({ id: 0, text: '' });
   const [siteSearchRequest, setSiteSearchRequest] = useState<{ id: number; query: string } | null>(null);
+  const [siteEditRequest, setSiteEditRequest] = useState<SiteChatEditRequest | null>(null);
+  const siteEditSequence = useRef(0);
+  const [siteComposerName, setSiteComposerName] = useState('');
+  useEffect(() => {
+    if (view !== 'site-studio') { setSiteEditRequest(null); setSiteComposerName(''); }
+  }, [view]);
   const [brandContext, setBrandContext] = useState<BrandComposerContext | null>(null);
   const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
   useEffect(() => {
@@ -481,7 +488,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   }, [view]);
   const activeComposerContext = view === 'brand-launch'
     ? brandContext ?? brandComposerContext(parseBrandEntryTool(searchParams.get('tool')))
-    : view === 'site-studio' ? { label: 'Site', placeholder: 'Buscar modelos ou pedir ajuda…' }
+    : view === 'site-studio' ? { label: siteComposerName ? 'Site · '+siteComposerName : 'Site', placeholder: siteComposerName ? 'Ex.: Mude a cor para azul…' : 'Buscar modelos de restaurante…' }
       : view === 'influencer' ? brandComposerContext('influencer') : null;
 
   const [pendingLookup, setPendingLookup] = useState<PendingLookup>(null);
@@ -651,7 +658,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     }
     const preferredSelector = view === 'influencer'
       ? influencerStep === 1 ? '.infl-product-upload-heading' : '.infl-chat-workcard'
-      : '.ms-conversation-card';
+      : view === 'site-studio' ? '.ms-site-workcard' : '.ms-conversation-card';
     const card = thread.querySelector(preferredSelector);
     if (!card) return;
     const top = card.getBoundingClientRect().top - thread.getBoundingClientRect().top + thread.scrollTop - 4;
@@ -676,6 +683,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
+
+  const replySiteEdit = useCallback((id: number, message: string) => {
+    setSiteEditRequest(current => current?.id === id ? null : current);
+    addConversationMessage('assistant', message);
+  }, [addConversationMessage]);
 
   const lastInfluencerMilestoneRef = useRef<string>('');
   useEffect(() => {
@@ -797,6 +809,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setAdTeamActivatedNotice(false);
     setConversationMessages([]);
     setSiteSearchRequest(null);
+    setSiteEditRequest(null);
+    setSiteComposerName('');
     setSelectedNeed(null);
     setBriefingValues({});
     setRoutedText('');
@@ -1206,6 +1220,24 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
     if (view === 'brand-launch' && brandLaunchPrompt.text.trim()) { addConversationMessage('assistant', 'Aguarde o comando anterior ser recebido pelo Brand Studio. Seu novo texto continua no campo de mensagem.'); return; }
+    // Explicit site commands update the same browser-local draft as the public editor.
+    // Only AI proposals and general chat require an authenticated session.
+    if (view === 'site-studio' && homeAttachments.length === 0) {
+      const command = parseSiteChatCommand(rawTrimmed);
+      const query = extractSiteCatalogQuery(rawTrimmed);
+      if (command || query !== null) {
+        if (command?.kind === 'ai' && auth.state !== 'authenticated') { setQuickAuthOpen(true); return; }
+        if (siteEditRequest) return;
+        addConversationMessage('user', rawTrimmed);
+        setFreeText('');
+        if (command) setSiteEditRequest({id: ++siteEditSequence.current, command});
+        else {
+          setSiteSearchRequest(current => ({id: (current?.id ?? 0) + 1, query: query ?? ''}));
+          addConversationMessage('assistant', query ? 'Filtrei os modelos pela sua busca.' : 'Todos os modelos estão disponíveis novamente.');
+        }
+        return;
+      }
+    }
     if (auth.state !== 'authenticated') {
       setQuickAuthOpen(true);
       return;
@@ -1254,13 +1286,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         openSiteStudio(siteQuery ?? '');
         return;
       }
-      if (view === 'site-studio' && siteQuery !== null) {
-        setSiteSearchRequest(current => ({ id: (current?.id ?? 0) + 1, query: siteQuery }));
-        addConversationMessage('assistant', siteQuery ? 'Filtrei os modelos pela sua busca. Você pode ajustar o filtro ou abrir um modelo.' : 'Todos os modelos estão disponíveis novamente.');
-        return;
-      }
       if (view === 'site-studio' && siteActions.length > 0 && siteActions.every(action => action === 'website' || action === 'edit_website') && !hasBrandContext(submittedText)) {
-        addConversationMessage('assistant', 'Escolha um modelo e use Personalizar para editar identidade, textos, imagens e contatos. A prévia muda conforme você edita. Para buscar outro modelo, diga “buscar modelos de restaurante”, por exemplo.');
+        addConversationMessage('assistant', 'Escolha um modelo. Depois use comandos como “mude a cor para azul”, “nome: Minha marca” ou “IA: reescreva o título”. Você também pode editar visualmente e desfazer.');
         return;
       }
     }
@@ -2052,11 +2079,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       <span className="cts-trigger-name">{view === 'site-studio' ? 'Voltar ao chat' : 'Outros times'}</span>
                     </button>
                   )}
-                  <ChatTeamSelector
+                  {view !== 'site-studio' && <ChatTeamSelector
                     teams={chatTeamsCatalog}
                     selectedTeamId={activeChatTeamId}
                     onSelectTeam={handleSelectChatTeam}
-                  />
+                  />}
                   {workspaceAccess?.isDemoTester && (
                     <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
                       Modo Teste
@@ -2320,7 +2347,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   {view === 'site-studio' && (
                     <section className="ms-conversation-card ms-conversation-tool ms-site-workcard" aria-label="Criar site dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
-                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} />
+                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
                       </Suspense>
                     </section>
                   )}
@@ -2470,7 +2497,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       type="button"
                       className="ms-chat-hero-send"
                       onClick={() => routeFreeText(freeText)}
-                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0)}
+                      disabled={routing || homeUploading || (!freeText.trim() && homeAttachments.length === 0) || !!siteEditRequest}
                       title="Enviar mensagem (Enter)"
                       aria-label="Enviar mensagem"
                     >

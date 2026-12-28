@@ -13,7 +13,7 @@ export type SiteDraft = {
   pages: Record<string, Record<string, string>>;
 };
 export type SiteEditorBrand = { scope: string; name: string; color?: string; logo?: string };
-export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string };
+export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean };
 export const SITE_FONTS = ['Original', 'Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman'] as const;
 const colorPattern = /^#[0-9a-f]{6}$/i;
 const rasterPattern = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
@@ -85,7 +85,7 @@ function listFields(doc: Document) {
 export function getEditFields(html: string): EditField[] {
   const {textNodes, images} = listFields(parseSource(html));
   return [
-    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim()})),
+    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim(),heading:!!node.parentElement?.closest('h1')})),
     ...images.map((img,i): EditField => ({key:'i'+i,kind:'image',label:img.alt || img.getAttribute('src')!.split('/').pop() || 'Imagem',value:img.getAttribute('src')!})),
   ];
 }
