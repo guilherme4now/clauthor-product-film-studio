@@ -87,7 +87,9 @@ describe('Brand Studio segment selection and recovery', () => {
     expect(calls.create).not.toHaveBeenCalled();
     expect(screen.getByRole('button', { name: 'Sushi / japonesa' })).toBeInTheDocument();
     fireEvent.click(screen.getByRole('button', { name: 'Árabe / libanesa' }));
-    expect(screen.getByRole('status')).toHaveTextContent('Restaurantes árabes');
+    expect(screen.getByRole('button', { name: 'Árabe / libanesa' })).toHaveAttribute('aria-pressed', 'true');
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar detalhes/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Informar diferencial e público/ }));
     fireEvent.change(screen.getByLabelText(/O que torna seu negócio diferente/), { target: { value: 'Receitas da família há três gerações' } });
     fireEvent.change(screen.getByLabelText(/Quem é seu cliente/), { target: { value: 'Famílias e casais' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
@@ -102,6 +104,7 @@ describe('Brand Studio segment selection and recovery', () => {
     render(<BrandLaunchChatFlow embedded />);
     fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
     fireEvent.change(screen.getByLabelText('Escolher segmento do catálogo'), { target: { value: 'saas' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Outra especialidade' }));
     fireEvent.change(screen.getByLabelText('Qual é a sua especialidade?'), { target: { value: 'Software para gestão de restaurantes árabes' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Falha temporária');
@@ -113,7 +116,7 @@ describe('Brand Studio segment selection and recovery', () => {
 
   it('removes the Pix sales promise and sends the explicit starter category before showing generated names', async () => {
     render(<BrandLaunchChatFlow embedded />);
-    expect(screen.getByRole('heading', { name: 'Crie uma marca completa com inteligência artificial.' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Crie sua marca' })).toBeInTheDocument();
     expect(screen.queryByText(/primeira venda no Pix/i)).not.toBeInTheDocument();
     startStarter(/Moda & Fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
@@ -128,6 +131,7 @@ describe('Brand Studio segment selection and recovery', () => {
     render(<BrandLaunchChatFlow embedded />);
     fireEvent.click(screen.getByRole('button', { name: /Todos os segmentos/ }));
     fireEvent.change(screen.getByLabelText('Escolher segmento do catálogo'), { target: { value: 'pet' } });
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar detalhes/ }));
     fireEvent.change(screen.getByLabelText('Descreva seu negócio'), { target: { value: 'Loja especializada em acessórios e cuidados' } });
     fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
     expect(await screen.findByRole('alert')).toHaveTextContent('Conexão indisponível');
@@ -156,6 +160,7 @@ describe('Brand Studio segment selection and recovery', () => {
     render(<BrandLaunchChatFlow embedded />);
     startStarter(/Cafeteria & Food/);
     await screen.findByRole('alert');
+    fireEvent.click(screen.getByRole('button', { name: 'Voltar aos segmentos' }));
     startStarter(/Cafeteria & Food/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledTimes(1);
@@ -274,6 +279,8 @@ describe('15-post shortcut journey', () => {
     expect(screen.queryByRole('region', { name: 'Galeria de logos' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Por segmento' })).not.toBeInTheDocument();
     rerender(<BrandLaunchChatFlow embedded requestedTool="complete" />);
+    expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver referências de marcas e logos' }));
     expect(screen.getByRole('region', { name: 'Galeria de mockups' })).toBeInTheDocument();
     expect(screen.getByRole('region', { name: 'Galeria de logos' })).toBeInTheDocument();
     expect(screen.queryByRole('region', { name: 'Referências de postagens' })).not.toBeInTheDocument();
@@ -317,5 +324,44 @@ describe('15-post shortcut journey', () => {
     expect(calls.launch).not.toHaveBeenCalled();
     expect(calls.identity).not.toHaveBeenCalled();
     expect(calls.logo).not.toHaveBeenCalled();
+  });
+});
+
+
+describe('quick naming progressive disclosure', () => {
+  it('creates a Mexican restaurant name with three clicks and no extra briefing', async () => {
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    expect(screen.getByRole('heading', { name: 'Criar nomes' })).toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: /Restaurantes & Gastronomia/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Galeria de mockups' })).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Descreva seu negócio')).not.toBeInTheDocument();
+    expect(screen.queryByLabelText(/Quem é seu cliente/)).not.toBeInTheDocument();
+    expect(screen.queryByLabelText('Qual é a sua especialidade?')).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Indiana' })).not.toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Mexicana' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Mexicana' }));
+    expect(screen.getByRole('button', { name: 'Mexicana' })).toHaveAttribute('aria-pressed', 'true');
+    expect(calls.create).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Gerar nomes para minha marca' }));
+    expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
+    expect(calls.create).toHaveBeenCalledTimes(1);
+    expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['restaurante-mexicano'].label, specialty: 'Mexicana' }) });
+  });
+  it('keeps more cuisines and optional data available without opening them by default', () => {
+    render(<BrandLaunchChatFlow embedded />);
+    fireEvent.click(screen.getByRole('button', { name: /Restaurantes & Gastronomia/ }));
+    fireEvent.click(screen.getByRole('button', { name: 'Mais opções' }));
+    expect(screen.getByRole('button', { name: 'Indiana' })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Indiana' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Menos opções' }));
+    expect(screen.getByRole('button', { name: 'Indiana' })).toHaveAttribute('aria-pressed','true');
+    fireEvent.click(screen.getByRole('button', { name: /Adicionar detalhes/ }));
+    fireEvent.change(screen.getByLabelText('Descreva seu negócio'), { target: { value: 'Receita de família para todas as idades' } });
+    fireEvent.click(screen.getByRole('button', { name: /Editar detalhes do negócio/ }));
+    expect(screen.queryByLabelText('Descreva seu negócio')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: /Editar detalhes do negócio/ }));
+    expect(screen.getByLabelText('Descreva seu negócio')).toHaveValue('Receita de família para todas as idades');
+    expect(calls.create).not.toHaveBeenCalled();
   });
 });

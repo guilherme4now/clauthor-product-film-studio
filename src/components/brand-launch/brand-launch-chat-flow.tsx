@@ -278,10 +278,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [specialty, setSpecialty] = useState('');
   const [differential, setDifferential] = useState('');
   const [businessAudience, setBusinessAudience] = useState('');
+  const [quickDetailsOpen, setQuickDetailsOpen] = useState(false);
+  const [quickAdvancedDetailsOpen, setQuickAdvancedDetailsOpen] = useState(false);
+  const [namingReferencesOpen, setNamingReferencesOpen] = useState(false);
+  const namingFocused = customSegmentOpen && startMode === 'segment';
+  const hasQuickDetails = Boolean(customSegmentText.trim() || differential.trim() || businessAudience.trim());
   const specialtyFormRef = useRef<HTMLFormElement>(null);
   useEffect(() => {
     if (customSegmentOpen) specialtyFormRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'nearest' });
-  }, [customSegmentOpen, customSegmentId]);
+  }, [customSegmentOpen]);
   const chooseStarterSegment = (id: BrandingSegmentId) => {
     setStartMode('segment');
     setCustomSegmentOpen(true);
@@ -291,6 +296,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setSpecialty('');
       setDifferential('');
       setBusinessAudience('');
+      setQuickDetailsOpen(false);
+      setQuickAdvancedDetailsOpen(false);
       setError('');
     }
   };
@@ -601,6 +608,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setSpecialty('');
         setDifferential('');
         setBusinessAudience('');
+        setQuickDetailsOpen(false);
+        setQuickAdvancedDetailsOpen(false);
       } catch (e) {
         setSegmentRecovery(attempt);
         setError(e instanceof Error ? e.message : 'Não foi possível criar a marca agora.');
@@ -670,6 +679,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setStartMode('segment');
         setCustomSegmentId(findExactBrandingSegment(text) ?? null);
         setCustomSegmentText(text.slice(0, 480));
+        setQuickDetailsOpen(true);
         setCustomSegmentOpen(true);
         setNotice('Revise o briefing e confirme para gerar nomes.');
       }
@@ -830,6 +840,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           setLogoOnly(false);
           setCustomSegmentOpen(true);
           setCustomSegmentText(text.slice(0, 480));
+          setQuickDetailsOpen(true);
           reply('Preparei seu briefing. Revise os dados e confirme para criar sua marca.');
         }
       } else if (data?.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
@@ -1184,15 +1195,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         )}
 
         {!data && !busyLabel ? (
-          <div className="flex flex-col items-center justify-center py-4 text-center sm:py-6">
+          <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : 'py-4 sm:py-6'} text-center`}>
+            {!namingFocused && <>
             <span className="mb-3.5 inline-flex h-12 w-12 items-center justify-center rounded-[16px] bg-gradient-to-b from-white/[0.12] to-white/[0.04] text-white ring-1 ring-white/[0.14] shadow-[0_8px_24px_-8px_rgba(0,0,0,0.6),inset_0_1px_0_rgba(255,255,255,0.2)]">
               <BrandMarkIcon size={22} />
             </span>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
-              {entryTool === 'complete' ? 'Crie uma marca completa com inteligência artificial.' : BRAND_ENTRY_LABELS[entryTool]}
+              {entryTool === 'complete' ? 'Crie sua marca' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
             <p className="mt-1.5 max-w-lg text-[13px] leading-relaxed text-white/55">
-              {entryTool === 'complete' ? 'Nome, identidade visual, logo, 15 artes, mockups, site e influencer em um só lugar.' : 'Informe sua marca e seu segmento. Abra somente a ferramenta que você precisa.'}
+              {entryTool === 'complete' ? 'Comece pelo nome ou use um nome que já tem.' : 'Informe sua marca e seu segmento. Abra somente a ferramenta que você precisa.'}
             </p>
 
             <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Escolha o que criar">
@@ -1239,11 +1251,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 onClick={() => openWorkspace('names', 'new')}
                 className="rounded-full px-4 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/15 hover:text-white"
               >
-                Briefing completo (Naming v2)
+                Briefing completo
               </button>
             </div>
 
             </>)}
+            </>}
             {startMode === 'direct_name' ? (
               <form
                 onSubmit={(e) => {
@@ -1289,9 +1302,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 </button>
               </form>
             ) : (
-              <div className="mt-5 w-full space-y-3">
-                {/* 6 effortless Apple-style Bento segment cards */}
-                <div className="grid w-full grid-cols-1 gap-2.5 text-left sm:grid-cols-2 lg:grid-cols-3">
+              <div className={`${namingFocused ? 'mt-1 max-w-xl' : 'mt-5'} w-full space-y-3`}>
+                {!customSegmentOpen && <div className="grid w-full grid-cols-2 gap-2 text-left lg:grid-cols-3">
                   {STARTER_CARDS.map((card) => {
                     const Icon = card.icon;
                     return (
@@ -1300,23 +1312,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         type="button"
                         aria-pressed={customSegmentOpen && customSegmentId === card.segmentId}
                         onClick={() => chooseStarterSegment(card.segmentId)}
-                        className={`group flex items-center gap-3.5 rounded-[20px] p-3.5 ring-1 transition duration-200 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99] ${customSegmentOpen && customSegmentId === card.segmentId ? 'bg-white/[0.10] ring-white/35' : 'bg-white/[0.03] ring-white/[0.07]'}`}
+                        className={`group flex min-h-14 min-w-0 items-center gap-2 rounded-xl p-2.5 ring-1 transition duration-200 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99] ${customSegmentOpen && customSegmentId === card.segmentId ? 'bg-white/[0.10] ring-white/35' : 'bg-white/[0.03] ring-white/[0.07]'}`}
                       >
-                        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
+                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
                           <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
                         </span>
                         <div className="min-w-0 flex-1">
-                          <strong className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                          <strong className="block break-words text-[12px] sm:text-[13px] font-medium tracking-[-0.01em] text-white">
                             {card.title}
                           </strong>
-                          <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/48">{card.desc}</p>
                         </div>
-                        <ChevronRight
-                          size={15}
-                          strokeWidth={1.6}
-                          className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"
-                          aria-hidden="true"
-                        />
                       </button>
                     );
                   })}
@@ -1325,31 +1330,23 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   <button
                     type="button"
                     onClick={() => setCustomSegmentOpen((v) => !v)}
-                    className={`group flex items-center gap-3.5 rounded-[20px] p-3.5 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
+                    className={`group col-span-full flex min-h-12 items-center gap-2 rounded-xl px-3 py-2 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
                       customSegmentOpen
                         ? 'bg-white/[0.08] ring-1 ring-white/30'
                         : 'bg-white/[0.02] ring-1 ring-dashed ring-white/[0.15] hover:bg-white/[0.05] hover:ring-white/25'
                     }`}
                   >
-                    <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-[13px] bg-white/[0.07] text-white ring-1 ring-white/[0.1]">
+                    <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.07] text-white ring-1 ring-white/[0.1]">
                       <Plus size={18} strokeWidth={1.7} aria-hidden="true" />
                     </span>
                     <div className="min-w-0 flex-1">
-                      <strong className="block truncate text-[13.5px] font-medium tracking-[-0.01em] text-white">
+                      <strong className="block break-words text-[12px] sm:text-[13px] font-medium tracking-[-0.01em] text-white">
                         Todos os segmentos
                       </strong>
-                      <p className="mt-0.5 line-clamp-1 text-[11.5px] text-white/48">
-                        {BRANDING_SEGMENT_IDS.length} opções ou descreva seu negócio
-                      </p>
+                      <p className="text-[11px] text-white/55">{BRANDING_SEGMENT_IDS.length} opções</p>
                     </div>
-                    <ChevronRight
-                      size={15}
-                      strokeWidth={1.6}
-                      className="shrink-0 text-white/25 transition group-hover:translate-x-0.5 group-hover:text-white/75"
-                      aria-hidden="true"
-                    />
                   </button>
-                </div>
+                </div>}
 
                 {customSegmentOpen && (
                   <form ref={specialtyFormRef}
@@ -1363,43 +1360,60 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         setError(err instanceof Error ? err.message : 'Revise o briefing do seu negócio.');
                       }
                     }}
-                    className="space-y-4 rounded-[22px] bg-white/[0.04] p-4 text-left ring-1 ring-white/[0.12] sm:p-5"
+                    className="space-y-4 rounded-[20px] bg-white/[0.035] p-4 text-left ring-1 ring-white/[0.10] sm:p-5"
                   >
-                    <div>
-                      <h2 className="text-base font-semibold tracking-tight text-white">Personalize seu negócio</h2>
-                      <p className="mt-1 text-xs leading-relaxed text-white/55">A especialidade e os diferenciais orientam o nome, a identidade, as campanhas e o site.</p>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <h1 className="text-xl font-semibold tracking-tight text-white">Criar nomes</h1>
+                      <button type="button" onClick={() => setCustomSegmentOpen(false)} className="rounded-lg px-2 py-2 text-xs font-medium text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Voltar aos segmentos">← Voltar</button>
                     </div>
                     <div>
-                      <label htmlFor="brand-quick-segment" className="mb-1.5 block text-sm font-medium text-white">Segmento do negócio</label>
+                      <label htmlFor="brand-quick-segment" className="mb-1.5 block text-xs font-medium text-white/75">Segmento</label>
                       <select id="brand-quick-segment" aria-label="Escolher segmento do catálogo"
                         value={customSegmentId ?? ''}
                         onChange={e => {
                           const id = e.target.value as BrandingSegmentId;
-                          setCustomSegmentId(id || null);
-                          setSpecialty('');
+                          if (id !== customSegmentId) {
+                            setCustomSegmentId(id || null);
+                            setSpecialty('');
+                            setError('');
+                          }
                         }}
-                        className="w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15">
-                        <option value="">Outro negócio / selecione um segmento</option>
+                        className="min-h-11 w-full rounded-xl bg-[#141418] px-3 py-2.5 text-sm text-white ring-1 ring-white/15 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                        <option value="">Outro segmento / personalizado</option>
                         <BrandingSegmentOptions optionClassName="bg-[#141418] text-white" />
                       </select>
                     </div>
-                    <BusinessSpecialtyFields segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />
-                    <div className="grid gap-3 sm:grid-cols-2">
-                      <div>
-                        <label htmlFor="brand-quick-description" className="mb-1.5 block text-sm font-medium text-white">Descreva seu negócio <span className="text-xs font-normal text-white/45">(opcional)</span></label>
-                        <textarea id="brand-quick-description" aria-label="Descreva seu negócio" rows={2} maxLength={480}
-                          value={customSegmentText} onChange={e => setCustomSegmentText(e.target.value)}
-                          placeholder={STARTER_CARDS.find(card => card.segmentId === customSegmentId)?.prompt || 'Ex.: restaurante familiar com culinária libanesa contemporânea'}
-                          className="w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none" />
-                      </div>
-                      <div>
-                        <label htmlFor="brand-quick-audience" className="mb-1.5 block text-sm font-medium text-white">Quem é seu cliente? <span className="text-xs font-normal text-white/45">(opcional)</span></label>
-                        <input id="brand-quick-audience" value={businessAudience} onChange={e => setBusinessAudience(e.target.value)} maxLength={300}
-                          placeholder="Ex.: famílias, casais, empresas..." className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/35 focus:border-white/40 focus:outline-none" />
-                      </div>
+                    <BusinessSpecialtyFields key={customSegmentId ?? 'custom'} compact segmentId={customSegmentId} value={specialty} onChange={setSpecialty} differential={differential} onDifferentialChange={setDifferential} />
+                    <div className="border-t border-white/10 pt-2">
+                      <button type="button" aria-expanded={quickDetailsOpen} aria-controls="brand-quick-more-details" onClick={() => setQuickDetailsOpen(v => !v)} className="flex min-h-11 w-full items-center justify-between gap-2 rounded-lg py-1 text-left text-sm text-white/70 transition hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                        <span>{hasQuickDetails ? 'Editar detalhes do negócio' : 'Adicionar detalhes'} <span className="text-xs text-white/45">(opcional)</span></span>
+                        <span aria-hidden="true" className="text-base leading-none">{quickDetailsOpen ? '−' : '+'}</span>
+                      </button>
+                      {quickDetailsOpen && <div id="brand-quick-more-details" className="space-y-3 pt-1">
+                        <div>
+                          <label htmlFor="brand-quick-description" className="mb-1.5 block text-xs font-medium text-white/75">Descreva seu negócio</label>
+                          <textarea id="brand-quick-description" aria-label="Descreva seu negócio" rows={2} maxLength={480}
+                            value={customSegmentText} onChange={e => setCustomSegmentText(e.target.value)}
+                            placeholder="Ex.: restaurante mexicano com receitas de família para todas as idades"
+                            className="w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none" />
+                        </div>
+                        <button type="button" aria-expanded={quickAdvancedDetailsOpen} aria-controls="brand-quick-extra-fields" onClick={() => setQuickAdvancedDetailsOpen(v => !v)} className="text-xs font-medium text-white/60 underline-offset-4 hover:text-white hover:underline focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
+                          {quickAdvancedDetailsOpen ? 'Ocultar' : 'Informar'} diferencial e público
+                        </button>
+                        {quickAdvancedDetailsOpen && <div id="brand-quick-extra-fields" className="grid gap-3 sm:grid-cols-2">
+                          <div>
+                            <label htmlFor="brand-quick-differential" className="mb-1.5 block text-xs font-medium text-white/75">O que torna seu negócio diferente?</label>
+                            <textarea id="brand-quick-differential" rows={2} maxLength={400} value={differential} onChange={e => setDifferential(e.target.value)} placeholder="Ex.: receitas de família" className="w-full resize-y rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none" />
+                          </div>
+                          <div>
+                            <label htmlFor="brand-quick-audience" className="mb-1.5 block text-xs font-medium text-white/75">Quem é seu cliente?</label>
+                            <input id="brand-quick-audience" value={businessAudience} onChange={e => setBusinessAudience(e.target.value)} maxLength={300} placeholder="Ex.: famílias, casais" className="w-full rounded-xl border border-white/10 bg-black/25 px-3 py-2.5 text-sm text-white placeholder:text-white/45 focus:border-white/40 focus:outline-none" />
+                          </div>
+                        </div>}
+                      </div>}
                     </div>
                     <button type="submit" disabled={!customSegmentId && specialty.trim().length < 2 && customSegmentText.trim().length < 2}
-                      className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35">
+                      className="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                       Gerar nomes para minha marca
                       <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
                     </button>
@@ -1424,11 +1438,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </div>
                 ) : <p className="text-xs text-white/60">Seu nicho terá uma direção visual própria. Você pode consultar outras referências na galeria.</p>}
               </section>
-            ) : entryTool === 'complete' || entryTool === 'logo' ? (
-              <div className="mt-6 w-full space-y-4 text-left">
-                {entryTool === 'complete' && <GraphicMaterials3DShowcase compact />}
-                <LogoReferencesShowcase compact />
-              </div>
+            ) : entryTool === 'logo' ? (
+              <div className="mt-6 w-full space-y-4 text-left"><LogoReferencesShowcase compact /></div>
+            ) : entryTool === 'complete' && !namingFocused ? (
+              <div className="mt-4 w-full text-center"><button type="button" aria-expanded={namingReferencesOpen} onClick={() => setNamingReferencesOpen(v => !v)} className="rounded-lg px-3 py-2 text-xs font-medium text-white/65 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{namingReferencesOpen ? 'Ocultar' : 'Ver'} referências de marcas e logos</button>{namingReferencesOpen && <div className="mt-3 space-y-4 text-left"><GraphicMaterials3DShowcase compact /><LogoReferencesShowcase compact /></div>}</div>
             ) : null}
           </div>
         ) : (
