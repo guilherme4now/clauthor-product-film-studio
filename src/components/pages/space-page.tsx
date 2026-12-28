@@ -3573,7 +3573,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         lastPrompt={lastUserMessage || freeText}
         hasNiche={Boolean(activeNiche)}
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
-        suppressAutoInvite={entrySource === 'album'}
+        suppressAutoInvite={entrySource === 'album' || view !== 'home' || conversationMessages.length > 0 || Boolean(freeText.trim())}
         autoStartTour={shouldAutoStartGuidedTour(entrySource)}
         onSelectView={(next) => setView(next)}
         onTrySamplePrompt={(prompt) => {
