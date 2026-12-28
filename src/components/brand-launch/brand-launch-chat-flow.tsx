@@ -20,6 +20,10 @@ import {
   Globe,
   HeartPulse,
   Loader2,
+  LayoutGrid,
+  Layers,
+  PenTool,
+  Video,
   Monitor,
   Package,
   Plus,
@@ -1374,13 +1378,20 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
               {entryTool === 'complete' ? 'O que você quer criar?' : BRAND_ENTRY_LABELS[entryTool]}
             </h1>
-            <div className="mt-5 flex flex-wrap justify-center gap-2" role="group" aria-label="Escolha o que criar">
-              {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
-                <button key={tool} type="button" aria-pressed={entryTool === tool} onClick={() => chooseEntryTool(tool)} className={`min-h-11 rounded-full px-4 py-2 text-xs font-semibold ring-1 transition ${entryTool === tool ? 'bg-white text-black ring-white' : 'bg-white/5 text-white/70 ring-white/15 hover:text-white'}`}>
-                  {BRAND_ENTRY_LABELS[tool]}
-                </button>
-              ))}
-              </div>
+            <div className="mt-5 grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Escolha o que criar">
+              {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => {
+                const Icon = { complete: Sparkles, logo: PenTool, posts: LayoutGrid, website: Globe, influencer: Video }[tool];
+                const selected = entryTool === tool;
+                return (
+                  <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool)}
+                    className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.98] ${selected ? 'border-red-400 bg-red-950 text-white' : 'border-white/25 bg-white/10 text-white hover:border-white/60 hover:bg-white/15'}`}>
+                    <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
+                    <span className="flex-1">{BRAND_ENTRY_LABELS[tool]}</span>
+                    {selected && <Check size={16} className="shrink-0 text-red-300" aria-hidden="true" />}
+                  </button>
+                );
+              })}
+            </div>
             {entryTool === 'complete' && (<>
             {/* Apple iOS/macOS Segmented Control */}
             <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
@@ -1920,29 +1931,33 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </div>
 
                   {/* 6 Organized Creation Center Categories */}
-                  <div className="flex flex-wrap gap-1.5">
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Ferramentas da marca">
                     {(
                       [
-                        ['marca', 'Marca & Logos'],
-                        ['identidade', 'Identidade Visual'],
-                        ['materiais', 'Materiais Gráficos'],
-                        ['artes', 'Artes & 15 Posts'],
-                        ['influencer', 'Influencer IA'],
-                        ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`],
-                        ['website', 'Website & Templates'],
+                        ['marca', 'Marca & Logos', PenTool],
+                        ['identidade', 'Identidade Visual', Sparkles],
+                        ['materiais', 'Materiais Gráficos', Package],
+                        ['artes', 'Artes & 15 Posts', LayoutGrid],
+                        ['influencer', 'Influencer IA', Video],
+                        ['mockups', `Mockups (${BRAND_MOCKUP_BOARDS.length + data.mockups.filter((m) => !m.boardId).length})`, Layers],
+                        ['website', 'Website & Templates', Globe],
                       ] as const
-                    ).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label]) => (
+                    ).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label, Icon]) => (
                       <button
                         key={cat}
                         type="button"
+                        title={label}
+                        aria-pressed={studioCategory === cat}
                         onClick={() => setStudioCategory(cat)}
-                        className={`rounded-full px-3 py-1 text-[11.5px] font-medium transition ${
+                        className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.98] ${
                           studioCategory === cat
-                            ? 'bg-white text-[#0A0A0C] font-semibold'
-                            : 'bg-white/[0.05] text-white/70 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
+                            ? 'border-red-400 bg-red-950 text-white'
+                            : 'border-white/25 bg-white/10 text-white hover:border-white/60 hover:bg-white/15'
                         }`}
                       >
-                        {label}
+                        <Icon size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
+                        <span className="flex-1">{label}</span>
+                        {studioCategory === cat && <Check size={15} className="shrink-0 text-red-300" aria-hidden="true" />}
                       </button>
                     ))}
                   </div>
