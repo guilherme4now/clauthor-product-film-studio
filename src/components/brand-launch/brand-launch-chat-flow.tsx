@@ -1,3 +1,4 @@
+import { BrandToolNavigation, type BrandStudioCategory } from './brand-tool-navigation';
 import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
 import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, brandComposerContext, clearBrandEntryResume, type BrandComposerContext, type BrandComposerTool, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
 import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
@@ -395,9 +396,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [appliedTemplateId, setAppliedTemplateId] = useState<string | null>(null);
   const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
-  const [studioCategory, setStudioCategory] = useState<
-    'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website'
-  >(brandEntryCategory(parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool)));
+  const [studioCategory, setStudioCategory] = useState<BrandStudioCategory>(brandEntryCategory(parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool)));
   const chooseEntryTool = useCallback((tool: BrandEntryTool) => {
     if (tool === 'influencer' && !influencerEnabled) return;
     setEntryTool(tool);
@@ -433,6 +432,20 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [runId, setRunIdState] = useState<string | null>(null);
   const setRunId = useCallback((id: string | null) => { activeRunRef.current = id; setRunIdState(id); }, []);
   const [data, setData] = useState<RunData | null>(null);
+  const currentMedia = brandMedia?.projectId === data?.project?.id ? brandMedia?.media : undefined;
+  const officialLogo = currentMedia?.logo;
+  const officialLogoUrl = officialLogo?.previewUrl ?? undefined;
+  const [campaignActivity, setCampaignActivity] = useState<'idle' | 'single' | 'batch'>('idle');
+  const selectStudioCategory = useCallback((category: BrandStudioCategory) => {
+    if (category === 'influencer' && !influencerEnabled) return;
+    setStudioCategory(category);
+    setLogoOnly(category === 'marca');
+    setError('');
+    setMediaPanelOpen(false);
+    if (studioCategory === 'artes' && category !== 'artes' && campaignActivity === 'batch') {
+      setNotice('Pausa solicitada na campanha. Volte às 15 postagens para conferir as artes salvas e retomar as pendentes.');
+    }
+  }, [influencerEnabled, studioCategory, campaignActivity]);
 
   // Reflect the actual active tool, including changes inside the studio and restored drafts.
   const categoryComposerTool = (data ? ({
@@ -2025,13 +2038,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             {data && approved && (
               <div ref={studioTopRef} className="space-y-4">
                 {/* Sticky Project Header + 6 Category Navigation Pills */}
-                <div className="sticky top-0 z-20 space-y-2.5 rounded-[22px] bg-[#0B0B0F]/92 px-4 py-3 backdrop-blur-xl ring-1 ring-white/[0.1]">
+                <div className="space-y-2 rounded-2xl bg-[#0B0B0F]/95 px-3 py-3 ring-1 ring-white/[0.1] sm:sticky sm:top-0 sm:z-20 sm:backdrop-blur-xl">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
                       {busyLabel ? (
                         <Loader2 size={16} strokeWidth={2} className="animate-spin text-emerald-400" aria-hidden="true" />
                       ) : (
-                        <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-hidden="true" />
+                        <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-label="Nome da marca aprovado" />
                       )}
                       <strong className="font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
                       {busyLabel && (
@@ -2063,14 +2076,14 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           </span>
                         );
                       })()}
-                      {data.visualIdentity?.aiLogoEngine && (
+                      {!officialLogo && data.visualIdentity?.aiLogoEngine && (
                         <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200 ring-1 ring-emerald-400/25">
                           {data.visualIdentity.aiLogoEngine}
                         </span>
                       )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {data.visualIdentity && (
+                      {(officialLogoUrl || data.visualIdentity) && (
                         <button
                           type="button"
                           onClick={() =>
@@ -2080,98 +2093,64 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                               brandName: data.brandDna?.name || approved.name,
                               brandSlogan: data.brandDna?.slogan,
                               brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
-                              brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl || svgUri(data.visualIdentity!.logos.primary.svg),
+                              brandLogoUrl: officialLogoUrl || data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl || data.visualIdentity?.aiLogoShowcaseUrl || (data.visualIdentity ? svgUri(data.visualIdentity.logos.primary.svg) : undefined),
                               initialBackgroundColor: data.brandDna?.colorPalette[0]?.hex || '#111114',
                               aspectRatio: '1:1',
                             })
                           }
-                          className="inline-flex items-center gap-1 rounded-full bg-white px-3 py-1 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90"
+                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white hover:bg-white/10"
                         >
                           <Sparkles size={11} /> Editor Visual
                         </button>
                       )}
-                      {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => setMediaPanelOpen(open => !open)} className="inline-flex min-h-9 items-center rounded-full border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10">Minha marca</button>}
+                      {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => setMediaPanelOpen(open => !open)} className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10">Minha marca</button>}
                       <button
                         type="button"
                         onClick={() => openWorkspace('overview', 'list')}
-                        className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-3 py-1 text-[11px] font-medium text-white/85 ring-1 ring-white/[0.12] hover:bg-white/[0.12] hover:text-white"
+                        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-medium text-white/75 hover:bg-white/[0.08] hover:text-white"
                       >
                         Estúdio Completo
                       </button>
                     </div>
                   </div>
 
-                  {/* In the campaign, keep the other brand tools available without occupying the screen. */}
-                  <details open={studioCategory !== 'artes'}>
-                    <summary className={studioCategory === 'artes' ? 'cursor-pointer rounded-lg py-2 text-sm font-medium text-white/75 focus-visible:outline-2 focus-visible:outline-white' : 'hidden'}>Outras ferramentas da marca</summary>
-                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Ferramentas da marca">
-                    {(
-                      [
-                        ['marca', 'Logo', PenTool],
-                        ['identidade', 'Identidade visual', Sparkles],
-                        ['materiais', 'Materiais gráficos', Package],
-                        ['artes', '15 postagens', LayoutGrid],
-                        ['influencer', 'Influencer IA', Video],
-                        ['mockups', 'Mockups', Layers],
-                        ['website', 'Site', Globe],
-                      ] as const
-                    ).filter(([cat]) => cat !== 'influencer' || influencerEnabled).map(([cat, label, Icon]) => (
-                      <button
-                        key={cat}
-                        type="button"
-                        title={label}
-                        aria-pressed={studioCategory === cat}
-                        onClick={() => { setStudioCategory(cat); setLogoOnly(cat === 'marca'); setError(''); }}
-                        className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.98] ${
-                          studioCategory === cat
-                            ? 'border-red-400 bg-red-950 text-white'
-                            : 'border-white/25 bg-white/10 text-white hover:border-white/60 hover:bg-white/15'
-                        }`}
-                      >
-                        <Icon size={18} strokeWidth={1.8} className="shrink-0" aria-hidden="true" />
-                        <span className="flex-1">{label}</span>
-                        {studioCategory === cat && <Check size={15} className="shrink-0 text-red-300" aria-hidden="true" />}
-                      </button>
-                    ))}
-                  </div>
-
-                  {/* Direct 1-click shortcuts to new Branding Platform modules for this active brand */}
-                  <details className="border-t border-white/10 pt-1">
-                    <summary className="cursor-pointer rounded-lg py-2 text-sm font-medium text-white/90 focus-visible:outline-2 focus-visible:outline-white">Mais ferramentas</summary>
-                    <div className="mt-1 grid grid-cols-2 gap-2 sm:grid-cols-3">
-                    {(
-                      [
-                        ['dna', 'DNA da marca'],
-                        ['references', 'Referências'],
-                        ['identity', 'Editor de logo'],
-                        ['social15', 'Revisar 15 artes'],
-                        ['history', 'Histórico e custos'],
-                        ['connectors', 'Conectores'],
-                      ] as const
-                    ).map(([targetTab, label]) => (
-                      <button
-                        key={targetTab}
-                        type="button"
-                        onClick={() => openWorkspace(targetTab, 'list')}
-                        className="min-h-11 rounded-lg border border-white/20 bg-white/5 px-2 py-2 text-xs font-semibold text-white hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-white"
-                      >
-                        {label}
-                      </button>
-                    ))}
-                    </div>
-                  </details>
-                  </details>
+                  <BrandToolNavigation
+                    active={studioCategory}
+                    influencerEnabled={influencerEnabled}
+                    officialLogo={Boolean(officialLogo)}
+                    identitySaved={Boolean(data.visualIdentity)}
+                    mockupCount={data.mockups.length}
+                    siteStatus={data.website ? (data.website.published ? 'published' : 'draft') : undefined}
+                    campaignActivity={campaignActivity}
+                    onSelect={selectStudioCategory}
+                    onAdvanced={tab => openWorkspace(tab, 'list')}
+                  />
                 </div>
 
-                {mediaPanelOpen && data.project && <Suspense fallback={<BrandToolLoading />}><BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} /></Suspense>}
+                {data.project && <div hidden={!mediaPanelOpen}>
+                  <Suspense fallback={<BrandToolLoading />}>
+                    <BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} />
+                  </Suspense>
+                </div>}
+
+                {studioCategory === 'marca' && officialLogo && (
+                  <section className="flex flex-wrap items-center gap-3 rounded-xl border border-white/15 bg-white/[0.04] p-4" aria-label="Logo oficial cadastrado">
+                    {officialLogoUrl && <img src={officialLogoUrl} alt="Logo oficial enviado pela empresa" className="h-20 w-24 shrink-0 rounded-lg bg-black/30 p-2 object-contain" />}
+                    <div className="min-w-0 flex-1">
+                      <h3 className="text-sm font-semibold">Seu logo oficial</h3>
+                      <p className="mt-1 text-xs text-white/65">O logo cadastrado tem prioridade nas novas artes, mockups e sites. As propostas de IA são alternativas.</p>
+                    </div>
+                    <button type="button" className="min-h-11 rounded-lg border border-white/20 px-3 text-xs font-semibold hover:bg-white/10" onClick={() => setMediaPanelOpen(true)}>Gerenciar arquivos</button>
+                  </section>
+                )}
 
                 {logoOnly && studioCategory === 'marca' && data?.names.some(n => n.approved) && !data.visualIdentity && !busyLabel && (
                   <div className="rounded-2xl bg-white/[0.05] p-4">
-                    <p className="text-sm text-white">Crie propostas de logo para esta marca, sem gerar os demais materiais.</p>
+                    <p className="text-sm text-white">{officialLogo ? 'Seu logo já está cadastrado. Se quiser, crie propostas alternativas.' : 'Crie propostas de logo para esta marca, sem gerar os demais materiais.'}</p>
                     <button type="button" className="mt-3 min-h-12 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-black" onClick={() => {
                       setError('');
                       void generateLogoOnly(data.run.id, data.run.projectId, Boolean(data.brandDna), directSegment).catch(err => setError(err instanceof Error ? err.message : 'Não foi possível gerar o logo.')).finally(() => setBusyLabel(null));
-                    }}>Gerar somente logo</button>
+                    }}>{officialLogo ? 'Criar outra proposta de logo' : 'Gerar somente logo'}</button>
                   </div>
                 )}
 
@@ -2892,8 +2871,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         chatRequest={campaignRequest?.projectId === data.project.id ? campaignRequest : undefined}
                         focusGeneration={entryTool === 'posts'}
                         dna={data.brandDna}
-                        brandLogoUrl={(brandMedia?.projectId === data.project.id ? brandMedia?.media.logo?.previewUrl : undefined) ?? data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
-                        onContinueTo={(target) => { setStudioCategory(target); setLogoOnly(false); setError(''); }}
+                        brandLogoUrl={officialLogoUrl ?? data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
+                        onContinueTo={selectStudioCategory}
+                        onActivityChange={setCampaignActivity}
                         influencerEnabled={influencerEnabled}
                       />
                       </Suspense>

@@ -106,6 +106,7 @@ export function SocialCampaign15Studio(props: {
   focusGeneration?: boolean;
   onContinueTo?: (target: 'mockups' | 'website' | 'influencer') => void;
   influencerEnabled?: boolean;
+  onActivityChange?: (activity: 'idle' | 'single' | 'batch') => void;
 }) {
   return <SocialCampaign15StudioSession key={props.projectId} {...props} />;
 }
@@ -118,6 +119,7 @@ function SocialCampaign15StudioSession({
   focusGeneration,
   onContinueTo,
   influencerEnabled,
+  onActivityChange,
 }: {
   projectId: string;
   dna: BrandDNA;
@@ -126,6 +128,7 @@ function SocialCampaign15StudioSession({
   focusGeneration?: boolean;
   onContinueTo?: (target: 'mockups' | 'website' | 'influencer') => void;
   influencerEnabled?: boolean;
+  onActivityChange?: (activity: 'idle' | 'single' | 'batch') => void;
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
@@ -194,6 +197,10 @@ function SocialCampaign15StudioSession({
     buildEditable15SocialMatrix({ dna, toneOfVoice: 'premium', includeHashtags: true }),
   );
   const [busyId, setBusyId] = useState<string | null>(null);
+  useEffect(() => {
+    onActivityChange?.(batchRunning ? 'batch' : busyId ? 'single' : 'idle');
+  }, [batchRunning, busyId, onActivityChange]);
+  useEffect(() => () => { onActivityChange?.('idle'); }, [onActivityChange]);
   const [editCommands, setEditCommands] = useState<Record<string, string>>({});
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
