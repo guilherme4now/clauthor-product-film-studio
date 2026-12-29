@@ -10,6 +10,7 @@ import {
   Copy,
   Download,
   FileJson,
+  Image as ImageIcon,
   Loader2,
   Pencil,
   RefreshCw,
@@ -101,6 +102,7 @@ export function SocialCampaign15Studio(props: {
   dna: BrandDNA;
   brandLogoUrl?: string;
   chatRequest?: { id: number; text: string };
+  focusGeneration?: boolean;
 }) {
   return <SocialCampaign15StudioSession key={props.projectId} {...props} />;
 }
@@ -110,11 +112,13 @@ function SocialCampaign15StudioSession({
   dna,
   brandLogoUrl,
   chatRequest,
+  focusGeneration,
 }: {
   projectId: string;
   dna: BrandDNA;
   brandLogoUrl?: string;
   chatRequest?: { id: number; text: string };
+  focusGeneration?: boolean;
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
@@ -131,7 +135,7 @@ function SocialCampaign15StudioSession({
   const queuedSnapshot = useRef<string | null>(null);
   const saveQueue = useRef<Promise<boolean>>(Promise.resolve(true));
   const [draftDnaVersion, setDraftDnaVersion] = useState(dna.version);
-  const { entitlement, setEntitlement, downloadLockError, requestAuthorizedDownload } =
+  const { entitlement, setEntitlement, loading: creditsLoading, refresh: refreshCredits, downloadLockError, requestAuthorizedDownload } =
     useBrandingEntitlement();
 
   const initialSegment = useMemo<BrandingSegmentId>(
@@ -163,6 +167,7 @@ function SocialCampaign15StudioSession({
   const inFlightIds = useRef<Set<string>>(new Set());
   const batchInFlight = useRef(false);
   const [batchRunning,setBatchRunning] = useState(false);
+  const generationRef = useRef<HTMLDivElement>(null);
   const [stopRequested, setStopRequested] = useState(false);
   const stopAfterCurrent = useRef(false);
   const mounted = useRef(true);
@@ -282,6 +287,11 @@ function SocialCampaign15StudioSession({
   }, [batchRunning, busyId]);
 
   const canEditDraft = draftStatus !== 'loading' && draftStatus !== 'load_error';
+  useEffect(() => {
+    if (!canEditDraft || !focusGeneration) return;
+    const frame = requestAnimationFrame(() => generationRef.current?.scrollIntoView?.({ block: 'start' }));
+    return () => cancelAnimationFrame(frame);
+  }, [canEditDraft, focusGeneration]);
   useEffect(() => {
     if (!canEditDraft || !chatRequest || appliedChatRequest === chatRequest.id || batchRunning || busyId) return;
     setCampaignTheme(chatRequest.text.slice(0, 600));
@@ -671,7 +681,7 @@ function SocialCampaign15StudioSession({
 
   const missingItems = visibleItems.filter(item => !item.imageUrl && !item.generatedAssetId);
   const handleGenerateMissing = async (pending = missingItems) => {
-    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !pending.length) return;
+    if (planningLock.current || batchInFlight.current || inFlightIds.current.size || !pending.length || !entitlement || entitlement.availableCredits < pending.length || draftDnaVersion !== dna.version) return;
     batchInFlight.current = true;
     stopAfterCurrent.current = false;
     setStopRequested(false);
@@ -687,20 +697,12 @@ function SocialCampaign15StudioSession({
       if (mounted.current) {
         if (completed === pending.length) setNotice(`${completed} artes geradas e salvas. Revise a ortografia, o conteúdo e a identidade de cada peça antes de publicar.`);
         else if (stopAfterCurrent.current) setNotice('Lote interrompido. As artes concluídas foram preservadas.');
+        else setNotice('Lote pausado. As artes concluídas foram preservadas. Consulte o erro e retome somente as pendentes.');
       }
     } finally {
       batchInFlight.current = false;
       if (mounted.current) { setBatchRunning(false); setStopRequested(false); }
     }
-  };
-
-  const planAndGenerateCampaign = async () => {
-    if (!entitlement || entitlement.availableCredits < missingItems.length || !missingItems.length) return;
-    const planned = await handlePlanEditorial();
-    if (!mounted.current || !planned?.length) return;
-    // Use the new plan, not the stale React render snapshot. Every image remains
-    // individually guarded and charged by the existing server entitlement flow.
-    await handleGenerateMissing(planned);
   };
 
   const calendar = useMemo(() => buildEditorialCalendar15(visibleItems), [visibleItems]);
@@ -717,7 +719,9 @@ function SocialCampaign15StudioSession({
     [visibleItems],
   );
   const slug = (dna.brandName || dna.name).toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  const canDownloadCampaign = visibleItems.length === 15 && visibleItems.every(item => item.imageUrl && item.generatedAssetId);
+  const readyCount = visibleItems.filter(item => item.imageUrl && item.generatedAssetId).length;
+  const unavailableCount = visibleItems.filter(item => item.generatedAssetId && !item.imageUrl).length;
+  const canDownloadCampaign = visibleItems.length === 15 && readyCount === 15;
   const downloadCampaign = async () => {
     if (!canDownloadCampaign || downloadInFlight.current) return;
     downloadInFlight.current = true;
@@ -764,20 +768,20 @@ function SocialCampaign15StudioSession({
       </p>}
       <BrandingEntitlementBar
         entitlement={entitlement}
-        operationCost={1}
-        actionLabel="Gerar ou refazer 1 arte"
+        operationCost={missingItems.length || 1}
+        actionLabel={missingItems.length ? `Gerar ${missingItems.length} artes` : "Refazer 1 arte"}
         downloadLockError={downloadLockError}
       />
 
       {/* Controls */}
-      <div className={`${card} space-y-4 p-4`}>
+      <div ref={generationRef} className={`${card} scroll-mt-32 space-y-4 p-4`}>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h2 className="text-xl font-semibold tracking-tight text-white">
               15 postagens para {dna.brandName || dna.name}
             </h2>
             <p className="mt-1 text-sm font-medium text-white/75">{segmentProfile.label}</p>
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/60">Confira as ideias da campanha. Gere as artes quando estiver pronto ou ajuste o tema e os conteúdos.</p>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/60">Gere as imagens da campanha com o nome e o segmento da sua marca. Personalize se quiser.</p>
           </div>
           <div className="flex flex-wrap gap-1.5">
             <button
@@ -785,7 +789,7 @@ function SocialCampaign15StudioSession({
               className={viewMode === 'matrix' ? btnPrimary : btnGhost}
               onClick={() => setViewMode('matrix')}
             >
-              Artes ({visibleItems.length})
+              Galeria ({readyCount}/15)
             </button>
             <button
               type="button"
@@ -858,29 +862,32 @@ function SocialCampaign15StudioSession({
             />
           </label>
 
-        <div className="flex flex-wrap items-center gap-3">
-          <button type="button" className={btnPrimary + ' min-h-12 w-full px-4 text-sm sm:w-auto'} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
-            onClick={() => void planAndGenerateCampaign()}>
-            <Wand2 size={14} /> Gerar {missingItems.length} postagens ({missingItems.length} créditos + planejamento)
-          </button>
-          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
-            {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
-            {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Revisar ideias com IA'}
-          </button>
-          <button type="button" className={btnGhost} disabled={batchRunning || Boolean(busyId) || !missingItems.length || !entitlement || entitlement.availableCredits < missingItems.length}
-            onClick={()=>void handleGenerateMissing()}>
-            {batchRunning ? <Loader2 size={14} className="animate-spin"/> : <Sparkles size={14}/>}
-            {batchRunning ? 'Gerando artes pendentes…' : `Gerar sem novo planejamento · ${missingItems.length} artes (${missingItems.length} créditos)`}
-          </button>
+        <div className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-4" aria-live="polite">
+          <div className="flex items-center justify-between gap-2 text-sm">
+            <strong>{readyCount} de 15 artes prontas</strong>
+            <span className="text-xs text-white/65">{batchRunning ? (busyId ? 'Gerando a próxima arte…' : 'Salvando e preparando…') : canDownloadCampaign ? 'Campanha concluída' : 'Todas as imagens serão exibidas aqui'}</span>
+          </div>
+          <progress aria-label="Progresso de geração das 15 artes" value={readyCount} max={15} className="h-2 w-full overflow-hidden rounded-full accent-[#E5484D]" />
+          {unavailableCount > 0 && <p className="text-xs text-amber-200">{unavailableCount} imagens salvas estão indisponíveis para visualização. Reabra a campanha para recuperá-las; não serão cobradas novamente pelo lote.</p>}
+          {missingItems.length > 0 && <button type="button" className={btnPrimary + ' min-h-12 w-full px-4 text-sm'} disabled={batchRunning || Boolean(busyId) || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
+            onClick={() => void handleGenerateMissing()}>
+            {batchRunning ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes${readyCount ? ' restantes' : ''} · ${missingItems.length} créditos`}
+          </button>}
           {batchRunning && <button type="button" className={btnGhost} disabled={stopRequested} onClick={() => {
             stopAfterCurrent.current = true;
             setStopRequested(true);
           }}>{stopRequested ? 'Interrompendo após a arte atual…' : 'Parar após a arte atual'}</button>}
-          {entitlement && missingItems.length > entitlement.availableCredits && <span className="text-xs text-amber-300">Saldo insuficiente para gerar todas de uma vez; você pode gerar individualmente.</span>}
+          {!entitlement && !creditsLoading && <div className="flex flex-wrap items-center gap-2 text-xs text-amber-200">Não foi possível consultar seu saldo. <button type="button" className={btnGhost} onClick={() => void refreshCredits()}>Consultar saldo novamente</button></div>}
+          {entitlement && missingItems.length > entitlement.availableCredits && <p className="text-xs text-amber-300">São necessários {missingItems.length} créditos para concluir. Você tem {entitlement.availableCredits}. Adicione créditos ou gere uma arte individualmente.</p>}
+          {!batchRunning && missingItems.length > 0 && <p className="text-xs text-white/55">1 crédito por imagem. Ao clicar, você confirma a geração das artes pendentes. As já prontas são preservadas.</p>}
         </div>
-        <p className="text-xs text-white/55">As imagens serão geradas somente após sua confirmação. Ajustes e variações podem consumir créditos.</p>
         <details className="space-y-4 rounded-xl border border-white/10 p-3">
           <summary className="min-h-8 cursor-pointer py-1 text-sm font-semibold text-white/80 focus-visible:outline-2 focus-visible:outline-white">Personalizar campanha, referências e fotos</summary>
+        <button type="button" className={btnGhost + ' min-h-10'} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
+          {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+          {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Revisar ideias com IA (opcional)'}
+        </button>
         {/* Segment, Campaign Theme, Channel Preset & Quantity */}
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           <label className="space-y-1 text-xs">
@@ -1057,7 +1064,7 @@ function SocialCampaign15StudioSession({
           <span>
             Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong>
           </span>
-          <span>{visibleItems.filter(item => item.imageUrl || item.generatedAssetId).length}/{visibleItems.length} artes geradas</span>
+
         </div>
       </div>
 
@@ -1105,7 +1112,7 @@ function SocialCampaign15StudioSession({
           </table>
         </div>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-2">
+        <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visibleItems.map((item) => {
             const usedVariations = getItemVariationCount(item.id);
             const limitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
@@ -1115,7 +1122,13 @@ function SocialCampaign15StudioSession({
 
             return (
               <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 p-3 text-xs sm:p-4`}>
-                <details open={Boolean(item.imageUrl)} className="space-y-3">
+                {item.imageUrl ? <img src={item.imageUrl} alt={item.title} className="mb-3 aspect-[4/5] w-full rounded-xl border border-white/10 bg-black/30 object-contain" loading="lazy" /> : (
+                  <div className="mb-3 flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-black/20 text-center text-white/55">
+                    {busyId === item.id ? <Loader2 size={25} className="animate-spin" /> : <ImageIcon size={28} strokeWidth={1.25} />}
+                    <span className="text-xs">{busyId === item.id ? 'Gerando imagem…' : item.generatedAssetId ? 'Imagem salva indisponível' : 'Aguardando geração'}</span>
+                  </div>
+                )}
+                <details className="space-y-3">
                   <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-white">
                     <div className="flex items-center gap-3">
                       {!item.imageUrl && item.referencePreviewUrl && (selectedCollection?.assetIds.includes(item.referenceAssetId ?? '') || premiumPostDirection(segment, item.index)?.referenceId === item.referenceAssetId) && (
@@ -1129,7 +1142,7 @@ function SocialCampaign15StudioSession({
                         <h3 className="break-words text-sm font-semibold text-white sm:text-base">{item.title}</h3>
                         <p className="line-clamp-2 text-xs leading-relaxed text-white/65">{item.subtitle}</p>
                       </div>
-                      <span className="flex shrink-0 items-center gap-1 text-xs text-white/75"><Pencil size={14} /> <span className="hidden sm:inline">Editar</span></span>
+                      <span className="flex shrink-0 items-center gap-1 text-xs text-white/75"><Pencil size={14} /> <span>Editar</span></span>
                     </div>
                   </summary>
 
@@ -1266,15 +1279,7 @@ function SocialCampaign15StudioSession({
                       </button>
                     </div>
                   </div>
-                ) : (
-                  item.imageUrl && (
-                    <img
-                      src={item.imageUrl}
-                      alt={item.title}
-                      className="h-48 w-full rounded-xl border border-white/10 bg-black/40 object-contain"
-                    />
-                  )
-                )}
+                ) : null}
 
                 {limitReached && (
                   <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
