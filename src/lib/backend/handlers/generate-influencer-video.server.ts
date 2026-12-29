@@ -1,3 +1,4 @@
+import { isSharedBrandProductPath, isProjectMediaPath } from '@/lib/branding/brand-project-media';
 import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { checkHiggsfieldJob, loadHiggsfieldConfig } from "./shared/higgsfield.server";
@@ -182,6 +183,9 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const productPath = official ? String(campaignBrief?.["productImagePath"]) : draft?.product_image_path;
   if (!productPath) {
     return json({ error: "Envie uma foto real e nítida do produto antes de gerar, para preservar a embalagem." }, 400);
+  }
+  if (isSharedBrandProductPath(productPath) && (!official || typeof brandProjectId !== 'string' || !isProjectMediaPath(userId,brandProjectId,'product',productPath))) {
+    return json({ error: 'A foto do produto não pertence à marca deste roteiro.' }, 400);
   }
   const productImage = await readReferenceImage(admin, userId, productPath).catch(() => null);
   if (!productImage) return json({ error: "Não foi possível ler a foto do produto. Reenvie em JPG ou PNG." }, 400);

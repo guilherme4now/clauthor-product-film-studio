@@ -1,3 +1,4 @@
+import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
 import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, brandComposerContext, clearBrandEntryResume, type BrandComposerContext, type BrandComposerTool, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
 import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
@@ -110,6 +111,7 @@ const BrandLaunchWorkspace = lazy(() => import('./brand-launch-workspace').then(
 const BrandCanvasEditor = lazy(() => import('./brand-canvas-editor').then(module => ({ default: module.BrandCanvasEditor })));
 const LogoStudioPanel = lazy(() => import('./logo-studio-panel').then(module => ({ default: module.LogoStudioPanel })));
 const BrandSegmentTemplatesSection = lazy(() => import('./brand-segment-templates').then(module => ({ default: module.BrandSegmentTemplatesSection })));
+const BrandProjectMediaPanel = lazy(() => import('./brand-project-media-panel').then(module => ({ default: module.BrandProjectMediaPanel })));
 const SocialCampaign15Studio = lazy(() => import('./social-campaign-15-studio').then(module => ({ default: module.SocialCampaign15Studio })));
 const BrandInfluencerPanel = lazy(() => import('./brand-influencer-panel').then(module => ({ default: module.BrandInfluencerPanel })));
 const PublishSiteModal = lazy(() => import('./publish-site-modal').then(module => ({ default: module.PublishSiteModal })));
@@ -318,6 +320,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setAdvancedMode(true);
   }, []);
   const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool));
+  const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
+  const [brandMedia, setBrandMedia] = useState<{ projectId: string; media: BrandProjectMedia } | null>(null);
   const [logoOnly, setLogoOnly] = useState((initialDirectBrief?.purpose ?? requestedTool) === 'logo');
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(initialDirectBrief || parseBrandEntryTool(requestedTool) !== 'complete' ? 'direct_name' : 'segment');
   const [directName, setDirectName] = useState(initialDirectBrief?.name ?? '');
@@ -2086,6 +2090,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           <Sparkles size={11} /> Editor Visual
                         </button>
                       )}
+                      {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => setMediaPanelOpen(open => !open)} className="inline-flex min-h-9 items-center rounded-full border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10">Minha marca</button>}
                       <button
                         type="button"
                         onClick={() => openWorkspace('overview', 'list')}
@@ -2157,6 +2162,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </details>
                   </details>
                 </div>
+
+                {mediaPanelOpen && data.project && <Suspense fallback={<BrandToolLoading />}><BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} /></Suspense>}
 
                 {logoOnly && studioCategory === 'marca' && data?.names.some(n => n.approved) && !data.visualIdentity && !busyLabel && (
                   <div className="rounded-2xl bg-white/[0.05] p-4">
@@ -2885,7 +2892,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         chatRequest={campaignRequest?.projectId === data.project.id ? campaignRequest : undefined}
                         focusGeneration={entryTool === 'posts'}
                         dna={data.brandDna}
-                        brandLogoUrl={data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
+                        brandLogoUrl={(brandMedia?.projectId === data.project.id ? brandMedia?.media.logo?.previewUrl : undefined) ?? data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
+                        onContinueTo={(target) => { setStudioCategory(target); setLogoOnly(false); setError(''); }}
+                        influencerEnabled={influencerEnabled}
                       />
                       </Suspense>
                     )}

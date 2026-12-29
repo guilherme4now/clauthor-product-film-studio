@@ -1,3 +1,4 @@
+import { isSharedBrandProductPath } from '@/lib/branding/brand-project-media';
 import type { CampaignBrief } from '@/lib/influencer-campaign';
 import type { Json } from '@/integrations/supabase/types';
 import { supabase } from '@/lib/supabase';
@@ -213,7 +214,7 @@ export async function deleteDraft(draft: InfluencerDraft): Promise<void> {
     const { data, error } = await (draft.brandProjectId ? query.eq('product->>brandProjectId', draft.brandProjectId) : query.is('product->>brandProjectId', null)).maybeSingle();
     if (error || !data) throw new Error('Rascunho não encontrado neste projeto.');
   }
-  const paths = [draft.productImagePath, draft.referenceImagePath].filter((p): p is string => !!p && !isOfficialInfluencerReference(p));
+  const paths = [draft.productImagePath, draft.referenceImagePath].filter((p): p is string => !!p && !isOfficialInfluencerReference(p) && !isSharedBrandProductPath(p));
   if (paths.length > 0) {
     const { error: storageError } = await supabase.storage.from(IMAGE_BUCKET).remove(paths);
     if (storageError) throw new Error('Não foi possível apagar as imagens do rascunho.');
@@ -263,7 +264,7 @@ export async function uploadInfluencerImage(original: File, kind: 'product' | 'r
 
 export async function removeInfluencerImage(path: string): Promise<void> {
   // Unlink a shared official portrait from this draft; never delete a version used by campaigns.
-  if (isOfficialInfluencerReference(path)) return;
+  if (isOfficialInfluencerReference(path) || isSharedBrandProductPath(path)) return;
   const { error } = await supabase.storage.from(IMAGE_BUCKET).remove([path]);
   if (error) throw new Error('Não foi possível apagar a imagem.');
 }

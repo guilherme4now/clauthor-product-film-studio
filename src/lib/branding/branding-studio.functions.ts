@@ -288,7 +288,9 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
       ? { ...dna, segment: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label, category: BRANDING_SEGMENT_PROFILES[data.campaignSegment].label }
       : dna;
     const identity = await repo.getVisualIdentity(context.userId, data.projectId);
-    const activeLogoUrl = identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl;
+    const { loadBrandProjectMediaData } = await import('./brand-project-media.server');
+    const shared = await loadBrandProjectMediaData(context.userId, data.projectId, data.editInstruction ? ['logo'] : data.clientReferenceImageDataUrl ? ['logo'] : ['logo','product','location']);
+    const activeLogoUrl = shared.logo ?? identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl;
     const isVariation = Boolean(data.editInstruction || (data.isVariation ?? data.forceNewGeneration));
     const reserve = await reserveBrandingGenerationServer({
       userId: context.userId,
@@ -332,7 +334,8 @@ export const generateSocialCampaignArtFn = createServerFn({ method: 'POST' })
         activeLogoUrl,
         editInstruction: data.editInstruction,
         sourceAssetId: data.sourceAssetId,
-        clientReferenceImageDataUrl: data.clientReferenceImageDataUrl,
+        clientReferenceImageDataUrl: data.clientReferenceImageDataUrl ?? shared.product ?? shared.location,
+        clientReferenceKind: data.clientReferenceImageDataUrl ? undefined : shared.product ? 'product' : shared.location ? 'location' : undefined,
         knownBusinessFacts: data.knownBusinessFacts,
         forceNewGeneration: data.forceNewGeneration,
         consentForPlatformLibrary: data.consentForPlatformLibrary,

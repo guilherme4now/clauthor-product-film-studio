@@ -1,3 +1,4 @@
+import { BrandCompleteOfferPreview } from './brand-project-media-panel';
 import { buildSocialCampaignDownload } from '@/lib/branding/social-campaign-download';
 import { downloadZipArchive } from '@/lib/studio/zip-export';
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
@@ -103,6 +104,8 @@ export function SocialCampaign15Studio(props: {
   brandLogoUrl?: string;
   chatRequest?: { id: number; text: string };
   focusGeneration?: boolean;
+  onContinueTo?: (target: 'mockups' | 'website' | 'influencer') => void;
+  influencerEnabled?: boolean;
 }) {
   return <SocialCampaign15StudioSession key={props.projectId} {...props} />;
 }
@@ -113,12 +116,16 @@ function SocialCampaign15StudioSession({
   brandLogoUrl,
   chatRequest,
   focusGeneration,
+  onContinueTo,
+  influencerEnabled,
 }: {
   projectId: string;
   dna: BrandDNA;
   brandLogoUrl?: string;
   chatRequest?: { id: number; text: string };
   focusGeneration?: boolean;
+  onContinueTo?: (target: 'mockups' | 'website' | 'influencer') => void;
+  influencerEnabled?: boolean;
 }) {
   const fetchCollections = useServerFn(listReferenceCollectionsFn);
   const runGenerateArt = useServerFn(generateSocialCampaignArtFn);
@@ -882,6 +889,15 @@ function SocialCampaign15StudioSession({
           {entitlement && missingItems.length > entitlement.availableCredits && <p className="text-xs text-amber-300">São necessários {missingItems.length} créditos para concluir. Você tem {entitlement.availableCredits}. Adicione créditos ou gere uma arte individualmente.</p>}
           {!batchRunning && missingItems.length > 0 && <p className="text-xs text-white/55">1 crédito por imagem. Ao clicar, você confirma a geração das artes pendentes. As já prontas são preservadas.</p>}
         </div>
+        {canDownloadCampaign && onContinueTo && <section className="space-y-3 rounded-xl border border-white/15 p-4">
+          <h3 className="text-sm font-semibold">Continue criando com a mesma marca</h3>
+          <div className="flex flex-wrap gap-2">
+            <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('mockups')}>Criar mockups</button>
+            <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('website')}>Criar site</button>
+            {influencerEnabled && <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('influencer')}>Criar Influencer IA</button>}
+          </div>
+          <BrandCompleteOfferPreview />
+        </section>}
         <details className="space-y-4 rounded-xl border border-white/10 p-3">
           <summary className="min-h-8 cursor-pointer py-1 text-sm font-semibold text-white/80 focus-visible:outline-2 focus-visible:outline-white">Personalizar campanha, referências e fotos</summary>
         <button type="button" className={btnGhost + ' min-h-10'} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>

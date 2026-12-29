@@ -1,3 +1,4 @@
+import { isSharedBrandProductPath, isProjectMediaPath } from '@/lib/branding/brand-project-media';
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion, type GeminiChatMessage } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
 import { userResponseFor } from "./shared/supabase-http.server";
@@ -206,6 +207,9 @@ export async function handler(req: Request): Promise<Response> {
     if (!draft) return json({ error: "Rascunho não encontrado." }, 404);
     const brandProjectId = typeof draft.product?.brandProjectId === "string" ? draft.product.brandProjectId : null;
     let official = null;
+    if (draft.product_image_path && isSharedBrandProductPath(draft.product_image_path) && (!brandProjectId || !isProjectMediaPath(user.id,brandProjectId,'product',draft.product_image_path))) {
+      return json({ error: 'A foto do produto não pertence à marca deste roteiro.' }, 400);
+    }
     if (brandProjectId) {
       official = await loadBrandInfluencerIdentity(user.id, brandProjectId);
       if (!official || !matchesOfficialInfluencer({

@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/branding/brand-project-media.server', () => ({ loadBrandProjectMediaData: vi.fn(async () => ({})) }));
 import { ApiKeyManager } from '@/lib/brand-launch/api-keys.server';
 import { WebhookManager, signWebhookPayload } from '@/lib/brand-launch/webhooks.server';
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';

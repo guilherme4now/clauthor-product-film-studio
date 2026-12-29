@@ -6,10 +6,12 @@ import { hasExactPaidAmount, isAllowedMercadoPagoMethod, type MercadoPagoReceipt
  * be integrated and validated before selling this offer to customers.
  */
 export const BRAND_COMPLETE_OFFER = {
-  id: 'brand-complete-v1',
+  id: 'brand-complete-v2',
   title: 'Clauthor Brand Completo',
-  priceCents: 8990,
+  priceCents: 17899,
   artCount: 15,
+  videoCount: 1,
+  videoDurationSeconds: 8,
   projectCount: 1,
   billingCycle: 'one_time',
   status: 'homologation',
@@ -20,11 +22,12 @@ export const BRAND_COMPLETE_OFFER = {
     '15 artes para redes sociais com planejamento e legendas',
     'Mockups profissionais',
     'Criação de site de uma página em rascunho',
+    '1 vídeo Influencer IA de 8 segundos',
   ],
   exclusions: [
     'Publicação e hospedagem do site',
     'Compra de domínio e taxas INPI',
-    'Influencer IA, vídeos e gerações extras',
+    'Vídeos adicionais e gerações extras',
   ],
 } as const;
 
