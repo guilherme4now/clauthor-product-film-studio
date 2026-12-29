@@ -1,4 +1,5 @@
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/branding/brand-project-media.server', () => ({ loadBrandProjectMediaData: vi.fn(async () => ({})) }));
 import { normalizeBrandDNA } from '@/lib/brand-launch/brand-dna';
 import { generateVisualIdentity } from '@/lib/brand-launch/visual-identity';
 import { MOCKUP_KINDS, generateMockupGallery } from '@/lib/brand-launch/mockups';

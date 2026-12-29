@@ -10,6 +10,7 @@ const mocks = vi.hoisted(() => ({
 }));
 vi.mock('@/lib/supabase', () => ({supabase:{auth:{getSession:async () => ({data:{session:{user:{id:'user-a'}}}})}}}));
 vi.mock('@tanstack/react-start', () => ({useServerFn:() => vi.fn()}));
+vi.mock('@/lib/branding/brand-project-media.functions', () => ({loadBrandProjectMediaFn:vi.fn()}));
 vi.mock('@/lib/branding/brand-influencer-identity.functions', () => ({loadBrandInfluencerIdentityFn:vi.fn(),saveBrandInfluencerIdentityFn:vi.fn()}));
 vi.mock('@/components/landing/time-auth-modal', () => ({TimeAuthModal:() => null}));
 vi.mock('@/components/landing/influencer-profile-step', () => ({InfluencerProfileStep:() => null}));

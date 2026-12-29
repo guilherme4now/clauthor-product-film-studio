@@ -1,3 +1,4 @@
+import { loadBrandProjectMediaFn } from '@/lib/branding/brand-project-media.functions';
 import '@/styles/workspace.css';
 import '@/styles/influencer-studio.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
@@ -163,6 +164,21 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(() => emptyDraft(brandContext));
   const loadIdentity = useServerFn(loadBrandInfluencerIdentityFn);
+  const loadBrandMedia = useServerFn(loadBrandProjectMediaFn);
+  const [loadingProduct, setLoadingProduct] = useState(false);
+  const productLoadLock = useRef(false);
+  async function useBrandProduct() {
+    if (!brandContext || productLoadLock.current || busy) return;
+    productLoadLock.current = true;
+    setLoadingProduct(true);
+    setErrors([]);
+    try {
+      const media = await loadBrandMedia({ data: { projectId: brandContext.projectId } });
+      if (!media.product) { setErrors(['Cadastre uma foto de produto em Minha marca antes de reutilizá-la.']); return; }
+      setDraft(current => ({ ...current, productImagePath: media.product!.storagePath }));
+    } catch { setErrors(['Não foi possível recuperar a foto da marca.']); }
+    finally { productLoadLock.current = false; setLoadingProduct(false); }
+  }
   const saveIdentity = useServerFn(saveBrandInfluencerIdentityFn);
   const [officialIdentity, setOfficialIdentity] = useState<BrandInfluencerIdentity | null>(null);
   const [brandDrafts, setBrandDrafts] = useState<InfluencerDraft[]>([]);
@@ -538,6 +554,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
         {mode === 'custom' && renderStepper()}
         {renderErrors()}
+        {brandContext && step === 1 && <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : 'Usar foto do produto da minha marca'}</button>}
 
         {step === 3 ? (
           <InfluencerPlanStep

@@ -1,4 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
+vi.mock('@/lib/branding/brand-project-media.server', () => ({ loadBrandProjectMediaData: vi.fn(async () => ({})) }));
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
 import {

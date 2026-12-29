@@ -113,6 +113,7 @@ export type WebsiteProject = {
   bodyFont: string;
   googleFontsUrl: string;
   heroImageUrl?: string;
+  officialLogoDataUrl?: string;
   heroImageAlt?: string;
   heroImageCredit?: string;
   aboutImageUrl?: string;
@@ -651,7 +652,7 @@ export function exportWebsiteHtml(
     '';
   // A native photo is only used for its own business segment. Real customer photos
   // and uploaded mockup assets keep priority over stock imagery.
-  const usePresetPhoto = Boolean(preset && (opts.demoMode || (!site.specialty && site.segment === preset.segment &&
+  const usePresetPhoto = Boolean(preset && !site.heroImageUrl?.startsWith('data:image/') && (opts.demoMode || (!site.specialty && site.segment === preset.segment &&
     (!site.heroImageUrl || site.heroImageUrl.startsWith('/brand-references/')) &&
     !showcaseMockups.some(m => isSafeImageSrc(m.aiImageUrl)))));
   const presetPhoto = isSafeImageSrc(opts.presetPhotoUrl) ? opts.presetPhotoUrl! : preset ? nativeSitePresetPhotoUrl(preset) : '';
@@ -660,7 +661,7 @@ export function exportWebsiteHtml(
   const heroAlt = site.heroImageAlt || `${site.brandName}${segProfile ? ` — ${segProfile.curatedPhotoAlt}` : ' — imagem principal'}`;
   const aboutAlt = site.aboutImageAlt || `Sobre a ${site.brandName}${segProfile ? ` (${segProfile.label})` : ''}`;
 
-  const aiLogoSafeUrl = isSafeImageSrc(identity?.aiLogoShowcaseUrl) ? identity!.aiLogoShowcaseUrl! : '';
+  const aiLogoSafeUrl = isSafeImageSrc(site.officialLogoDataUrl) ? site.officialLogoDataUrl! : isSafeImageSrc(identity?.aiLogoShowcaseUrl) ? identity!.aiLogoShowcaseUrl! : '';
   const brandInitials = site.brandName
     .trim()
     .split(/\s+/)

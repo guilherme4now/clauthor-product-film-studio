@@ -7,11 +7,11 @@ import { BrandCompleteOfferPreview } from '@/components/admin/brand-complete-off
 
 const order: BrandCompleteOrder = {
   id: 'order-1', ownerId: 'owner-1', projectId: 'project-1', nameId: 'name-1',
-  offerId: BRAND_COMPLETE_OFFER.id, amountCents: 8990, artCount: 15, paymentId: '12345',
+  offerId: BRAND_COMPLETE_OFFER.id, amountCents: 17899, artCount: 15, paymentId: '12345',
 };
 const project = { ownerId: order.ownerId, projectId: order.projectId, nameId: order.nameId };
 const receipt: MercadoPagoReceipt = {
-  id: 12345, status: 'approved', currency_id: 'BRL', transaction_amount: 89.9,
+  id: 12345, status: 'approved', currency_id: 'BRL', transaction_amount: 178.99,
   payment_method_id: 'pix', external_reference: brandCompletePaymentReference(order.id),
 };
 
@@ -19,8 +19,8 @@ afterEach(cleanup);
 
 describe('Brand Complete commercial contract (homologation)', () => {
   it('has an exact one-time price and covers one project with 15 social arts', () => {
-    expect(BRAND_COMPLETE_OFFER).toMatchObject({ priceCents: 8990, artCount: 15, projectCount: 1, billingCycle: 'one_time', status: 'homologation' });
-    expect(formatBrandCompletePrice().replace(/\s/g, '')).toBe('R$89,90');
+    expect(BRAND_COMPLETE_OFFER).toMatchObject({ priceCents: 17899, artCount: 15, videoCount: 1, videoDurationSeconds: 8, projectCount: 1, billingCycle: 'one_time', status: 'homologation' });
+    expect(formatBrandCompletePrice().replace(/\s/g, '')).toBe('R$178,99');
   });
   it('accepts only a matching confirmed receipt at the offer price', () => {
     expect(verifyBrandCompleteReceipt(order, project, receipt)).toBe(true);

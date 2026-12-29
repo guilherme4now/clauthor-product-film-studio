@@ -597,9 +597,11 @@ export const applyBrandToMockupBoardFn = createServerFn({ method: 'POST' })
     if (!board) throw new Error('Template de prancha de mockup não encontrado.');
 
     const { applyBrandToMockupBoardWithNanoBanana } = await import('./nano-banana-assets.server');
+    const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
+    const shared=await loadBrandProjectMediaData(context.userId,run.projectId,['logo']);
     const rendered = await applyBrandToMockupBoardWithNanoBanana(dna, {
       board,
-      activeLogoUrl: identity?.aiLogoShowcaseUrl,
+      activeLogoUrl: shared.logo ?? identity?.aiLogoShowcaseUrl,
       originUrl: data.originUrl,
       userId: context.userId,
     });
@@ -1312,10 +1314,12 @@ export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
     if (!dna) throw new Error('Brand DNA não encontrado.');
 
     const { generateBrandArtWithNanoBanana } = await import('./nano-banana-assets.server');
+    const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
+    const shared=await loadBrandProjectMediaData(context.userId,data.projectId,['logo']);
     const result = await generateBrandArtWithNanoBanana(dna, {
       format: data.format,
       instruction: data.instruction,
-      activeLogoUrl: identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl,
+      activeLogoUrl: shared.logo ?? identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl,
       userId: context.userId,
     });
     if (!result.url) {

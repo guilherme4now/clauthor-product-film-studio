@@ -300,9 +300,9 @@ export async function generateMockupsForRun(
   if (!run) throw new Error('Projeto não encontrado.');
   const dna = await repo.getBrandDna(userId, run.projectId);
   if (!dna) throw new Error('Gere o Brand DNA antes de criar os mockups.');
-  const identity =
-    (await repo.getVisualIdentity(userId, run.projectId)) ??
-    (await generateVisualIdentityForRun(repo, userId, runId));
+  const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
+  const shared=await loadBrandProjectMediaData(userId,run.projectId,['logo']);
+  const identity=(await repo.getVisualIdentity(userId,run.projectId)) ?? (shared.logo ? generateVisualIdentity(dna) : await generateVisualIdentityForRun(repo,userId,runId));
 
   await repo.updateStep(userId, runId, 'mockups', { status: 'processing', startedAt: now(), error: undefined });
   try {
@@ -312,7 +312,7 @@ export async function generateMockupsForRun(
     const gallery = process.env.VITEST
       ? baseGallery
       : await enhanceMockupsWithNanoBanana(dna, baseGallery, {
-          activeLogoUrl: identity.aiLogoShowcaseUrl,
+          activeLogoUrl: shared.logo ?? identity.aiLogoShowcaseUrl,
           userId,
         });
     const combined = [...gallery, ...preservedBoards];
@@ -343,8 +343,11 @@ export async function regenerateSingleMockupForRun(
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
   const dna = await repo.getBrandDna(userId, run.projectId);
-  const identity = await repo.getVisualIdentity(userId, run.projectId);
-  if (!dna || !identity) throw new Error('Brand DNA e identidade visual são necessários para regenerar o mockup.');
+  if (!dna) throw new Error('Brand DNA necessário para regenerar o mockup.');
+  const { loadBrandProjectMediaData } = await import('@/lib/branding/brand-project-media.server');
+  const shared = await loadBrandProjectMediaData(userId, run.projectId, ['logo']);
+  const identity = (await repo.getVisualIdentity(userId, run.projectId)) ?? (shared.logo ? generateVisualIdentity(dna) : null);
+  if (!identity) throw new Error('Identidade visual necessária para regenerar o mockup.');
   const list = await repo.listMockups(userId, run.projectId);
   const target = list.find((m) => m.id === mockupId);
   if (!target) throw new Error('Mockup não encontrado.');
@@ -357,7 +360,7 @@ export async function regenerateSingleMockupForRun(
   const enhancedList = process.env.VITEST
     ? [baseRegen]
     : await enhanceMockupsWithNanoBanana(dna, [baseRegen], {
-        activeLogoUrl: identity.aiLogoShowcaseUrl,
+        activeLogoUrl: shared.logo ?? identity.aiLogoShowcaseUrl,
         kinds: [target.kind],
         userId,
       });
@@ -462,9 +465,9 @@ export async function generateWebsiteForRun(
   if (prev?.importedSite) throw new Error('Este projeto é um site HTML. Abra Sites com efeitos para editar.');
   const dna = await repo.getBrandDna(userId, run.projectId);
   if (!dna) throw new Error('Gere o Brand DNA antes de montar o site.');
-  const identity =
-    (await repo.getVisualIdentity(userId, run.projectId)) ??
-    (await generateVisualIdentityForRun(repo, userId, runId));
+  const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
+  const shared=await loadBrandProjectMediaData(userId,run.projectId,['logo','product','location']);
+  const identity = (await repo.getVisualIdentity(userId, run.projectId)) ?? (shared.logo ? generateVisualIdentity(dna) : await generateVisualIdentityForRun(repo, userId, runId));
   const mockups = await repo.listMockups(userId, run.projectId);
 
   await repo.updateStep(userId, runId, 'website', { status: 'processing', startedAt: now(), error: undefined });
@@ -481,10 +484,10 @@ export async function generateWebsiteForRun(
         services: opts.extras?.services,
         referenceSummary: opts.extras?.referenceSummary,
         desiredStructure: opts.extras?.desiredStructure,
-        availableImages: opts.extras?.availableImages,
+        availableImages: shared.location || shared.product ? [shared.location ?? shared.product!] : opts.extras?.availableImages,
       },
     });
-    const saved = await repo.saveWebsite(userId, run.projectId, site);
+    const saved = await repo.saveWebsite(userId, run.projectId, { ...site, ...(shared.logo ? {officialLogoDataUrl:shared.logo} : {}), ...(shared.location || shared.product ? {heroImageCredit: 'Foto fornecida pela marca', heroImageAlt: `Foto da marca ${dna.name}`} : {}), ...(shared.product && shared.location ? {aboutImageUrl:shared.product, aboutImageAlt: `Produto da marca ${dna.name}`} : {}) });
     if (!saved) throw new Error('Não foi possível salvar o site.');
     await repo.updateStep(userId, runId, 'website', {
       status: 'completed',

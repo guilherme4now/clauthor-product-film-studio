@@ -37,7 +37,7 @@ export function buildWebsiteAiPrompt(
     site.heroImageUrl,
     site.aboutImageUrl,
     ...(extras?.availableImages ?? []),
-  ].filter(Boolean);
+  ].filter(Boolean).map(image => image!.startsWith('data:image/') ? 'Foto real enviada pela marca' : image);
 
   return [
     `EMPRESA: ${dna.name}`,
@@ -82,6 +82,8 @@ export async function enhanceWebsiteWithAi(
   );
   const prompt = buildWebsiteAiPrompt(site, dna, extras);
 
+  const realHero=site.heroImageUrl?.startsWith("data:image/");
+  const realAbout=site.aboutImageUrl?.startsWith("data:image/");
   const [aiRes, nanoBananaHero, nanoBananaAbout] = await Promise.all([
     generateChatWithFailover({
       messages: [
@@ -90,8 +92,8 @@ export async function enhanceWebsiteWithAi(
       ],
       jsonMode: true,
     }),
-    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna, userId),
-    process.env.VITEST ? Promise.resolve(undefined) : generateNanoBananaWebsiteAboutPhoto(dna, userId),
+    process.env.VITEST || realHero ? Promise.resolve(undefined) : generateNanoBananaWebsiteHero(dna, userId),
+    process.env.VITEST || realAbout ? Promise.resolve(undefined) : generateNanoBananaWebsiteAboutPhoto(dna, userId),
   ]);
 
   let parsed: Record<string, unknown> | null = null;
@@ -103,7 +105,7 @@ export async function enhanceWebsiteWithAi(
     typeof parsed?.photoQuery === 'string' && parsed.photoQuery.trim()
       ? parsed.photoQuery.trim()
       : `${dna.specialty || segmentProfile.label} ${dna.category} editorial photography`;
-  const stockPhoto = nanoBananaHero || dna.specialty ? null : await fetchEditorialPhoto(photoQuery);
+  const stockPhoto = realHero || nanoBananaHero || dna.specialty ? null : await fetchEditorialPhoto(photoQuery);
 
   const mapItems = (raw: unknown) =>
     Array.isArray(raw)
@@ -177,8 +179,8 @@ export async function enhanceWebsiteWithAi(
     segmentLabel: segmentProfile.label,
     location: extras?.location?.trim() || site.location,
     heroImageUrl: resolvedHero,
-    heroImageAlt: `${dna.name} — ${segmentProfile.curatedPhotoAlt}`,
-    heroImageCredit: nanoBananaHero
+    heroImageAlt: realHero ? `Foto da marca ${dna.name}` : `${dna.name} — ${segmentProfile.curatedPhotoAlt}`,
+    heroImageCredit: realHero ? 'Foto fornecida pela marca' : nanoBananaHero
       ? 'Nano Banana · Google AI Studio'
       : (stockPhoto?.credit ?? site.heroImageCredit ?? `Curadoria ${segmentProfile.label} · CLauthor`),
     aboutImageUrl: nanoBananaAbout ?? site.aboutImageUrl,

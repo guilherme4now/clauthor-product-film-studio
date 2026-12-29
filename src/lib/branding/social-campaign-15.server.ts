@@ -185,6 +185,7 @@ export async function generateSocialCampaignArtServer(input: {
   editInstruction?: string;
   sourceAssetId?: string;
   clientReferenceImageDataUrl?: string;
+  clientReferenceKind?: 'product' | 'location';
   knownBusinessFacts?: string[];
   referenceTextsToAvoidCopying?: string[];
   forceNewGeneration?: boolean;
@@ -243,7 +244,7 @@ export async function generateSocialCampaignArtServer(input: {
     !input.editInstruction ? 'Professional editorial art direction: one dominant visual focal point, one strong typographic hierarchy; use contrast, spacing and deliberate alignment. Render only the exact approved Portuguese copy, with accents and punctuation intact. No placeholder lettering, fake footer, third-party marks, or extra promises. Keep all text readable at mobile size and away from crop margins. Do not copy a reference layout.' : '',
     `Customer approved palette ONLY: ${input.dna.colorPalette.map((c) => c.hex).join(', ')}.`,
     logo ? `The ${sourceImage ? 'second' : 'first'} attached image is the official customer logo. Preserve it exactly, never copy a logo from style references.` : 'Never copy a logo from style references.',
-    hasClientRef ? 'The attached customer photograph (after any source artwork and official logo, before style examples) is the real person or product: preserve facial identity and the real product packaging and shape, never replace them with a stock model. Style references are composition only.' : '',
+    hasClientRef && input.clientReferenceKind === 'location' ? 'The customer photograph attached after the logo is the real establishment. Preserve its architecture, interiors, signage and real features; do not invent a different venue.' : hasClientRef ? 'The attached customer photograph (after any source artwork and official logo, before style examples) is the real person or product: preserve facial identity and the real product packaging and shape, never replace them with a stock model. Style references are composition only.' : '',
   ].join(' ');
   const aspect = FORMAT_TO_ASPECT[input.post.format];
 
@@ -289,7 +290,7 @@ export async function generateSocialCampaignArtServer(input: {
       pillar: input.post.pillar,
       format: input.post.format,
       tone: input.post.toneOfVoice,
-      logo: input.activeLogoUrl ?? '',
+      logo: input.activeLogoUrl?.startsWith('data:image/') ? 'customer-logo' : input.activeLogoUrl ?? '',
       sourceAssetId: input.sourceAssetId ?? '',
       collectionId: input.collectionId ?? '',
     },
