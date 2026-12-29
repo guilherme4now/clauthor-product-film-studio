@@ -4,7 +4,7 @@ import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { clearBrandEntryResume } from '@/lib/brand-launch/entry-intent';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/chat/brand-lookup.functions', () => ({ runStandaloneBrandLookup: calls.lookup }));
 vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssistant: calls.research }));
@@ -21,11 +21,12 @@ vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({
 vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
   useBrandingEntitlement: () => ({ entitlement: null, setEntitlement: calls.unused, requestAuthorizedDownload: calls.unused }),
 }));
+vi.mock('@/lib/branding/brand-project-media.functions', () => ({ loadBrandProjectMediaFn: calls.media, uploadBrandProjectMediaFn: calls.unused }));
 vi.mock('@/components/brand-launch/brand-launch-workspace', () => ({ BrandLaunchWorkspace: () => null }));
 vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
 vi.mock('@/components/brand-launch/logo-studio-panel', () => ({ LogoStudioPanel: () => null }));
 vi.mock('@/components/brand-launch/brand-segment-templates', () => ({ BrandSegmentTemplatesSection: () => null }));
-vi.mock('@/components/brand-launch/social-campaign-15-studio', () => ({ SocialCampaign15Studio: () => <section aria-label="Editor de campanha de 15 postagens" /> }));
+vi.mock('@/components/brand-launch/social-campaign-15-studio', () => ({ SocialCampaign15Studio: ({ brandLogoUrl }: { brandLogoUrl?: string }) => <section aria-label="Editor de campanha de 15 postagens" data-brand-logo={brandLogoUrl} /> }));
 vi.mock('@/components/brand-launch/brand-influencer-panel', () => ({ BrandInfluencerPanel: () => null }));
 vi.mock('@/components/brand-launch/graphic-materials-3d-showcase', () => ({ GraphicMaterials3DShowcase: () => <section aria-label="Galeria de mockups" />, LogoReferencesShowcase: () => <section aria-label="Galeria de logos" /> }));
 vi.mock('@/components/brand-launch/publish-site-modal', () => ({ PublishSiteModal: () => null }));
@@ -58,6 +59,7 @@ beforeEach(() => {
   calls.execute.mockResolvedValue({ ok: true });
   calls.get.mockResolvedValue(snapshot());
   calls.list.mockResolvedValue({ items: [] });
+  calls.media.mockResolvedValue({});
   calls.lookup.mockResolvedValue({ reply: 'Consulta preliminar simulada' });
 });
 afterEach(cleanup);
@@ -656,6 +658,29 @@ describe('Mockups direct shortcut', () => {
     expect(calls.launch).not.toHaveBeenCalled();
     expect(calls.dna).not.toHaveBeenCalled();
     expect(calls.mockups).not.toHaveBeenCalled();
+  });
+
+  it('loads the uploaded brand logo without opening Minha marca and passes it to new posts', async () => {
+    const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+    const previewUrl = 'https://example.test/official-logo.png';
+    calls.media.mockResolvedValue({ logo: { id: 'logo-a', title: 'Logo oficial', storagePath: 'private', previewUrl, createdAt: '2026-01-01' } });
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    render(<BrandLaunchChatFlow embedded requestedTool="mockups" />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Cedro/ }));
+    const logo = await screen.findByRole('button', { name: 'Logo, Logo enviado' });
+    fireEvent.click(logo);
+    expect(await screen.findByRole('img', { name: 'Logo oficial enviado pela empresa' })).toHaveAttribute('src', previewUrl);
+    expect(screen.getByRole('button', { name: 'Minha marca' })).toHaveAttribute('aria-expanded','false');
+    fireEvent.click(screen.getByRole('button', { name: '15 postagens' }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toHaveAttribute('data-brand-logo',previewUrl);
+    expect(calls.media).toHaveBeenCalledTimes(1);
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.launch).not.toHaveBeenCalled();
   });
 
   it('uses a saved brand for mockups and switches to the site or posts without generation', async () => {
