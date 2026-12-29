@@ -511,7 +511,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   }, [view]);
   const activeComposerContext = view === 'brand-launch'
     ? brandContext ?? brandComposerContext(parseBrandEntryTool(searchParams.get('tool')))
-    : view === 'site-studio' ? { label: siteComposerName ? 'Site · '+siteComposerName : 'Site', placeholder: siteComposerName ? 'Ex.: Mude a cor para azul…' : 'Buscar modelos de restaurante…' }
+    : view === 'site-studio' ? { label: siteComposerName ? 'Site · '+siteComposerName : 'Site', placeholder: siteComposerName ? 'Ex.: Mude a cor para azul…' : 'Ex.: restaurante árabe, clínica, escola…' }
       : view === 'influencer' ? brandComposerContext('influencer') : null;
 
   const [pendingLookup, setPendingLookup] = useState<PendingLookup>(null);
@@ -1302,7 +1302,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     // Only AI proposals and general chat require an authenticated session.
     if (view === 'site-studio' && homeAttachments.length === 0) {
       const command = parseSiteChatCommand(rawTrimmed);
-      const query = extractSiteCatalogQuery(rawTrimmed);
+      const query = extractSiteCatalogQuery(rawTrimmed, !siteComposerName);
       if (command || query !== null) {
         if (command?.kind === 'ai' && auth.state !== 'authenticated') { setQuickAuthOpen(true); return; }
         if (siteEditRequest) return;
@@ -1311,7 +1311,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         if (command) setSiteEditRequest({id: ++siteEditSequence.current, command});
         else {
           setSiteSearchRequest(current => ({id: (current?.id ?? 0) + 1, query: query ?? ''}));
-          addConversationMessage('assistant', query ? 'Filtrei os modelos pela sua busca.' : 'Todos os modelos estão disponíveis novamente.');
+          addConversationMessage('assistant', query ? 'Mostrei os modelos compatíveis com sua busca. Se não houver um modelo específico, você poderá adaptar uma base relacionada.' : 'Todos os modelos estão disponíveis novamente.');
         }
         return;
       }

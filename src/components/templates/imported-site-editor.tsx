@@ -14,7 +14,7 @@ const pageLabel=(page:string)=>page==='index.html'?'Início':page.replace('.html
 const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
-export function ImportedSiteEditor({ template, brand, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
+export function ImportedSiteEditor({ template, brand, adaptationTarget, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; adaptationTarget?: string; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
   const [draft,setDraft]=useState(()=>readSiteDraft(template.id,brand));
   const persistedDraft = useRef(draft);
   const [page,setPage]=useState('index.html');
@@ -241,6 +241,11 @@ export function ImportedSiteEditor({ template, brand, startPublish = false, auto
           <p className="text-xs text-zinc-400">Reserva até 2.400 tokens de chat, com consumo conforme uso. Até 40 trechos de {pageLabel(aiPage)} são enviados à IA. Nada será aplicado automaticamente.</p>
           <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
         </section>}
+        {adaptationTarget && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
+          <p className="font-semibold text-white">Adapte para {adaptationTarget.toLowerCase()}</p>
+          <p>Revise as imagens, cardápio ou serviços, preços e contatos. O modelo é ilustrativo; a identidade visual e os dados devem ser os do seu negócio.</p>
+          {autoSave && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiInstruction('Adapte os textos desta página para '+adaptationTarget+'. Preserve a estrutura. Remova os conteúdos de outro segmento. Não invente dados, preços, cardápios, serviços ou depoimentos; indique o que precisa ser confirmado.');setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar adaptação dos textos com IA</button>}
+        </div>}
         {autoSave&&proposal&&<section aria-label="Revisar alterações de IA" className="mb-3 space-y-3 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Revisar proposta</p>
           {proposal.changes.map(c=><div key={c.key} className="break-words border-b border-white/10 pb-2 text-xs"><p className="text-zinc-400 line-through">{proposal.base.pages[proposal.page]?.[c.key]??fields.find(f=>f.key===c.key)?.value}</p><p className="mt-1 text-white">{c.value}</p></div>)}
