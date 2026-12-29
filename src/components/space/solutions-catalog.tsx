@@ -39,7 +39,7 @@ export function SolutionsCatalog({ open, onOpenChange, visibility, onSelect, dis
   const items = getVisibleSolutions(visibility);
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent closeLabel="Fechar soluções" onCloseAutoFocus={onCloseAutoFocus} className="!w-[calc(100%_-_24px)] !max-w-[640px] !max-h-[85dvh] !overflow-hidden !grid-rows-[auto_minmax(0,1fr)] !rounded-2xl !p-5 sm:!p-6 [&>button]:!flex [&>button]:!size-11 [&>button]:!items-center [&>button]:!justify-center [&>button]:!right-2 [&>button]:!top-2">
+      <DialogContent closeLabel="Fechar soluções" overlayClassName="!z-[130]" onCloseAutoFocus={onCloseAutoFocus} className="!z-[131] !w-[calc(100%_-_24px)] !max-w-[640px] !max-h-[85dvh] !overflow-hidden !grid-rows-[auto_minmax(0,1fr)] !rounded-2xl !p-5 sm:!p-6 [&>button]:!flex [&>button]:!size-11 [&>button]:!items-center [&>button]:!justify-center [&>button]:!right-2 [&>button]:!top-2">
         <div className="pr-7">
           <DialogTitle className="!text-xl">Soluções</DialogTitle>
           <DialogDescription className="mt-2">Escolha o que você quer resolver sem sair da conversa.</DialogDescription>
