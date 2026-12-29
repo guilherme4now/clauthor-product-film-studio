@@ -6,6 +6,6 @@ import { publicPageHead } from "@/lib/i18n/route-head";
 
 export const Route = createFileRoute("/login")({
   head: () => publicPageHead("pt-BR", "login"),
-  validateSearch: (search:Record<string,unknown>)=>({modelo:IMPORTED_SITE_TEMPLATES.some(t=>t.id===search.modelo)?String(search.modelo):undefined,projeto:validCustomProjectId(search.projeto)?search.projeto:undefined,etapa:search.etapa==='ia'?'ia':undefined}),
+  validateSearch: (search:Record<string,unknown>)=>({reset:search.reset===1||search.reset==='1'?'1':undefined,modelo:IMPORTED_SITE_TEMPLATES.some(t=>t.id===search.modelo)?String(search.modelo):undefined,projeto:validCustomProjectId(search.projeto)?search.projeto:undefined,etapa:search.etapa==='ia'?'ia':undefined}),
   component: function LoginRoute(){const {modelo,projeto,etapa}=Route.useSearch();return <LoginPage redirectTo={modelo?"/templates?modelo="+encodeURIComponent(modelo)+(projeto?"&projeto="+encodeURIComponent(projeto):"")+(etapa?"&etapa=ia":""):undefined}/>;},
 });

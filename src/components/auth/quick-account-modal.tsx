@@ -217,7 +217,7 @@ export function QuickAccountModal({
       }
 
       // Persist lightweight continuity without blocking or bloating signup metadata
-      if (result.data.session) {
+      if (mode === "signup" && result.data.session) {
         try {
           const continuity = buildCloudContinuityPayload();
           void supabase.auth.updateUser({ data: { clauthor_continuity: continuity } }).catch(() => {});

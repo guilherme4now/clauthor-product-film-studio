@@ -1047,7 +1047,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (auth.state === 'authenticated' || auth.state === 'unauthenticated') {
       void loadWorkspace();
     }
-  }, [loadWorkspace, auth.state]);
+  }, [loadWorkspace, auth.state, auth.userId]);
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -3582,7 +3582,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
           )}
 
           {/* ── Account view (Full SaaS Minha Conta Center) ── */}
-          {view === 'account' && (
+          {view === 'account' && auth.userId && (
             <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Minha Conta…</p></div>}>
               {(() => {
                 const chosenPlan = preservedPlanId
@@ -3602,6 +3602,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 ) : null;
               })()}
               <AccountCenter
+                key={auth.userId}
+                ownerId={auth.userId}
                 initialTab={accountInitialTab}
                 checkoutFeedback={checkoutFeedback}
                 buyingPackId={buyingPackId}

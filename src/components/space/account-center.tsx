@@ -181,6 +181,7 @@ function relationshipDuration(createdAt: string): string {
 }
 
 export function AccountCenter({
+  ownerId,
   initialTab,
   checkoutFeedback,
   buyingPackId,
@@ -192,6 +193,7 @@ export function AccountCenter({
   onSignOut,
   onProfileRefresh,
 }: {
+  ownerId?: string;
   initialTab?: AccountTab;
   checkoutFeedback: { type: 'success' | 'error'; text: string } | null;
   buyingPackId: string | null;
@@ -292,6 +294,7 @@ export function AccountCenter({
     setError('');
     try {
       const res = await fetchOverview();
+      if (ownerId && res.user.id !== ownerId) throw new Error('account_identity_mismatch');
       setForm({
         full_name: res.profile.full_name,
         company_name: res.profile.company_name,
@@ -323,7 +326,7 @@ export function AccountCenter({
     } finally {
       setLoading(false);
     }
-  }, [fetchOverview]);
+  }, [fetchOverview, ownerId]);
 
   useEffect(() => {
     void loadOverview();
@@ -479,7 +482,7 @@ export function AccountCenter({
     if (!data?.user.email) return;
     setNotice(null);
     const { error: resetErr } = await supabase.auth.resetPasswordForEmail(data.user.email, {
-      redirectTo: `${window.location.origin}/login`,
+      redirectTo: `${window.location.origin}/login?reset=1`,
     });
     if (resetErr) {
       setNotice({ type: 'error', text: 'Não foi possível enviar o e-mail de recuperação.' });
@@ -533,9 +536,16 @@ export function AccountCenter({
 
   const handleRevokeAllSessions = async () => {
     setRevokingSessions(true);
-    await supabase.auth.signOut({ scope: 'global' });
-    setRevokingSessions(false);
-    onSignOut();
+    setNotice(null);
+    try {
+      const { error: signOutError } = await supabase.auth.signOut({ scope: 'global' });
+      if (signOutError) throw signOutError;
+      onSignOut();
+    } catch {
+      setNotice({ type: 'error', text: 'Não foi possível encerrar todas as sessões. Tente novamente.' });
+    } finally {
+      setRevokingSessions(false);
+    }
   };
 
   const handleExportLgpd = async () => {
@@ -570,6 +580,10 @@ export function AccountCenter({
       const res = await requestDeletionFn({
         data: { confirmation: 'EXCLUIR MINHA CONTA', reason: deleteReason },
       });
+      if (!res.ok) {
+        setNotice({ type: 'error', text: res.message });
+        return;
+      }
       setDeleteConfirm('');
       setDeleteReason('');
       setNotice({ type: 'success', text: res.message });
@@ -641,7 +655,12 @@ export function AccountCenter({
   const usageUnavailable = unavailable.includes('usage');
   const stripeAvailable = data.financial.stripeConfigured;
   const subStatus = SUB_STATUS_LABEL[data.profile.subscription_status] ?? SUB_STATUS_LABEL.inactive;
-  const isPaidPlan = data.profile.plan !== 'free' && SAAS_PLANS.some((p) => p.id === data.profile.plan);
+  // A plan name alone is not proof of a subscription: legacy/new accounts
+  // can have a default paid-plan ID without an active charge.
+  const subscriptionStatus = data.profile.subscription_status;
+  const isPaidPlan = SAAS_PLANS.some((p) => p.id === data.profile.plan) &&
+    ['active', 'trialing', 'past_due'].includes(subscriptionStatus);
+  const displayedPlanLabel = isPaidPlan ? (PLAN_LABEL[data.profile.plan] ?? data.profile.plan) : PLAN_LABEL.free;
   const currentPlan = SAAS_PLANS.find((p) => p.id === data.profile.plan) ?? SAAS_PLANS[0];
   const tokensRemainingExact = Math.max(
     0,
@@ -665,7 +684,7 @@ export function AccountCenter({
             <strong>{data.details.display_name || data.profile.full_name || 'Minha Conta'}</strong>
             <span>{data.user.email}</span>
             <span className="mt-1 inline-flex w-fit items-center gap-1 rounded-full bg-primary/15 px-2 py-0.5 text-[10px] font-semibold text-primary">
-              <Crown size={10} /> {PLAN_LABEL[data.profile.plan] ?? 'Gratuito / Avulso'} · {subStatus.label}
+              <Crown size={10} /> {displayedPlanLabel} · {subStatus.label}
             </span>
           </div>
         </div>
@@ -785,7 +804,7 @@ export function AccountCenter({
                 )}
                 <div>
                   <div className="ac-hero-badges">
-                    <span className="ds-badge ds-badge-info">{PLAN_LABEL[data.profile.plan] ?? data.profile.plan}</span>
+                    <span className="ds-badge ds-badge-info">{displayedPlanLabel}</span>
                     <span className={cn('ds-badge', subStatus.tone === 'success' ? 'ds-badge-success' : subStatus.tone === 'warning' ? 'ds-badge-warning' : subStatus.tone === 'neutral' ? 'ds-badge-info' : 'ds-badge-danger')}>
                       {subStatus.label}
                     </span>
@@ -1118,7 +1137,7 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <span className="ms-account-label">
-                    {isPaidPlan ? 'Assinatura ativa' : 'Conta avulsa (sem mensalidade)'}
+                    {isPaidPlan ? `Assinatura · ${subStatus.label}` : 'Conta avulsa (sem mensalidade)'}
                   </span>
                   <h3>{isPaidPlan ? `Plano ${currentPlan.name}` : 'Sem assinatura mensal ativa'}</h3>
                   <p>
@@ -1140,7 +1159,7 @@ export function AccountCenter({
                 <div className="ac-kpi">
                   <span className="ac-kpi-label">Status</span>
                   <strong className="ac-kpi-value" style={{ fontSize: 18 }}>
-                    {isPaidPlan ? subStatus.label : 'Avulso'}
+                    {isPaidPlan ? subStatus.label : subscriptionStatus === 'canceled' ? 'Cancelada' : 'Avulso'}
                   </strong>
                   <span className="ac-kpi-sub">
                     {!isPaidPlan
@@ -1190,7 +1209,7 @@ export function AccountCenter({
               </div>
               <div className="ac-plans-grid">
                 {SAAS_PLANS.map((plan) => {
-                  const isCurrent = plan.id === data.profile.plan;
+                  const isCurrent = isPaidPlan && plan.id === data.profile.plan;
                   const price = planInterval === 'year' ? plan.annualPriceBrl : plan.monthlyPriceBrl;
                   return (
                     <div key={plan.id} className={cn('ac-plan-card', plan.highlighted && 'is-featured', isCurrent && 'is-current')}>
@@ -1213,7 +1232,7 @@ export function AccountCenter({
                         disabled={isCurrent || upgradingPlanId !== null}
                         onClick={() => setMpRequest({ item: { kind: 'plan', planId: plan.id, interval: planInterval }, title: `Plano ${plan.name} (${planInterval === 'year' ? 'Anual' : 'Mensal'})`, amountBrl: planInterval === 'year' ? plan.annualPriceBrl * 12 : plan.monthlyPriceBrl })}
                       >
-                        {isCurrent ? 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo pagamento…' : `Assinar ${plan.name}`}
+                        {isCurrent ? subscriptionStatus === 'past_due' ? 'Pagamento pendente' : 'Plano atual' : upgradingPlanId === plan.id ? 'Abrindo pagamento…' : `Assinar ${plan.name}`}
                       </button>
                     </div>
                   );
@@ -1778,12 +1797,17 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Portabilidade e controle dos dados (LGPD)</h3>
-                  <p>Exporte uma cópia completa dos seus dados pessoais e histórico armazenados no Clauthor.</p>
+                  <p>Exporte os dados principais da conta, assinaturas, registros recentes de uso e chamados. Seus arquivos e projetos ficam em Meus projetos.</p>
                 </div>
                 <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={exportingData} onClick={() => void handleExportLgpd()}>
                   {exportingData ? <LoaderCircle size={13} className="ms-spinner" /> : <Download size={13} />}
                   Exportar meus dados (JSON)
                 </button>
+              </div>
+              <div className="ac-muted" style={{ marginTop: 12 }}>
+                {unavailable.includes('legal') ? 'Não foi possível consultar os aceites legais agora.' : data.legalAcceptances.length ? (
+                  <>Último aceite: {formatDate(data.legalAcceptances[0].accepted_at, true)} · Termos: {data.legalAcceptances[0].terms_version} · Privacidade: {data.legalAcceptances[0].privacy_version}</>
+                ) : 'Nenhum aceite legal registrado nesta consulta.'}
               </div>
               <div className="ac-inline-actions" style={{ marginTop: 12 }}>
                 <a href="/politica-privacidade" target="_blank" rel="noopener noreferrer" className="ds-btn ds-btn-ghost ds-btn-sm">

@@ -252,7 +252,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         .eq('user_id', userId).order('created_at', { ascending: false }).limit(100)),
       optionalQuery('support', () => admin().from('support_tickets').select('id, subject, message, status, priority, response, responded_at, created_at, updated_at')
         .eq('user_id', userId).order('created_at', { ascending: false }).limit(30)),
-      optionalQuery('legal', () => admin().from('legal_acceptances').select('id, document_type, document_version, accepted_at')
+      optionalQuery('legal', () => admin().from('legal_acceptances').select('terms_version, privacy_version, accepted_at')
         .eq('user_id', userId).order('accepted_at', { ascending: false }).limit(20)),
       optionalQuery('details', () => context.supabase.from('user_account_details' as never).select('*')
         .eq('user_id', userId).maybeSingle(), true),
@@ -622,7 +622,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
         tokens_limit: profile.tokens_limit,
         tokens_reserved: profile.tokens_reserved,
         credits: profile.credits,
-        cycle_started_at: profile?.cycle_started_at ?? profile?.created_at ?? null,
+        cycle_started_at: profile?.cycle_started_at ?? null,
         payment_provider: profile?.payment_provider ?? (stripeConfigured ? 'stripe' : null),
       },
       details,
@@ -699,7 +699,7 @@ export const updateAccountProfile = createServerFn({ method: 'POST' })
     const userId = context.userId;
     const admin = createServiceClient();
 
-    const { error: profileErr } = await admin
+    const { data: savedProfile, error: profileErr } = await admin
       .from('company_profiles')
       .update({
         full_name: data.full_name,
@@ -709,9 +709,9 @@ export const updateAccountProfile = createServerFn({ method: 'POST' })
         company_website: data.company_website || null,
         updated_at: new Date().toISOString(),
       })
-      .eq('id', userId);
+      .eq('id', userId).select('id').maybeSingle();
 
-    if (profileErr) {
+    if (profileErr || savedProfile?.id !== userId) {
       return { ok: false as const, message: 'Não foi possível salvar os dados principais do perfil.' };
     }
 
@@ -737,27 +737,30 @@ export const updateAccountProfile = createServerFn({ method: 'POST' })
       updated_at: new Date().toISOString(),
     };
 
-    // Save to dedicated table (if migrated) AND mirror into auth user_metadata for zero-downtime persistence
-    await admin
+    // The optional legacy table may be absent; metadata is its compatibility store.
+    // Do not report success when a real write fails, or overwrite unrelated metadata keys.
+    const detailsResult = await admin
       .from('user_account_details' as never)
-      .upsert(detailsPayload as never, { onConflict: 'user_id' })
-      .then(() => undefined, () => undefined);
+      .upsert(detailsPayload as never, { onConflict: 'user_id' });
+    const detailsErrorCode = (detailsResult.error as { code?: string } | null)?.code;
+    if (detailsResult.error && detailsErrorCode !== '42P01' && detailsErrorCode !== 'PGRST205') {
+      return { ok: false as const, message: 'Dados principais salvos, mas não foi possível salvar os dados complementares. Tente novamente.' };
+    }
 
-    const { data: existingAuth } = await admin.auth.admin.getUserById(userId);
-    const prevMeta = (existingAuth?.user?.user_metadata ?? {}) as Record<string, unknown>;
-    await admin.auth.admin.updateUserById(userId, {
-      user_metadata: {
-        ...prevMeta,
-        account_details: detailsPayload,
-      },
+    const { error: metadataError } = await admin.auth.admin.updateUserById(userId, {
+      user_metadata: { account_details: detailsPayload },
     });
+    if (metadataError) {
+      return { ok: false as const, message: 'Não foi possível confirmar a sincronização dos dados complementares. Tente novamente.' };
+    }
 
-    await admin.from('subscription_events').insert({
+    const { error: auditError } = await admin.from('subscription_events').insert({
       profile_id: userId,
       actor_id: userId,
       event: 'profile_updated',
       detail: 'Perfil e preferências atualizados pelo usuário.',
     });
+    if (auditError) console.warn('[account-center] profile history unavailable');
 
     return { ok: true as const };
   });
@@ -932,6 +935,11 @@ export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
       admin.from('subscription_events').select('*').eq('profile_id', userId),
     ]);
 
+    if (authRes.error || authRes.data?.user?.id !== userId || profileRes.error ||
+        subsRes.error || runsRes.error || ticketsRes.error || legalRes.error || eventsRes.error) {
+      throw new Error('account_export_unavailable');
+    }
+
     return {
       ok: true as const,
       exportedAt: new Date().toISOString(),
@@ -965,25 +973,28 @@ export const requestAccountDeletionLgpd = createServerFn({ method: 'POST' })
     const userId = context.userId;
     const admin = createServiceClient();
 
-    await Promise.all([
-      admin.from('support_tickets').insert({
-        user_id: userId,
-        subject: '[LGPD] Solicitação de exclusão de conta',
-        message: `O usuário confirmou a solicitação de exclusão definitiva da conta.${data.reason ? `\nMotivo: ${data.reason}` : ''}`,
-        priority: 'high',
-        status: 'open',
-      }),
-      admin.from('subscription_events').insert({
-        profile_id: userId,
-        actor_id: userId,
-        event: 'lgpd_deletion_requested',
-        detail: 'Solicitação de exclusão de conta registrada conforme LGPD.',
-      }),
-    ]);
+    const { data: ticket, error: ticketError } = await admin.from('support_tickets').insert({
+      user_id: userId,
+      subject: '[LGPD] Solicitação de exclusão de conta',
+      message: `O usuário confirmou a solicitação de exclusão definitiva da conta.${data.reason ? `\nMotivo: ${data.reason}` : ''}`,
+      priority: 'high',
+      status: 'open',
+    }).select('id').single();
+    if (ticketError || !ticket) {
+      return { ok: false as const, message: 'Não foi possível registrar a solicitação de exclusão. Tente novamente.' };
+    }
+
+    const { error: auditError } = await admin.from('subscription_events').insert({
+      profile_id: userId,
+      actor_id: userId,
+      event: 'lgpd_deletion_requested',
+      detail: 'Solicitação de exclusão de conta registrada conforme LGPD.',
+    });
+    if (auditError) console.warn('[account-center] deletion history unavailable');
 
     return {
       ok: true as const,
-      message: 'Solicitação LGPD registrada com prioridade alta. Nossa equipe concluirá a exclusão e confirmará por e-mail em até 48h úteis.',
+      message: 'Solicitação LGPD registrada com prioridade alta. Acompanhe o chamado na aba Suporte; a exclusão não é imediata.',
     };
   });
 

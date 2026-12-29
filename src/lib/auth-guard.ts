@@ -25,7 +25,7 @@ const AUTH_CACHE_TTL_MS = 60_000;
 
 if (typeof window !== 'undefined') {
   supabase.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT' || event === 'USER_UPDATED') {
+    if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
       cachedAuth = null;
     }
   });
@@ -54,10 +54,14 @@ export async function resolveAuth(): Promise<AuthResult> {
     .eq('id', userId)
     .maybeSingle();
 
+  // The profile column is a mirror, not the authority for admin privileges.
+  const roleCheck = profile?.role === 'admin'
+    ? await supabase.rpc('has_role', { _user_id: userId, _role: 'admin' })
+    : null;
   const result: AuthResult = {
     state: 'authenticated',
     userId,
-    role: (profile?.role as UserRole) ?? 'member',
+    role: roleCheck?.data === true && !roleCheck.error ? 'admin' : 'member',
     onboardingCompleted: profile?.onboarding_completed ?? null,
   };
   cachedAuth = { result, ts: Date.now() };
@@ -93,10 +97,19 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | 'optional' | null 
 
   useEffect(() => {
     let cancelled = false;
+    let requestVersion = 0;
+    let refreshTimer: ReturnType<typeof setTimeout> | undefined;
 
     const syncAuth = async () => {
-      const result = await resolveAuth();
-      if (cancelled) return;
+      const version = ++requestVersion;
+      let result: AuthResult;
+      try {
+        result = await resolveAuth();
+      } catch {
+        if (!cancelled && version === requestVersion) setAuth(EMPTY_AUTH);
+        return;
+      }
+      if (cancelled || version !== requestVersion) return;
 
       if (result.state === 'unauthenticated') {
         setAuth(result);
@@ -116,16 +129,24 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | 'optional' | null 
 
     void syncAuth();
 
-    const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+    const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
       if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
         cachedAuth = null;
-        void syncAuth();
+        // Invalidate previous in-flight requests immediately on a session change.
+        ++requestVersion;
+        if (event === 'SIGNED_OUT' || event === 'SIGNED_IN') {
+          setAuth(current => session?.user.id === current.userId ? current : EMPTY_AUTH);
+        }
+        clearTimeout(refreshTimer);
+        // Supabase auth events run under its session lock: do not fetch inside the callback.
+        refreshTimer = setTimeout(() => { void syncAuth(); }, 0);
       }
     });
 
     return () => {
       cancelled = true;
+      clearTimeout(refreshTimer);
       listener.subscription.unsubscribe();
     };
   }, [router, requiredRole]);

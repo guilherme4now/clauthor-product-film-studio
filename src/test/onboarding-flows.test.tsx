@@ -25,6 +25,7 @@ import { UnifiedStudioChat } from "@/components/studio/unified-studio-chat";
 vi.mock("@/lib/supabase", () => ({
   supabase: {
     auth: {
+      updateUser: vi.fn().mockResolvedValue({ data: {}, error: null }),
       signUp: vi.fn().mockResolvedValue({
         data: { user: { id: "user-123" }, session: { access_token: "tok" } },
         error: null,
@@ -176,6 +177,19 @@ describe("Clauthor Unified Onboarding & Conversion Flows", () => {
     })));
     expect(await screen.findByText(/Confirme o link enviado ao seu e-mail para continuar neste álbum/i)).toBeInTheDocument();
     expect(onSuccess).not.toHaveBeenCalled();
+  });
+
+  it("does not overwrite an existing account cloud snapshot during quick login", async () => {
+    appendUnifiedConversation("user", "Rascunho anterior deste navegador");
+    vi.mocked(supabase.auth.updateUser).mockClear();
+    const onSuccess = vi.fn();
+    render(<QuickAccountModal open source="album" publicAlbum={{ slug: "pets-natal", albumId: "album-natal-pets" }} onClose={vi.fn()} onSuccess={onSuccess} />);
+    fireEvent.click(screen.getByRole("button", { name: "Já tenho uma conta" }));
+    fireEvent.change(screen.getByPlaceholderText("voce@suaempresa.com"), { target: { value: "teste@example.invalid" } });
+    fireEvent.change(screen.getByPlaceholderText("Mínimo de 6 caracteres"), { target: { value: "test-only-123" } });
+    fireEvent.click(screen.getByRole("button", { name: "Entrar e continuar" }));
+    await waitFor(() => expect(onSuccess).toHaveBeenCalledWith(expect.objectContaining({ mode: "login" })));
+    expect(supabase.auth.updateUser).not.toHaveBeenCalled();
   });
 
   it("UnifiedStudioChat persists messages into unified session for seamless dashboard continuity", () => {

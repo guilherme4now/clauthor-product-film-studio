@@ -37,7 +37,7 @@ vi.mock('@/components/theme-toggle', () => ({ ThemeToggle: () => null }));
 vi.mock('@/lib/supabase', () => ({ supabase: {} }));
 
 const clientFns = new Map<Function, Function>();
-import { getAccountCenterOverview } from '@/lib/account/account-center.functions';
+import { getAccountCenterOverview, updateAccountProfile, requestAccountDeletionLgpd, exportPersonalDataLgpd } from '@/lib/account/account-center.functions';
 import { AccountCenter } from '@/components/space/account-center';
 
 const userId = 'user-account-test';
@@ -65,6 +65,10 @@ function tableResult(result: DbResult | Error) {
   const resolve = () => result instanceof Error ? Promise.reject(result) : Promise.resolve(result);
   const builder = {
     select: vi.fn(() => builder),
+    update: vi.fn(() => builder),
+    upsert: vi.fn(() => builder),
+    insert: vi.fn(() => builder),
+    single: vi.fn(resolve),
     eq: vi.fn(() => builder),
     order: vi.fn(() => builder),
     limit: vi.fn(() => builder),
@@ -97,7 +101,7 @@ function makeContext(options: { profileResult?: DbResult; identity?: string; det
 
 const overview = (context: unknown) => (getAccountCenterOverview as unknown as (args: { context: unknown }) => ReturnType<typeof getAccountCenterOverview>)({ context });
 
-function renderAccount(initialTab: 'overview' | 'profile' | 'billing' = 'profile') {
+function renderAccount(initialTab: 'overview' | 'profile' | 'billing' | 'subscription' | 'privacy' = 'profile') {
   return render(<AccountCenter initialTab={initialTab} checkoutFeedback={null}
     buyingPackId={null} buyingCreditPackId={null}
     onBuyTokenPack={vi.fn()} onBuyVideoCreditPack={vi.fn()}
@@ -205,4 +209,95 @@ describe('Minha Conta – recovery without changing the wallet', () => {
     await waitFor(() => expect(screen.getByText('Brand Kit de user-account-test')).toBeInTheDocument());
     expect(screen.getByRole('button', { name: 'Salvar alterações' })).toBeEnabled();
   });
+
+  it('loads the actual legal acceptance schema without requesting nonexistent document columns', async () => {
+    const { context } = makeContext();
+    const legal = tableResult({ data: [{ terms_version: 'terms-v1', privacy_version: 'privacy-v1', accepted_at: profile.created_at }], error: null });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn((name) => name === 'legal_acceptances' ? legal : tableResult({ data: [], error: null })) });
+    const result = await overview(context);
+    expect(legal.select).toHaveBeenCalledWith('terms_version, privacy_version, accepted_at');
+    expect(legal.eq).toHaveBeenCalledWith('user_id', userId);
+    expect(result.legalAcceptances).toEqual([{ terms_version: 'terms-v1', privacy_version: 'privacy-v1', accepted_at: profile.created_at }]);
+    expect(result.unavailableSections).not.toContain('legal');
+  });
+
+  it.each(['inactive', 'none', 'canceled'])('does not disguise %s as an active Essencial subscription or block its purchase', async (status) => {
+    makeContext({ profileResult: { data: { ...profile, plan: 'essential', subscription_status: status }, error: null } });
+    renderAccount('subscription');
+    expect(await screen.findByRole('heading', { name: 'Sem assinatura mensal ativa' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Assinar Essencial' })).toBeEnabled();
+    expect(screen.queryByRole('button', { name: 'Plano atual' })).not.toBeInTheDocument();
+  });
+
+  it.each(['active', 'trialing', 'past_due'])('prevents starting a duplicate %s subscription on the same plan', async (status) => {
+    makeContext({ profileResult: { data: { ...profile, plan: 'essential', subscription_status: status }, error: null } });
+    renderAccount('subscription');
+    expect(await screen.findByRole('heading', { name: 'Plano Essencial' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: status === 'past_due' ? 'Pagamento pendente' : 'Plano atual' })).toBeDisabled();
+    expect(screen.queryByRole('button', { name: 'Assinar Essencial' })).not.toBeInTheDocument();
+  });
+
+  it('does not claim a profile save when no authenticated owner row was updated', async () => {
+    const { context } = makeContext();
+    const missingProfile = tableResult({ data: null, error: null });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn(() => missingProfile) });
+    const save = updateAccountProfile as unknown as (x: unknown) => Promise<{ ok: boolean }>;
+    expect(await save({ data: { full_name: 'Cliente' }, context })).toMatchObject({ ok: false });
+    expect(missingProfile.eq).toHaveBeenCalledWith('id', userId);
+  });
+
+  it('does not report success when complementary data persistence fails', async () => {
+    const { context } = makeContext();
+    const primary = tableResult({ data: { id: userId }, error: null });
+    const details = tableResult({ data: null, error: { code: 'transient' } });
+    const updateUserById = vi.fn();
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn((name) => name === 'company_profiles' ? primary : details), auth: { admin: { updateUserById } } });
+    const save = updateAccountProfile as unknown as (x: unknown) => Promise<{ ok: boolean }>;
+    expect(await save({ data: { full_name: 'Cliente' }, context })).toMatchObject({ ok: false });
+    expect(updateUserById).not.toHaveBeenCalled();
+  });
+
+  it('uses the existing metadata fallback only for a missing optional account details table', async () => {
+    const { context } = makeContext();
+    const primary = tableResult({ data: { id: userId }, error: null });
+    const details = tableResult({ data: null, error: { code: 'PGRST205' } });
+    const audit = tableResult({ data: null, error: null });
+    const updateUserById = vi.fn(async () => ({ error: null }));
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn((name) => name === 'company_profiles' ? primary : name === 'user_account_details' ? details : audit),
+      auth: { admin: { updateUserById } },
+    });
+    const save = updateAccountProfile as unknown as (x: unknown) => Promise<{ ok: boolean }>;
+    expect(await save({ data: { full_name: 'Cliente' }, context })).toMatchObject({ ok: true });
+    expect(updateUserById).toHaveBeenCalledWith(userId, { user_metadata: { account_details: expect.objectContaining({ user_id: userId }) } });
+    updateUserById.mockResolvedValueOnce({ error: { message: 'write failed' } } as never);
+    expect(await save({ data: { full_name: 'Cliente' }, context })).toMatchObject({ ok: false });
+  });
+
+  it('confirms LGPD request only after the support ticket exists', async () => {
+    const { context } = makeContext();
+    const failed = tableResult({ data: null, error: { code: 'transient' } });
+    const audit = tableResult({ data: null, error: null });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn((name) => name === 'support_tickets' ? failed : audit) });
+    const request = requestAccountDeletionLgpd as unknown as (x: unknown) => Promise<{ ok: boolean }>;
+    expect(await request({ data: { confirmation: 'EXCLUIR MINHA CONTA' }, context })).toMatchObject({ ok: false });
+    expect(audit.insert).not.toHaveBeenCalled();
+    const confirmed = tableResult({ data: { id: 'ticket-test' }, error: null });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn((name) => name === 'support_tickets' ? confirmed : audit) });
+    expect(await request({ data: { confirmation: 'EXCLUIR MINHA CONTA' }, context })).toMatchObject({ ok: true });
+    expect(confirmed.insert).toHaveBeenCalledWith(expect.objectContaining({ user_id: userId }));
+  });
+
+  it('does not mark an incomplete export as successfully retrieved', async () => {
+    const { context } = makeContext();
+    const empty = tableResult({ data: [], error: null });
+    const failed = tableResult({ data: null, error: { code: 'transient' } });
+    mocks.createServiceClient.mockReturnValue({
+      from: vi.fn((name) => name === 'legal_acceptances' ? failed : empty),
+      auth: { admin: { getUserById: vi.fn(async () => ({ data: { user: { id: userId } }, error: null })) } },
+    });
+    const exportData = exportPersonalDataLgpd as unknown as (x: unknown) => Promise<unknown>;
+    await expect(exportData({ context })).rejects.toThrow('account_export_unavailable');
+  });
+
 });

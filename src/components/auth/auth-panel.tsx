@@ -1,6 +1,6 @@
 import '@/styles/workspace.css';
 import Image from '@/lib/next-compat/image';
-import { FormEvent, useCallback, useEffect, useState } from 'react';
+import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { ArrowRight, ChevronLeft, Eye, EyeOff, Loader2, LockKeyhole, MessageCircle } from 'lucide-react';
 import { useRouter } from '@/lib/next-compat/navigation';
@@ -70,6 +70,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
   const [successMessage, setSuccessMessage] = useState('');
   const [userId, setUserId] = useState('');
   const [resetMode, setResetMode] = useState(isResetMode);
+  const recoveryRequested = useRef(isResetMode());
   const [forgotMode, setForgotMode] = useState(false);
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [form, setForm] = useState({ email: '', password: '', phone: '', fullName: '', companyName: '', companySegment: '', companySize: '', goals: [] as string[], tools: [] as string[], priorityProblem: '' });
@@ -119,6 +120,11 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       const id = sessionData.session.user.id;
       if (!mounted) return;
       setUserId(id);
+      if (recoveryRequested.current || isResetMode()) {
+        setResetMode(true);
+        setLoading(false);
+        return;
+      }
       if (onAuthenticated) {
         onAuthenticated();
         return;
@@ -134,6 +140,12 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
     });
 
     const { data: listener } = supabase.auth.onAuthStateChange((event) => {
+      if (event === 'PASSWORD_RECOVERY' && mounted) {
+        recoveryRequested.current = true;
+        setResetMode(true);
+        setLoading(false);
+        return;
+      }
       if (event === 'SIGNED_OUT' && mounted) {
         setUserId('');
         setStep(1);
@@ -281,8 +293,8 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
     setSaving(true);
     setErrorMessage('');
     setSuccessMessage('');
-    if (!form.password || form.password.length < 6) {
-      setErrorMessage('Digite uma senha com pelo menos 6 caracteres.');
+    if (!form.password || form.password.length < 8) {
+      setErrorMessage('Digite uma senha com pelo menos 8 caracteres.');
       setSaving(false);
       return;
     }
@@ -388,8 +400,8 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                       type={showPassword ? 'text' : 'password'}
                       value={form.password}
                       onChange={(event) => updateField('password', event.target.value)}
-                      placeholder="Mínimo de 6 caracteres"
-                      minLength={6}
+                      placeholder="Mínimo de 8 caracteres"
+                      minLength={8}
                       required
                       autoComplete="new-password"
                       className="w-full rounded-xl border border-white/12 bg-white/[0.04] px-3.5 py-2.5 pr-10 text-sm text-white placeholder:text-white/35 focus:border-white/35 focus:outline-none"
@@ -417,8 +429,10 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
                   type="button"
                   className="inline-flex w-full items-center justify-center gap-1 text-xs text-white/55 hover:text-white"
                   onClick={() => {
+                    recoveryRequested.current = false;
                     setResetMode(false);
                     setMode('login');
+                    router.replace('/login');
                   }}
                 >
                   <ChevronLeft size={14} /> Voltar para o login
