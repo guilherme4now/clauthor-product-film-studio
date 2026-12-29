@@ -131,7 +131,7 @@ export const BRANDING_SEGMENT_GROUPS = [
     ['cross-training','Cross training','barras, caixas, treino funcional','Aulas, Programação, Agenda'],
     ['pilates','Pilates','reformer, exercícios, estúdio','Aulas, Avaliação, Agenda'],
     ['yoga','Yoga','tapetes, luz natural, posturas','Aulas, Práticas, Agenda'],
-    ['escola-futebol','Escolas de futebol','campo, bola, treino coletivo','Turmas, Treinos, Matrículas'],
+    ['escola-futebol','Escolas de futebol','campo, bola, treino coletivo','Turmas, Treinos, Matrículas','escola de futebol, escolinha de futebol'],
     ['artes-marciais','Artes marciais','tatame, uniformes, treino','Modalidades, Turmas, Matrículas'],
     ['beach-tennis','Beach tennis','quadra de areia, raquetes, rede','Aulas, Quadras, Reservas'],
     ['padel','Clubes de padel','quadra de vidro, raquetas de padel, bola, movimento esportivo','Quadras, Aulas, Reservas','padel, pádel, clube de padel'],

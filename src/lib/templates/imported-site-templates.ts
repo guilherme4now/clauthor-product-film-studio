@@ -1,5 +1,9 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'colegio-horizonte', name: 'Colégio Horizonte', label: 'Escola particular, ensino e matrículas', segment: 'escola', pages: 1, origin: 'clauthor', premium: true },
+  { id: 'casa-levante', name: 'Casa Levante', label: 'Restaurante árabe e cozinha libanesa', segment: 'restaurante-arabe', pages: 1, origin: 'clauthor', premium: true },
+  { id: 'casa-milpa', name: 'Casa Milpa', label: 'Restaurante mexicano e culinária mexicana', segment: 'restaurante-mexicano', pages: 1, origin: 'clauthor', premium: true },
+  { id: 'clinica-essencial', name: 'Clínica Essencial', label: 'Clínicas médicas, saúde e atendimento', segment: 'clinica', pages: 1, origin: 'clauthor', premium: true },
   { id: 'onda-one', name: 'Onda One', label: 'Fones de ouvido e equipamentos de áudio', segment: 'audio', pages: 1, origin: 'clauthor' },
   { id: 'prisma-flux', name: 'Prisma Flux', label: 'Agência digital, Web3 e UI/UX', segment: 'design-digital', pages: 1, origin: 'clauthor' },
   { id: 'quadra-nove', name: 'Quadra Nove', label: 'Clube de padel e esportes de raquete', segment: 'padel', pages: 1, origin: 'clauthor' },

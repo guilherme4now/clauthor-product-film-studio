@@ -79,7 +79,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         if (segmentContext && contextualMatch.kind !== 'none') {
           return Number(contextualMatch.templates.includes(b)) - Number(contextualMatch.templates.includes(a));
         }
-        return Number("collection" in b) - Number("collection" in a);
+        return Number("premium" in b) - Number("premium" in a) || Number("collection" in b) - Number("collection" in a);
       });
     return ranked.filter(template => !category || template.id === category || template.segment === category);
   }, [segmentContext, category, query, catalogMatch, contextualMatch]);
@@ -87,9 +87,9 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const adaptationTarget = selected && activeMatch.kind === 'adaptation' && activeMatch.templates.includes(selected)
     ? activeMatch.target ?? undefined : undefined;
   const sourceUrl = selected ? importedSiteSourceUrl(selected.id) : null;
-  const open = (template: ImportedSiteTemplate) => {
+  const open = (template: ImportedSiteTemplate, startEditing = false) => {
     setMobile(false);
-    setEditing(false);
+    setEditing(startEditing);
     setStartPublish(false);
     setRevision(0);
     setSelected(template);
@@ -153,8 +153,8 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           <p className="mt-1 text-sm text-zinc-400">{inChat ? <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos gratuitos · Hospedagem R$ 10/30 dias</> : <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar. Hospede um site por R$ 10,00 a cada 30 dias.</>}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Buscar sites…" value={query} onChange={e=>{setCategory('');setQuery(e.target.value);}}
-            className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-sm text-white placeholder:text-zinc-500 sm:max-w-48" />
+          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Ex.: escola, restaurante árabe…" value={query} onChange={e=>{setCategory('');setQuery(e.target.value);}}
+            className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-sm text-white placeholder:text-zinc-500 sm:max-w-64" />
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
         <select id="imported-site-segment" className="min-h-11 max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => {setQuery('');setCategory(e.target.value);}}>
           <option value="">Todos os segmentos</option>
@@ -180,7 +180,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
                 <p className="truncate text-sm font-semibold text-white">{template.name}</p>
                 <p className="mt-1 text-xs text-zinc-400">{template.label} · {template.pages} {template.pages===1?'página':'páginas'}</p>
               </div>
-              <button type="button" onClick={() => open(template)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10">{activeMatch.kind==='adaptation' && activeMatch.templates.includes(template) ? <>Ver base <ArrowRight size={13}/></> : inChat ? <>Ver prévia <ArrowRight size={13}/></> : <>Ver site <ArrowUpRight size={13}/></>}</button>
+              <button type="button" aria-label={`Usar modelo ${template.name}`} onClick={() => open(template, true)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">Usar modelo <ArrowRight size={13}/></button>
             </div>
           </article>
         ))}

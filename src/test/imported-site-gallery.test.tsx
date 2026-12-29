@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all seventy-nine bundled websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(79);
+  it('ships all eighty-three bundled websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(83);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -72,7 +72,7 @@ describe('locally hosted original site templates', () => {
       'bicho-bom':'nunito','navalha':'cormorant-garamond','linha':'barlow-condensed','patinhas':'nunito','viva-pet':'manrope',
     };
     const root='public/site-models/';
-    const original=IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t && !('collection' in t));
+    const original=IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t && !('collection' in t) && !('premium' in t));
     expect(Object.keys(families).sort()).toEqual(original.map(t=>t.id).sort());
     for(const [id,font] of Object.entries(families)){
       for(const page of readdirSync(root+id).filter(p=>p.endsWith('.html'))){
@@ -92,7 +92,7 @@ describe('locally hosted original site templates', () => {
     expect(directions).toContain('.quadra .mv-hero-photo');
     expect(directions).toContain('prefers-reduced-motion:reduce');
   });
-  it('shows the 27 campaign and editorial designs first and keeps the previous catalog intact',()=>{
+  it('shows premium models then the 27 campaign and editorial designs and keeps the previous catalog intact',()=>{
     const models=VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'collection' in t);
     expect(models).toHaveLength(27);
     const families=new Set<string>();
@@ -108,7 +108,7 @@ describe('locally hosted original site templates', () => {
       expect(doc.body.textContent).toContain('Demonstração');
     }
     render(<ImportedSiteGallery pageHeading/>);
-    expect(screen.getAllByTitle(/^Miniatura de /).slice(0,27).map(el=>el.getAttribute('title'))).toEqual(models.map(m=>'Miniatura de '+m.name));
+    expect(screen.getAllByTitle(/^Miniatura de /).slice(4,31).map(el=>el.getAttribute('title'))).toEqual(models.map(m=>'Miniatura de '+m.name));
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'biciclet'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'relojoaria'}});
@@ -167,12 +167,12 @@ describe('locally hosted original site templates', () => {
   it('retires exactly the requested 17 models from both public and Brand discovery', () => {
     const ids=['marigold','northgate','syllabus','shortlist','locale','pressroom','caseworth','openhands','tavola','havenhomes','meridian','commerce','lantern','stratos','northmark','atelier','drafthouse'];
     expect([...RETIRED_SITE_MODEL_IDS].sort()).toEqual(ids.sort());
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(62);
-    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(56);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES).toHaveLength(66);
+    expect(VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t)).toHaveLength(60);
     for(const props of [{pageHeading:true},{segmentContext:'Restaurantes'}]){
       const result=render(<ImportedSiteGallery {...props}/>);
-      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(62);
-      expect(screen.getByText(/62 modelos HTML gratuitos/)).toBeTruthy();
+      expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(66);
+      expect(screen.getByText(/66 modelos HTML gratuitos/)).toBeTruthy();
       // Read the rendered options and thumbnails once per catalog. Repeated
       // accessibility-tree scans over dozens of iframes time out on busy CI runners.
       const miniatureTitles=new Set(screen.getAllByTitle(/^Miniatura de /).map(element=>element.getAttribute('title')));
@@ -190,7 +190,7 @@ describe('locally hosted original site templates', () => {
 
   it('shows local real miniatures, filters, opens a sandboxed full original site and supports mobile', () => {
     render(<ImportedSiteGallery/>);
-    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(62);
+    expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(66);
     fireEvent.change(screen.getByLabelText('Filtrar segmento'), {target:{value:'liftoff'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(1);
     fireEvent.click(screen.getByRole('button', {name:'Abrir site Liftoff'}));

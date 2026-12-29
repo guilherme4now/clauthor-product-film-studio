@@ -22,6 +22,7 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "gastronomia-showcase.css",
     "luxury-showcase.css",
     "motion-showcase.css",
+    "premium-sites.css",
     "preview-base.css",
     "preview-base.js",
     "reference-direction.css",
@@ -29,6 +30,10 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "segment-showcase.css",
     "segment-specialty.css"
   ],
+  "colegio-horizonte": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/atividades.webp", "img/hero.webp", "img/projetos.webp", "index.html"],
+  "casa-levante": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/hero.webp", "index.html"],
+  "casa-milpa": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/hero.webp", "index.html"],
+  "clinica-essencial": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/hero.webp", "index.html"],
   "cacau-dourado": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/detail.webp", "img/hero.webp", "img/story.webp", "index.html"],
   "croca-club": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/detail.webp", "img/hero.webp", "img/story.webp", "index.html"],
   "brisa-botanical": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/detail.webp", "img/hero.webp", "img/story.webp", "index.html"],

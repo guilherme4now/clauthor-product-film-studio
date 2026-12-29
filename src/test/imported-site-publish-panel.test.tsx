@@ -22,6 +22,15 @@ const props={template,draft:{...initialSiteDraft(),name:'Restaurante A'},onDraft
 beforeEach(()=>{vi.clearAllMocks();mocked.addonActive=true;mocked.session.mockResolvedValue({data:{session:{user:{id:'cliente'}}}});mocked.access.mockResolvedValue({access:'purchase_required',sites:[]});});
 afterEach(()=>{cleanup();sessionStorage.clear();});
 describe('jornada de publicação do usuário',()=>{
+  it('explains separate domain registration and prevents charging during payment review',async()=>{
+    mocked.access.mockResolvedValue({access:'review',sites:[]});
+    render(<ImportedSitePublishPanel {...props}/>);
+    expect(screen.getByRole('link',{name:'Consultar ou registrar .com.br'}).getAttribute('href')).toBe('https://registro.br/');
+    await screen.findByText(/Seu pagamento precisa de conferência/);
+    expect(screen.queryByRole('button',{name:'Pagar com Pix'})).toBeNull();
+    expect(screen.queryByRole('button',{name:'Pagar com cartão'})).toBeNull();
+    expect(mocked.start).not.toHaveBeenCalled();
+  });
   it('continues the selected model after login without charging a guest',async()=>{
     mocked.session.mockResolvedValue({data:{session:null}});
     render(<ImportedSitePublishPanel {...props}/>);

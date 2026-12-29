@@ -3,7 +3,7 @@ import { matchSiteCatalog } from './site-catalog-match';
 import { extractSiteCatalogQuery } from './site-chat-intent';
 
 describe('semantic site catalog', () => {
-  it.each(['restaurante árabe','restaurante arabé','restaurante mexicano','restaurante indiano','restaurante vegetariano','culinária libanesa'])('offers restaurant structures for %s without unrelated cuisines', (brief) => {
+  it.each(['restaurante indiano','restaurante vegetariano'])('offers restaurant structures for %s without unrelated cuisines', (brief) => {
     const result = matchSiteCatalog(brief);
     expect(result.kind).toBe('adaptation');
     expect(result.templates.map(t => t.id)).toEqual(['mesa-de-brasa','sal-e-ambar']);
@@ -13,13 +13,15 @@ describe('semantic site catalog', () => {
     expect(matchSiteCatalog('pizzaria').templates.map(t => t.id)).toEqual(['fatia-e-fogo']);
     expect(matchSiteCatalog('escola de idiomas').templates.map(t => t.id)).toEqual(['fala-mundo']);
   });
-  it('labels a school layout as an adaptation, not a regular-school model', () => {
-    expect(matchSiteCatalog('escola')).toMatchObject({kind:'adaptation',templates:[{id:'fala-mundo'}]});
+  it('prefers original premium sites for the new specialties', () => {
+    for (const [query,id] of [['escola','colegio-horizonte'],['restaurante árabe','casa-levante'],['restaurante arabé','casa-levante'],['culinária libanesa','casa-levante'],['restaurante mexicano','casa-milpa'],['clinica','clinica-essencial']]) {
+      expect(matchSiteCatalog(query)).toMatchObject({kind:'exact',templates:[{id}]});
+    }
   });
   it('reuses structures for other sectors and does not show unrelated models', () => {
     expect(matchSiteCatalog('confeitaria').templates.map(t => t.segment)).toContain('padaria');
     expect(matchSiteCatalog('escola de futebol')).toMatchObject({kind:'adaptation'});
-    expect(matchSiteCatalog('psicologia').templates).toEqual([]);
+    expect(matchSiteCatalog('psicologia')).toMatchObject({kind:'adaptation',templates:[{id:'clinica-essencial'}]});
     expect(matchSiteCatalog('naoexiste').templates).toEqual([]);
   });
   it('preserves direct template and substring searches', () => {

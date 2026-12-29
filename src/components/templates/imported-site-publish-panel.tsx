@@ -76,6 +76,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
     catch{setError('Não foi possível copiar. Selecione o valor e copie manualmente.');}
   };
   const start=(method:'pix'|'checkout')=>run('Preparando Mercado Pago…',async()=>{
+    if(access!=='purchase_required'||payment||checkout)throw new Error('Confira o pagamento existente antes de iniciar outro.');
     importedPublishSchema.parse({templateId:template.id,draft:{...draft,name:draft.name.trim()||template.name}});
     if(!onSaveDraft())throw new Error('Salve seu trabalho antes de iniciar o pagamento.');
     const res=await startPayment({data:{item:{kind:'ecosystem_addon',packId:BASIC_SITE_HOSTING.id},method,returnOrigin:window.location.origin}});
@@ -124,12 +125,16 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   });
   const loginHref='/login?modelo='+encodeURIComponent(template.id);
   return <div className="space-y-3 text-xs text-zinc-300">
-    <h3 className="text-sm font-semibold text-white">Crie seu site grátis</h3>
-    <p>Edite seu modelo sem pagar. Hospedagem de um site: <strong>R$ 10,00 por 30 dias.</strong></p>
+    <h3 className="text-base font-semibold text-white">Coloque seu site no ar</h3>
+    <div className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
+      <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Criação do site</p><p className="text-zinc-400">Edite e baixe o HTML</p></div><span className="font-semibold text-emerald-300">Grátis</span></div>
+      <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Hospedagem</p><p className="text-zinc-400">Endereço do Clauthor · 30 dias</p></div><span className="whitespace-nowrap font-semibold text-white">R$ 10,00</span></div>
+      <div className="space-y-2 py-3"><p className="font-semibold text-white">Domínio próprio (opcional)</p><p className="text-zinc-400">Registro separado, em seu nome. A conexão e o HTTPS do domínio próprio ainda não estão ativos no Clauthor.</p><a className={secondary+' min-h-11 w-full'} href="https://registro.br/" target="_blank" rel="noopener noreferrer">Consultar ou registrar .com.br <ExternalLink size={13}/></a></div>
+    </div>
     {user===undefined?<p>Verificando sua conta…</p>:user===null?<><p>Entre ou crie sua conta para publicar. Seu modelo continuará editável.</p><a href={loginHref} onClick={e=>{if(!onSaveDraft()){e.preventDefault();setError('Salve ou baixe seu trabalho antes de entrar.');}}} className={primary}>Entrar para publicar</a></>:<>
       {access===null&&<button className={secondary} disabled={!!busy} onClick={()=>void refresh()}>Verificar acesso</button>}
       {access==='review'&&<div className="rounded-lg bg-amber-500/10 p-3 text-amber-200">Seu pagamento precisa de conferência. Não faça uma nova cobrança. <button className="mt-2 underline" onClick={()=>void refresh()}>Atualizar situação</button></div>}
-      {(access==='purchase_required'||payment||checkout)&&<div className="space-y-3 rounded-xl border border-white/10 p-3">
+      {access!=='review'&&(access==='purchase_required'||payment||checkout)&&<div className="space-y-3 rounded-xl border border-white/10 p-3">
         <div><strong className="text-lg text-white">{currency}{addon?.billingCycle==='monthly' ? <span className="text-xs font-normal text-zinc-400">/mês</span> : null}</strong><p>Hospedagem de um site por 30 dias no endereço do Clauthor. Renovação manual, sem CRM, créditos de IA ou registro de domínio.</p></div>
         {payment?<div className="space-y-2">
           {payment.qrCodeBase64&&<img className="mx-auto w-40 rounded-lg bg-white p-2" alt="QR Code Pix" src={'data:image/png;base64,'+payment.qrCodeBase64}/>}

@@ -26,7 +26,7 @@ const compatibleBases: Partial<Record<BrandingSegmentId, readonly string[]>> = {
   confeitaria: ['padaria'],
   sorveteria: ['acai'],
   escola: ['idiomas'],
-  'escola-infantil': ['idiomas', 'escola'],
+  'escola-infantil': ['escola', 'idiomas'],
   universidade: ['escola', 'idiomas'],
   'escola-musica': ['idiomas'],
   'escola-danca': ['idiomas'],
