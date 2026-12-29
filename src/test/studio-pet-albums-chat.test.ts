@@ -157,6 +157,9 @@ describe('Álbum de Pets (Gato & Cachorro) + Catálogo Admin de Álbuns', () => 
     expect(detectPetAlbumIntent('Colocar meu cachorro nessa foto de Natal')).toBe(true);
     expect(detectInfluencerIntent('Quero uma foto de um influencer com meu produto')).toBe(true);
     expect(detectInfluencerIntent('Quero um vídeo de influencer')).toBe(true);
+    expect(detectInfluencerIntent('Faz uma influencer')).toBe(true);
+    expect(detectInfluencerIntent('Quanto custa criar uma influencer?')).toBe(false);
+    expect(detectInfluencerIntent('Não faz uma influencer')).toBe(false);
     expect(detectReelsStudioIntent('Quero criar Reels 9:16')).toBe(true);
     expect(detectStudioAlbumIntent('Quero o álbum de Natal para meu produto')).toBe(true);
 

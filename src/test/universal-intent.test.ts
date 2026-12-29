@@ -95,3 +95,28 @@ describe('safe conversational routing', () => {
     expect(detectUniversalIntent('Crie um álbum de 15 postagens de Natal para meu cachorro').kind).toBe('album');
   });
 });
+
+describe('chat as a natural-language creation launcher', () => {
+  it.each(['Faz uma marca para meu restaurante árabe', 'Quero fazer uma marca de sushi', 'Crie minha marca para um SaaS', 'Cria uma marca de roupas'])('routes informal brand briefs: %s', text => {
+    expect(detectBrandChatActions(text)).toContain('new_brand');
+    expect(isBareNewBrandCommand(text)).toBe(false);
+  });
+  it.each(['Faz uma marca nova', 'Crie minha marca inteira', 'Quero fazer a minha marca completa'])('recognizes a bare brand request: %s', text => {
+    expect(isBareNewBrandCommand(text)).toBe(true);
+    expect(detectBrandChatActions(text)).toEqual(['new_brand']);
+  });
+  it('does not confuse a feature of the desired site with a connected Google app', () => {
+    expect(detectChatApp('Quero criar um site para clínica com agenda')).toBeUndefined();
+    expect(detectBrandChatActions('Quero criar um site para clínica com agenda')).toEqual(['website']);
+    expect(detectChatApp('Quero criar um logo para uma empresa de e-mails')).toBeUndefined();
+    expect(detectBrandChatActions('Quero criar um logo para uma empresa de e-mails')).toEqual(['logo']);
+    expect(detectChatApp('Conecte meu Gmail para criar um site')).toBe('gmail');
+    expect(detectChatApp('Confira meus e-mails')).toBe('gmail');
+  });
+  it('recognizes informal single-tool requests without doing anything negated', () => {
+    expect(detectBrandChatActions('Faz um site para uma escola')).toEqual(['website']);
+    expect(detectBrandChatActions('Faz um logo para restaurante árabe')).toEqual(['logo']);
+    expect(detectBrandChatActions('Não faz um logo')).toEqual([]);
+    expect(detectBrandChatActions('Não crie um logo, só faz 15 postagens')).toEqual(['posts']);
+  });
+});

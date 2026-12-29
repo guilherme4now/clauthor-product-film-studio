@@ -16,10 +16,10 @@ const normalize = normalizeChatCommand;
 /** An action alone is not a briefing. Keep genuinely unknown/specialized business descriptions. */
 export function isBareNewBrandCommand(text: string): boolean {
   const clean = normalize(text).replace(/[,;:.!?]+/g, ' ').trim().replace(/\s+/g, ' ');
-  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|vamos)\s+)?(?:(?:criar|crie|fazer|faca|montar|monte|desenvolver|desenvolva|lancar|lance|iniciar|inicie|gerar|gere)\s+)?(?:uma?\s+)?(?:nova\s+)?marca(?:\s+(?:nova|completa|do zero|do inicio|para mim|pra mim|para meu negocio|para minha empresa|por favor))*$/.test(clean);
+  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|vamos)\s+)?(?:(?:criar|crie|cria|fazer|faca|faz|montar|monte|desenvolver|desenvolva|lancar|lance|iniciar|inicie|gerar|gere)\s+)?(?:(?:uma?|a minha|minha|a)\s+)?(?:nova\s+)?marca(?:\s+(?:nova|completa|inteira|do zero|do inicio|para mim|pra mim|para meu negocio|para minha empresa|por favor))*$/.test(clean);
 }
 export function isBareNamingCommand(text: string): boolean {
-  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|me de|me sugira|sugira|sugerir|crie|criar|gere|gerar)\s+)*(?:\d{1,2}\s+)?(?:novos?\s+)?(?:nomes?|naming)(?:\s+(?:para (?:a|minha|uma) marca|por favor))*[.!?]?$/i.test(normalize(text).trim());
+  return /^(?:(?:eu )?(?:quero|preciso|gostaria de|me de|me sugira|sugira|sugerir|crie|criar|cria|gere|gerar|faca|faz|fazer)\s+)*(?:\d{1,2}\s+)?(?:novos?\s+)?(?:nomes?|naming)(?:\s+(?:para (?:a|minha|uma) marca|por favor))*[.!?]?$/i.test(normalize(text).trim());
 }
 
 /** Only an explicitly given name is prefilled; "marca para sushi" is not a name. */
@@ -33,7 +33,7 @@ export function explicitNewBrandBrief(text: string): { name: string; segment: st
   if (name.length < 2 || name.length > 60) return null;
   return { name, segment: (split[1] || '').trim().slice(0, 400) };
 }
-const action = /\b(quero|preciso|criar|crie|fazer|faca|gerar|gere|abrir|abra|ver|mostre|consultar|consulte|verificar|verifique|checar|cheque|pesquisar|pesquise|buscar|busque|confira|esta|tem)\b/;
+const action = /\b(quero|preciso|criar|crie|cria|fazer|faca|faz|gerar|gere|abrir|abra|ver|mostre|consultar|consulte|verificar|verifique|checar|cheque|pesquisar|pesquise|buscar|busque|confira|esta|tem)\b/;
 export function extractDomain(text: string): string | undefined {
   return text.match(/\b(?:www\.)?([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?(?:\.[a-z]{2,15}){1,2})\b/i)?.[1]?.toLowerCase();
 }
@@ -50,15 +50,20 @@ export function isLookupIntent(intent: UniversalIntent): intent is LookupIntent 
 }
 export const isPriceQuestion = (text: string) => /^\s*(?:quanto(?: custa| vou pagar| fica| cobrar)|qual(?: e)? (?:o (?:preco|valor|custo)|a (?:mensalidade|taxa))|tem custo|e gratis)\b/.test(normalize(text));
 export const isChatQuestion = (text: string) => isPriceQuestion(text) || /^\s*(quanto tempo|como funciona|posso|consigo)\b/.test(normalize(text));
-const instructional = (clean: string) => isChatQuestion(clean) || /^\s*(como|o que|qual a diferenca|explique|por que|nao\s+(?:quero|preciso|gere|gerar|crie|criar|faca|fazer|consulte|consultar|pesquise|verifique))\b/.test(clean);
+const instructional = (clean: string) => isChatQuestion(clean) || /^\s*(como|o que|qual a diferenca|explique|por que|nao\s+(?:quero|preciso|gere|gerar|crie|criar|cria|faca|fazer|faz|consulte|consultar|pesquise|verifique))\b/.test(clean);
 function positiveCommand(text: string): string {
   if (!/^\s*nao\b/.test(normalize(text))) return text;
-  return text.match(/[,;]\s*(?:(?:mas|s[oó]|apenas)\s+)*(?=(?:consulte|verifique|pesquise|analise|crie|gere|abra)\b)(.+)/i)?.[1] ?? text;
+  return text.match(/[,;]\s*(?:(?:mas|s[oó]|apenas)\s+)*(?=(?:consulte|verifique|pesquise|analise|crie|cria|criar|gere|faca|faça|faz|fazer|abra)\b)(.+)/i)?.[1] ?? text;
 }
 export type ChatApp = 'gmail' | 'drive' | 'calendar' | 'other';
 export function detectChatApp(text: string): ChatApp | undefined {
   const clean = normalize(text);
   if (instructional(clean)) return undefined;
+  // An agenda on a clinic's site, an email business or a Drive landing page
+  // is not an instruction to connect the customer's Google account.
+  const creativeBrief = /\b(quero|preciso|criar|crie|cria|gerar|gere|faca|faz|fazer|montar|monte|desenvolver|desenvolva)\b[^;.!?]{0,55}\b(marca|nomes?|logos?|logotipo|site|website|landing page|mockups?|posts?|postagens?|artes?|campanha|influencer|video)\b/.test(clean);
+  const accountFirst = /^\s*(?:(?:eu )?(?:quero|preciso|gostaria de)\s+)?(?:conect\w*|integr\w*|sincroniz\w*|autoriz\w*|acesse|abra|leia|ler|confira|consult\w*|pesquis\w*|busc\w*|envie|enviar|respond\w*)\b/.test(clean);
+  if (creativeBrief && !accountFirst) return undefined;
   const route = /\b(conect\w*|integr\w*|sincroniz\w*|autoriza\w*|leit\w*|leia|ler|confira|consult\w*|ver|mostre|pesquis\w*|busc\w*|envie|enviar|responda|respond\w*|salve|salvar|agend\w*|abra|acesse|quero|meus|minhas)\b/.test(clean);
   if (!route && !/^(gmail|google drive|google agenda|google calendar|apps|plugins|mcp|integracoes)$/.test(clean.trim())) return undefined;
   if (/\b(gmail|e-mails?|emails?|caixa de entrada)\b/.test(clean)) return 'gmail';
@@ -130,11 +135,11 @@ export function detectBrandChatActions(text: string): BrandChatAction[] {
   if (instructional(clean) || detectChatApp(text)) return [];
   const actions: BrandChatAction[] = [];
   const add = (type: BrandChatAction, match: boolean) => { if (match) actions.push(type); };
-  const wants = /\b(cri\w*|ger\w*|fac[ao]|fazer|quero|mont\w*|desenvolv\w*|edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|melhor\w*|revise|refin\w*|abr\w*|veja|mostre|planej\w*|sugir\w*|lanc\w*|me de|deixe|troqu\w*|troc\w*|coloque|public\w*)\b/.test(clean);
+  const wants = /\b(cri\w*|ger\w*|fac[ao]|faz|fazer|quero|mont\w*|desenvolv\w*|edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|melhor\w*|revise|refin\w*|abr\w*|veja|mostre|planej\w*|sugir\w*|lanc\w*|me de|deixe|troqu\w*|troc\w*|coloque|public\w*)\b/.test(clean);
   const edit = /\b(edit\w*|alter\w*|mud\w*|ajust\w*|atualiz\w*|troqu\w*|troc\w*)\b/.test(clean);
   const site = /\b(site|website|landing page|pagina)\b/.test(clean);
   const businessBrief = /\b(?:quero|pretendo|vou|preciso)\s+(?:abrir|montar|criar|lancar|ter)\s+(?:um|uma|meu|minha)\s+(?:restaurante|cafeteria|padaria|loja|clinica|barbearia|hamburgueria|pizzaria|empresa|negocio|academia|salao|escritorio|pet shop|mercado)\b/.test(clean);
-  add('new_brand', isBareNewBrandCommand(text) || businessBrief || /\b(criar|crie|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:uma\s+)?(?:nova\s+)?marca\b/.test(clean));
+  add('new_brand', isBareNewBrandCommand(text) || businessBrief || /\b(criar|crie|cria|fazer|faca|faz|lancar|lance|montar|monte|desenvolver|desenvolva|quero)\s+(?:(?:uma|a minha|minha|a)\s+)?(?:nova\s+)?marca\b/.test(clean));
   add('names', (isBareNamingCommand(text) || wants || /\b(novos|outros|mais) nomes\b/.test(clean)) && /\b(nomes?|naming)\b/.test(clean) && !isLookupIntent(detectUniversalIntent(text)));
   add('logo', !(site && edit) && (wants || /^(logo|logotipo|logomarca)$/.test(clean)) && /\b(logos?|logotipo|logomarca)\b/.test(clean));
   add('identity', wants && /\b(identidade visual|paleta|tipografia)\b/.test(clean));
@@ -143,7 +148,7 @@ export function detectBrandChatActions(text: string): BrandChatAction[] {
   add('monthly', monthly);
   add('posts', !monthly && (wants || /\b15\s+(artes|posts|postagens)\b/.test(clean)) && /\b(posts?|postagens?|artes?|campanhas? de (social|instagram))\b/.test(clean));
   add('edit_website', site && edit);
-  add('website', site && !edit && wants && (!isLookupIntent(detectUniversalIntent(text)) || /\b(crie|criar|gere|gerar|monte|montar|faca|fazer)\b[^,;.]{0,36}\b(site|website|landing page)\b/.test(clean)));
+  add('website', site && !edit && wants && (!isLookupIntent(detectUniversalIntent(text)) || /\b(crie|criar|cria|gere|gerar|monte|montar|faca|faz|fazer)\b[^,;.]{0,36}\b(site|website|landing page)\b/.test(clean)));
   add('references', wants && /\breferencias?\b/.test(clean));
   add('mockups', wants && /\bmockups?\b/.test(clean));
   add('dna', wants && /\b(?:brand dna|dna da marca|dna)\b/.test(clean));

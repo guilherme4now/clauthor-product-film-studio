@@ -318,7 +318,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [advancedMode, setAdvancedMode] = useState(false);
   const [advancedTab, setAdvancedTab] = useState<BrandWorkspaceTab>('overview');
   const [advancedScreen, setAdvancedScreen] = useState<'list' | 'new'>('list');
-  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(pickExistingBrand && requestedTool === 'complete');
 
   const openWorkspace = useCallback((tab: BrandWorkspaceTab = 'overview', screen: 'list' | 'new' = 'list') => {
     setAdvancedTab(tab);
@@ -965,6 +965,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setNotice('');
     if (bare) reply('Vamos criar uma nova marca. Qual é o segmento do seu negócio? Você pode escrever no chat ou escolher uma opção.');
     else if (named) reply(named.segment ? 'Nome e negócio preenchidos. Revise e confirme para continuar.' : 'Nome preenchido. Qual é o segmento do negócio?');
+    else reply('Entendi seu negócio. Confira o pedido e confirme para criar os nomes.');
   }, [reply]);
 
   const openBrandAction = useCallback((action: BrandChatAction, text: string, target?: string) => {
@@ -974,34 +975,39 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setNotice('Influencer IA está temporariamente indisponível.');
       return;
     }
-    // A business described in a new campaign is not necessarily the active brand.
-    // Never attach Japanese sushi content to a previously opened Arabic project.
-    if (action === 'posts' || action === 'monthly') {
+    // A business described in a creation request is not necessarily the active brand.
+    // Keep an explicit, different company out of the previous project's assets.
+    const entryAction = action === 'monthly' ? 'posts' : action;
+    const directTool = (['logo', 'mockups', 'posts', 'website', 'influencer'] as const).find(tool => tool === entryAction);
+    if (directTool) {
       const requestedSegment = detectSegmentFromFilenameOrText(text);
       const existingSegment = detectSegmentFromFilenameOrText(data?.brandDna?.segment || data?.run.brief.segment || '');
       const explicitTarget = namedBrandTarget(text);
       const describesOwnBusiness = /\b(?:tenho|possuo|abri|estou abrindo)\s+(?:um|uma|meu|minha)\b/.test(normalizeChatCommand(text));
-      const newBusiness = Boolean(requestedSegment && (
-        (runId && requestedSegment !== existingSegment) ||
-        (describesOwnBusiness && !explicitTarget)
+      const explicitOtherTarget = Boolean(target && activeName && normalizeChatCommand(target) !== normalizeChatCommand(activeName));
+      const newBusiness = Boolean(requestedSegment && !explicitTarget && !explicitOtherTarget && (
+        (runId && requestedSegment !== existingSegment) || describesOwnBusiness
       ));
       if (!runId || newBusiness) {
         if (runId) {
+          clearBrandEntryResume(ownerId);
           setRunId(null);
           setData(null);
           setSegmentRecovery(null);
           setHistoryOpen(false);
           setCampaignRequest(null);
+          setCanvasTarget(null);
         }
-        chooseEntryTool('posts');
-        if (runId || describesOwnBusiness || explicitTarget) setDirectName(explicitTarget ?? '');
-        // A bare command is not a business description.
-        const bareCommand = /^(?:(?:quero|crie|criar|faca|faz|fazer|gere|gerar|planeje|planejar)\s+)*(?:15\s+)?(?:posts?|postagens?|artes?)(?:\s+mensais)?[.!]?$/i.test(normalizeChatCommand(text));
+        chooseEntryTool(directTool);
+        const requestedName = explicitTarget ?? (!runId ? target : undefined);
+        if (runId || describesOwnBusiness || requestedName) setDirectName(requestedName ?? '');
+        // A tool name alone is not the description of a business.
+        const bareCommand = /^(?:(?:quero|crie|criar|cria|faca|faz|fazer|gere|gerar|planeje|planejar|um|uma|meu|minha|o|a)\s+)*(?:15\s+)?(?:posts?|postagens?|artes?|logos?|logotipo|logomarca|mockups?|sites?|website|influencer(?: ia)?)(?:\s+mensais)?[.!]?$/i.test(normalizeChatCommand(text));
         if (!bareCommand) setDirectSegment(text.slice(0, 400));
         else if (runId) setDirectSegment('');
         setNotice(requestedSegment
-          ? 'Entendi: ' + BRANDING_SEGMENT_PROFILES[requestedSegment].label + '. Informe somente o nome da marca para preparar 15 postagens. Nenhuma imagem foi gerada.'
-          : 'Descreva o negócio e informe o nome da marca para preparar as 15 postagens.');
+          ? 'Entendi: ' + BRANDING_SEGMENT_PROFILES[requestedSegment].label + '. Confira o nome e os dados da marca para preparar ' + BRAND_ENTRY_LABELS[directTool] + '. Nenhuma geração foi iniciada.'
+          : 'Descreva o negócio e informe o nome da marca para preparar ' + BRAND_ENTRY_LABELS[directTool] + '.');
         return;
       }
     }
@@ -1027,23 +1033,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setNotice('Escolha o projeto da marca ' + target + ' antes de criar ou editar materiais. Nenhum outro projeto será alterado.');
       setAdvancedMode(false);
       setHistoryOpen(true);
-      return;
-    }
-    if (action === 'logo' && !runId) {
-      if (target) setDirectName(target);
-      setAdvancedMode(false);
-      setStartMode('direct_name');
-      setLogoOnly(true);
-      setEntryTool('logo');
-      setDirectSegment(text.slice(0, 400));
-      setNotice('Informe o nome da marca e confirme para gerar somente o logo.');
-      return;
-    }
-    if (!runId && (action === 'posts' || action === 'monthly' || action === 'website' || action === 'influencer' || action === 'mockups')) {
-      chooseEntryTool(action === 'monthly' ? 'posts' : action);
-      if (target) setDirectName(target);
-      setDirectSegment(text.slice(0, 400));
-      setNotice('Informe a marca para abrir somente a ferramenta solicitada.');
       return;
     }
     if (activeName && data && runId) {
@@ -1198,14 +1187,14 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           }
           return;
         }
-        if (entryTool === 'posts' && directSegment.trim() && !directName.trim()) {
-          // The campaign already has its description: the next short answer can
-          // supply the brand name without erasing the original request.
+        if (entryTool !== 'complete' && directSegment.trim() && !directName.trim()) {
+          // The creative brief already has its description: the next short
+          // answer can supply the brand name without erasing the original request.
           const named = text.match(/^(?:o nome (?:da marca )?[ée]|(?:minha marca|meu restaurante|minha empresa) se chama|se chama|chama[- ]se)\s+(.+?)[.!]?$/i)?.[1];
           const candidate = (named ?? text).trim().replace(/^["“']|["”']$/g, '');
           if (candidate.length >= 2 && candidate.length <= 60 && (named || (candidate.split(/\s+/).length <= 5 && !/\b(?:tenho|quero|preciso|restaurante|especializad[oa]|segmento|trabalho|negocio|vende|vender|faça|faca|crie|gere|inclua|troque)\b/.test(normalizeChatCommand(candidate))))) {
             setDirectName(candidate);
-            reply('Nome da marca preenchido. Confira o briefing e confirme para preparar as 15 postagens.');
+            reply('Nome da marca preenchido. Confira o briefing e confirme para preparar ' + BRAND_ENTRY_LABELS[entryTool] + '.');
             return;
           }
         }
@@ -1215,7 +1204,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           reply('Preparei a descrição do seu negócio para ' + BRAND_ENTRY_LABELS[entryTool] + '. Informe o nome da marca e confirme para continuar.');
         } else {
           prepareNamingFromChat(text);
-          reply('Entendi seu negócio. Confira o pedido e confirme para criar os nomes.');
         }
       } else if (data?.project && data.names.some(n => n.approved) && studioCategory === 'artes' && !advancedMode) {
         setCampaignRequest(previous => ({ projectId: data.project!.id, text: text.slice(0, 600), id: (previous?.id ?? 0) + 1 }));
@@ -1556,6 +1544,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       {historyOpen && (
         <div className="mb-4 rounded-[22px] bg-white/[0.035] p-3.5 ring-1 ring-white/[0.08] backdrop-blur-md">
           <p className="mb-2.5 text-[11px] font-medium tracking-wide text-white/50">Retomar marca recente</p>
+          {historyStatus === 'loading' && <p role="status" className="mb-3 text-xs text-white/65">Consultando suas marcas…</p>}
+          {historyStatus === 'ready' && !projects.length && <p className="mb-3 text-sm text-white/70">Você ainda não tem projetos de marca salvos.</p>}
           {historyStatus === 'error' && <div className="mb-3 text-xs text-amber-200" role="status">Não foi possível consultar suas marcas. <button type="button" className="min-h-11 underline" onClick={() => void loadHistory()}>Tentar novamente</button></div>}
           <div className="flex flex-wrap gap-2">
             {projects.map((p) =>

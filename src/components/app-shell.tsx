@@ -367,7 +367,7 @@ export function AppShell({
   return (
     <div className={`app-shell ${variant === 'admin' ? 'is-admin' : ''}`}>
       {variant === 'user' && <Dialog open={createOpen} onOpenChange={setCreateOpen}>
-        <DialogContent className="app-create-dialog sm:max-w-md" style={{ zIndex: 110, width: 'calc(100% - 2rem)' }}>
+        <DialogContent closeLabel="Fechar criação" className="app-create-dialog sm:max-w-md" style={{ zIndex: 110, width: 'calc(100% - 2rem)' }}>
           <DialogTitle>O que você quer criar?</DialogTitle>
           <DialogDescription>Escolha uma ferramenta para começar.</DialogDescription>
           <div className="app-create-options">

@@ -681,7 +681,7 @@ describe('Mockups direct shortcut', () => {
     fireEvent.click(picker.getByRole('button', { name: 'Usar esta marca' }));
     expect(await screen.findByRole('heading', { name: 'Montar site profissional de Cedro' })).toBeInTheDocument();
     expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } });
-    expect(picked).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(picked).toHaveBeenCalledTimes(1));
     expect(calls.launch).not.toHaveBeenCalled();
     expect(calls.dna).not.toHaveBeenCalled();
     expect(calls.website).not.toHaveBeenCalled();
@@ -824,4 +824,58 @@ describe('Mockups direct shortcut', () => {
     expect(calls.mockups).not.toHaveBeenCalled();
     expect(calls.website).not.toHaveBeenCalled();
   });
+});
+
+describe('Chat: correct company and complete briefing', () => {
+  it.each([
+    ['logo', 'Faz um logo para meu restaurante japonês'],
+    ['mockups', 'Crie mockups para meu restaurante japonês'],
+    ['website', 'Crie um site para meu restaurante japonês'],
+    ['influencer', 'Crie uma influencer para meu restaurante japonês'],
+  ])('does not reuse an Arabic identity for a new Japanese %s request', async (tool, text) => {
+    const approved = { id: 'name-1', name: 'Karam', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Karam', segment: 'Restaurante árabe', colorPalette: [] } };
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="posts" influencerEnabled />);
+    fireEvent.click(await screen.findByRole('button', { name: /Marcas \(1\)/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Karam/ }));
+    expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    rerender(<BrandLaunchChatFlow embedded requestedTool="posts" influencerEnabled externalPrompt={{ id: 9, text }} />);
+    expect(await screen.findByLabelText(/Segmento ou especialidade/)).toHaveValue(text);
+    expect(screen.getByLabelText('Nome da marca')).toHaveValue('');
+    expect(screen.getByRole('combobox', { name: 'Ferramenta de criação' })).toHaveValue(tool);
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+  });
+
+  it.each(['logo', 'mockups', 'website', 'influencer'])('keeps the business description and accepts the name by chat in %s', async tool => {
+    const text = 'Restaurante japonês com receitas artesanais';
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool={tool} influencerEnabled externalPrompt={{ id: 1, text }} />);
+    expect(await screen.findByLabelText(/Segmento ou especialidade/)).toHaveValue(text);
+    rerender(<BrandLaunchChatFlow embedded requestedTool={tool} influencerEnabled externalPrompt={{ id: 2, text: 'Sora Sushi' }} />);
+    await waitFor(() => expect(screen.getByLabelText('Nome da marca')).toHaveValue('Sora Sushi'));
+    expect(screen.getByLabelText(/Segmento ou especialidade/)).toHaveValue(text);
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+});
+
+it('opens the existing brand project drawer from Meus projetos without auto-selecting or generating', async () => {
+  const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+  const project = { id: 'project-1', title: 'Restaurante árabe' };
+  const result = { ...snapshot('awaiting_approval', [approved]), project, brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+  calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+  calls.get.mockResolvedValue(result);
+  render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" pickExistingBrand />);
+  expect(await screen.findByText('Retomar marca recente')).toBeInTheDocument();
+  expect(await screen.findByRole('button', { name: /Cedro/ })).toBeInTheDocument();
+  expect(calls.get).not.toHaveBeenCalled();
+  expect(calls.launch).not.toHaveBeenCalled();
+  fireEvent.click(screen.getByRole('button', { name: /Cedro/ }));
+  await waitFor(() => expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } }));
+  expect(calls.dna).not.toHaveBeenCalled();
+  expect(calls.logo).not.toHaveBeenCalled();
 });

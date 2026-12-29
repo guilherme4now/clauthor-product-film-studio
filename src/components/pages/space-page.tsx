@@ -19,6 +19,8 @@ import {
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
+import { archiveConversation, readConversationArchive, sameConversation, type ArchivedConversation } from '@/lib/chat/conversation-archive';
+import { ConversationArchivePanel } from '@/components/space/conversation-archive-panel';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
@@ -394,7 +396,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   // This secondary action lives inside the creation window, not in the
   // welcome cards. The original Site and Influencer launchers remain unchanged.
-  const openSavedBrandForTool = (tool: 'website' | 'influencer') => {
+  const openSavedBrandForTool = (tool: 'complete' | 'website' | 'influencer') => {
     if (!isVisible('brand-launch') || auth.state !== 'authenticated') return;
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -846,11 +848,26 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const activeTeam = useMemo(() => allTeams.find((s) => s.id === activeTeamId) ?? null, [allTeams, activeTeamId]);
 
   const resetChatHome = useCallback(() => {
+    if (routing || sending || homeUploading || homeUploadLock.current) {
+      setError('Aguarde a ação em andamento antes de iniciar outro chat.');
+      return;
+    }
+    // Preserve the conversation before clearing the active chat. Never archive under another account.
+    if (auth.userId && conversationMessages.length && (continuityHydratedFor !== auth.userId || !archiveConversation(auth.userId, conversationMessages))) {
+      setError('Não foi possível salvar esta conversa agora. Ela foi mantida; tente novamente.');
+      return;
+    }
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     localChatEdited.current = true;
     startNewUnifiedConversation(conversationMessages);
     setConversationMessages([]);
+    setFreeText('');
+    setHomeAttachments([]);
+    setHomeUploadError('');
+    setPendingLookup(null);
+    setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
+    setPendingBrandBrief(null);
     setSiteSearchRequest(null);
     setSiteEditRequest(null);
     setSiteComposerName('');
@@ -862,7 +879,36 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setError('');
     setViewState('home');
     router.replace('/space?view=home');
-  }, [router, conversationMessages]);
+  }, [router, conversationMessages, auth.userId, continuityHydratedFor, routing, sending, homeUploading]);
+
+  const resumeArchivedConversation = (entry: ArchivedConversation) => {
+    if (routing || sending || homeUploading || homeUploadLock.current) {
+      setError('Aguarde a ação em andamento antes de trocar de conversa.');
+      return;
+    }
+    if (!auth.userId || continuityHydratedFor !== auth.userId) {
+      setError('O histórico está carregando. Tente novamente em instantes.');
+      return;
+    }
+    if (!sameConversation(conversationMessages, entry.messages) && !archiveConversation(auth.userId, conversationMessages)) {
+      setError('Não foi possível salvar a conversa atual. Tente novamente.');
+      return;
+    }
+    localChatEdited.current = true;
+    startNewUnifiedConversation(conversationMessages);
+    syncUnifiedConversation(entry.messages);
+    setConversationMessages(entry.messages);
+    setPendingLookup(null);
+    setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
+    setPendingBrandBrief(null);
+    setFreeText('');
+    setHomeAttachments([]);
+    setHomeUploadError('');
+    setError('');
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setView('home');
+  };
 
   useEffect(() => {
     if (typeof window === 'undefined') return;
@@ -1278,6 +1324,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if (command || query !== null) {
         if (command?.kind === 'ai' && auth.state !== 'authenticated') { setQuickAuthOpen(true); return; }
         if (siteEditRequest) return;
+        setCreationWindowMinimized(false);
         addConversationMessage('user', rawTrimmed);
         setFreeText('');
         if (command) setSiteEditRequest({id: ++siteEditSequence.current, command});
@@ -1317,6 +1364,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       }
       if (isProjectHistoryCommand(submittedText) && isVisible('brand-launch')) {
         setPendingLookup(null);
+        setCreationWindowMinimized(false);
         setView('brand-launch');
         setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
         return;
@@ -1363,6 +1411,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if (!isVisible('brand-launch')) { unavailable(); return; }
       setPendingLookup(null);
       setActiveChatTeamId('');
+      if (brandActions.length > 0) setCreationWindowMinimized(false);
       // A new-brand command is an explicit change of workspace, including
       // when the existing campaign window was minimized. Ordinary follow-ups
       // still keep the active tool and project intact.
@@ -2082,6 +2131,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   const creationWindowTitle = view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
+    setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setView('home');
@@ -3128,7 +3178,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       color: historyTab === 'conversations' ? 'var(--bg)' : 'var(--text-2)',
                     }}
                   >
-                    Conversas ({runs.length})
+                    Conversas
                   </button>
                   <button
                     type="button"
@@ -3178,6 +3228,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               </div>
 
               {historyTab === 'creatives' ? (
+                <>
+                {auth.userId && isVisible('brand-launch') && <section className="mb-4 flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4" aria-label="Projetos de marca"><div><h2 className="text-base font-semibold">Minhas marcas</h2><p className="text-xs text-muted-foreground">Retome seus logos, campanhas, mockups e sites de marca.</p></div><button type="button" className="ds-btn ds-btn-secondary" onClick={() => openSavedBrandForTool('complete')}>Ver minhas marcas <ArrowRight size={15}/></button></section>}
                 <CreativesLibraryPanel
                   userId={auth.userId ?? undefined}
                   section="creatives"
@@ -3185,7 +3237,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onOpenReels={() => { if (isVisible('reels')) { if (reelsTeam) openTeam(reelsTeam); else setView('reels'); } }}
                   onOpenInfluencer={() => { if (isVisible('influencer')) { if (influencerTeam) openTeam(influencerTeam); else setView('influencer'); } }}
                 />
+                </>
               ) : (
+                <>
+                {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
+                <ConversationArchivePanel active={auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : []} archives={readConversationArchive(auth.userId)} search={historySearch} onResume={resumeArchivedConversation} onContinue={() => setView('home')} />
+                <h2 className="mb-3 text-base font-semibold">Execuções de agentes</h2>
                 <HistoryRunsView
                   runs={runs}
                   search={historySearch}
@@ -3197,6 +3254,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onSelectNeed={selectNeed}
                   onGoToChat={() => setView('home')}
                 />
+                </>
               )}
             </div>
           )}

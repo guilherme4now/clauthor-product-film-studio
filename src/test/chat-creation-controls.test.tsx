@@ -100,6 +100,18 @@ describe('Chat creation shortcuts', () => {
     expect(reset).toContain('startNewUnifiedConversation(conversationMessages)');
   });
 
+  it('restores the minimized workspace for new creative commands and discards only unprocessed commands on close/reset', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const siteRoute = page.slice(page.indexOf("if (view === 'site-studio' && homeAttachments.length === 0)"), page.indexOf("if (auth.state !== 'authenticated') {\n      setQuickAuthOpen(true);", page.indexOf("if (view === 'site-studio' && homeAttachments.length === 0)")));
+    expect(siteRoute).toContain('setCreationWindowMinimized(false)');
+    expect(page).toContain('if (brandActions.length > 0) setCreationWindowMinimized(false)');
+    const close = page.slice(page.indexOf('const closeCreationWindow ='), page.indexOf('const windowReply ='));
+    expect(close).toContain("setBrandLaunchPrompt(current => ({ id: current.id, text: '' }))");
+    const reset = page.slice(page.indexOf('const resetChatHome ='), page.indexOf("window.addEventListener('clauthor:reset-chat-home'"));
+    expect(reset).toContain('setPendingLookup(null)');
+    expect(reset).toContain("setBrandLaunchPrompt(current => ({ id: current.id, text: '' }))");
+  });
+
   it('keeps logo and mockups accessible without duplicating the primary cards', async () => {
     const onSelect = vi.fn();
     const { unmount } = render(<ChatCreationSecondary brand influencer albums={false} onSelect={onSelect} />);

@@ -1,3 +1,4 @@
+import { isChatQuestion } from './universal-intent';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { NATAL_ALBUM_ID, PET_ALBUM_ID, type StudioAlbum } from '@/lib/studio/albums-catalog';
 
@@ -433,14 +434,14 @@ export function detectPetAlbumIntent(text: string): boolean {
 /** Detects direct requests for AI Influencer photos or videos. */
 export function detectInfluencerIntent(text: string): boolean {
   const clean = normalize(text).replace(/\b(infleuncer|influecer|influenciador[ae]s?)\b/g, 'influencer');
-  if (!clean || /^\s*(como|o que|nao)\b/.test(clean)) return false;
+  if (!clean || isChatQuestion(text) || /^\s*(como|o que|nao)\b/.test(clean)) return false;
   const patterns = [
     /\bfoto de (um |uma )?influencer\b/,
     /\bfoto com (um |uma )?influencer\b/,
     /\bvideo de (um |uma )?influencer\b/,
     /\binfluencer ia\b/,
     /\bapresentadora (virtual|de ia|ia)\b/,
-    /\b(criar|crie|gerar|gere|fazer|faca|quero|montar|monte) (um |uma )?influencer\b/,
+    /\b(criar|crie|cria|gerar|gere|fazer|faca|faz|quero|montar|monte) (um |uma )?influencer\b/,
   ];
   return patterns.some((rx) => rx.test(clean));
 }
