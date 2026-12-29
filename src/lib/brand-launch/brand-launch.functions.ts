@@ -3,6 +3,7 @@ import { NATIVE_SITE_PRESET_IDS } from './website-presets';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { BRAND_ENTRY_TOOLS } from './entry-intent';
+import { BRAND_ARTWORK_FORMATS, brandArtworkMaterialIdSchema, brandArtworkProjectIdSchema, type BrandArtwork, type BrandArtworkMetadata } from '@/lib/branding/brand-artwork-history';
 
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
@@ -1296,56 +1297,60 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
   });
 
 const digitalArtSchema = z.object({
-  projectId: z.string().min(4).max(80),
-  format: z.enum(['instagram_post', 'stories', 'ad_banner', 'custom']),
+  projectId: brandArtworkProjectIdSchema,
+  format: z.enum(BRAND_ARTWORK_FORMATS),
   instruction: z.string().trim().min(3).max(600),
+  materialId: brandArtworkMaterialIdSchema.optional(),
 });
 
-/** Generates an on-demand digital art / campaign asset via unified Nano Banana anchored to the brand logo. */
+/** Generate once, then archive the returned raster privately under this project. */
 export const generateBrandDigitalArtFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => digitalArtSchema.parse(input))
-  .handler(async ({ data, context }) => {
+  .handler(async ({ data, context }): Promise<BrandArtwork> => {
     const repo = getBrandRepository();
-    const [dna, identity] = await Promise.all([
+    const [project, dna, identity] = await Promise.all([
+      repo.getProject(context.userId, data.projectId),
       repo.getBrandDna(context.userId, data.projectId),
       repo.getVisualIdentity(context.userId, data.projectId),
     ]);
-    if (!dna) throw new Error('Brand DNA não encontrado.');
+    if (!project || !dna) throw new Error('Brand DNA não encontrado.');
 
     const { generateBrandArtWithNanoBanana } = await import('./nano-banana-assets.server');
-    const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
-    const shared=await loadBrandProjectMediaData(context.userId,data.projectId,['logo']);
+    const { loadBrandProjectMediaData } = await import('@/lib/branding/brand-project-media.server');
+    const shared = await loadBrandProjectMediaData(context.userId, data.projectId, ['logo']);
     const result = await generateBrandArtWithNanoBanana(dna, {
       format: data.format,
       instruction: data.instruction,
       activeLogoUrl: shared.logo ?? identity?.logoProposals?.find((logo) => logo.id === identity.activeLogoProposalId)?.imageUrl ?? identity?.aiLogoShowcaseUrl,
       userId: context.userId,
+      privateOutput: true,
     });
-    if (!result.url) {
-      throw new Error(result.error || 'Não foi possível gerar a arte digital no Nano Banana.');
-    }
-
-    await repo.audit(context.userId, 'brand.digital_art.generated', data.projectId, {
-      format: data.format,
-      model: result.model,
-      provider: result.provider,
-    });
-
-    return {
-      url: result.url,
-      engine: result.engine ?? 'Nano Banana',
-      model: result.model,
-      provider: result.provider,
-      format: data.format,
-      instruction: data.instruction,
-      createdAt: new Date().toISOString(),
+    if (!result.url) throw new Error(result.error || 'Não foi possível gerar a arte digital no Nano Banana.');
+    const metadata: BrandArtworkMetadata = {
+      id: crypto.randomUUID(), format: data.format, instruction: data.instruction,
+      engine: result.engine ?? 'Nano Banana', model: result.model, provider: result.provider,
+      ...(data.materialId ? { materialId: data.materialId } : {}), createdAt: new Date().toISOString(),
     };
+    const { saveBrandArtworkServer } = await import('@/lib/branding/brand-artwork-history.server');
+    let artwork: BrandArtwork;
+    try {
+      artwork = await saveBrandArtworkServer(context.userId, data.projectId, metadata, result.url);
+    } catch (err) {
+      // Preserve the paid result in this session; the client can retry storage without invoking AI.
+      console.warn('[brand.digital_art] archive unavailable', err instanceof Error ? err.message : 'unknown');
+      artwork = { ...metadata, url: result.url, saved: false };
+    }
+    await repo.audit(context.userId, 'brand.digital_art.generated', data.projectId, {
+      format: data.format, model: result.model, provider: result.provider, artworkId: metadata.id, saved: artwork.saved,
+    }).catch(err => console.warn('[brand.digital_art] audit unavailable', err instanceof Error ? err.message : 'unknown'));
+    return artwork;
   });
 
 const saveCanvasSchema = z.object({
   projectId: z.string().min(4).max(80),
   mockupId: z.string().max(80).optional(),
+  artworkId: z.string().uuid().optional(),
   dataUrl: z.string().min(40).max(8_000_000),
   label: z.string().max(120).optional(),
 });
@@ -1358,6 +1363,14 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
     const repo = getBrandRepository();
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Projeto de marca não encontrado.');
+    if (data.artworkId) {
+      if (data.mockupId) throw new Error('Escolha apenas uma arte para editar.');
+      const { editBrandArtworkServer } = await import('@/lib/branding/brand-artwork-history.server');
+      const artwork = await editBrandArtworkServer(context.userId, data.projectId, data.artworkId, data.dataUrl);
+      await repo.audit(context.userId, 'brand.canvas.saved', data.projectId, { artworkId: artwork.id, sourceId: data.artworkId })
+        .catch(err => console.warn('[brand.canvas] audit unavailable', err instanceof Error ? err.message : 'unknown'));
+      return { url: artwork.url ?? data.dataUrl, artwork };
+    }
     const { persistBrandAssetImage } = await import('./asset-storage.server');
     const cdnUrl = await persistBrandAssetImage(data.dataUrl, {
       brandName: dna?.name || 'marca',

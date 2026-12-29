@@ -1,3 +1,4 @@
+import type { BrandArtwork } from '@/lib/branding/brand-artwork-history';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
@@ -64,6 +65,7 @@ export type BrandCanvasEditorProps = {
   onClose: () => void;
   projectId: string;
   mockupId?: string;
+  artworkId?: string;
   title: string;
   brandName: string;
   brandSlogan?: string;
@@ -79,6 +81,7 @@ export type BrandCanvasEditorProps = {
   variationCount?: number;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
   onSaved?: (newUrl: string) => void;
+  onArtworkSaved?: (artwork: BrandArtwork) => void;
   onDuplicateArt?: () => void;
   onRegenerateArt?: () => Promise<string | null | void>;
   onApprovalChange?: (status: 'approved' | 'rejected') => void;
@@ -179,6 +182,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     onClose,
     projectId,
     mockupId,
+    artworkId,
     title,
     brandName,
     brandPalette,
@@ -623,10 +627,11 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     try {
       const dataUrl = await renderToDataUrl('image/png');
       const res = await saveAsset({
-        data: { projectId, mockupId, dataUrl, label: title },
+        data: { projectId, mockupId, artworkId, dataUrl, label: title },
       });
       setSavedNotice('Alterações salvas no projeto!');
       onSaved?.(res.url);
+      if (res.artwork) props.onArtworkSaved?.(res.artwork);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao salvar edição no projeto.');
     } finally {

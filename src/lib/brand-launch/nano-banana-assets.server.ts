@@ -637,6 +637,7 @@ export async function generateBrandArtWithNanoBanana(
     instruction: string;
     activeLogoUrl?: string;
     userId?: string;
+    privateOutput?: boolean;
   },
 ): Promise<NanoBananaRenderResult> {
   const { loadAdminArtReferences } = await import('@/lib/branding/brand-art-references.server');
@@ -677,7 +678,7 @@ export async function generateBrandArtWithNanoBanana(
   if (!res.ok) {
     return { error: res.error };
   }
-  const cdnUrl = await persistBrandAssetImage(res.imageDataUrl, {
+  const cdnUrl = opts.privateOutput ? res.imageDataUrl : await persistBrandAssetImage(res.imageDataUrl, {
     brandName: dna.name,
     kind: `art-${opts.format}-${Date.now().toString(36)}`,
   });

@@ -4,7 +4,7 @@ import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { clearBrandEntryResume } from '@/lib/brand-launch/entry-intent';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), digital: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), digital: vi.fn(), artworks: vi.fn(), retryArtwork: vi.fn(), refreshArtwork: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/chat/brand-lookup.functions', () => ({ runStandaloneBrandLookup: calls.lookup }));
 vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssistant: calls.research }));
@@ -22,6 +22,7 @@ vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
   useBrandingEntitlement: () => ({ entitlement: null, setEntitlement: calls.unused, requestAuthorizedDownload: calls.unused }),
 }));
 vi.mock('@/lib/branding/brand-project-media.functions', () => ({ loadBrandProjectMediaFn: calls.media, uploadBrandProjectMediaFn: calls.unused }));
+vi.mock('@/lib/branding/brand-artwork-history.functions', () => ({ listBrandArtworksFn: calls.artworks, retrySaveBrandArtworkFn: calls.retryArtwork, refreshBrandArtworkFn: calls.refreshArtwork }));
 vi.mock('@/components/brand-launch/brand-launch-workspace', () => ({ BrandLaunchWorkspace: () => null }));
 vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
 vi.mock('@/components/brand-launch/logo-studio-panel', () => ({ LogoStudioPanel: () => null }));
@@ -60,6 +61,7 @@ beforeEach(() => {
   calls.get.mockResolvedValue(snapshot());
   calls.list.mockResolvedValue({ items: [] });
   calls.media.mockResolvedValue({});
+  calls.artworks.mockResolvedValue({ items: [], nextOffset: null });
   calls.lookup.mockResolvedValue({ reply: 'Consulta preliminar simulada' });
 });
 afterEach(cleanup);
@@ -714,7 +716,7 @@ describe('Mockups direct shortcut', () => {
     b.run.id='run-2'; b.run.projectId='project-b';
     calls.list.mockResolvedValue({items:[{project:a.project,run:a.run,approvedName:aName.name},{project:b.project,run:b.run,approvedName:bName.name}]});
     calls.get.mockImplementation(({data})=>Promise.resolve(data.id==='run-2'?b:a));
-    calls.digital.mockResolvedValue({url:'https://example.test/cedro.png',format:'instagram_post',instruction:'Arte exclusiva Cedro',engine:'Mock',createdAt:'2026-01-01'});
+    calls.digital.mockResolvedValue({id:'11111111-1111-4111-8111-111111111111',saved:true,url:'https://example.test/cedro.png',format:'instagram_post',instruction:'Arte exclusiva Cedro',engine:'Mock',createdAt:'2026-01-01T00:00:00.000Z'});
     render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
     const picker=within(await screen.findByRole('region',{name:'Usar marca existente'}));
     fireEvent.change(picker.getByRole('combobox'),{target:{value:'run-1'}});
@@ -736,6 +738,42 @@ describe('Mockups direct shortcut', () => {
     expect(await screen.findByAltText('Arte exclusiva Cedro')).toBeInTheDocument();
     expect(calls.digital).toHaveBeenCalledTimes(1);
     expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('restores a saved artwork after unmount and retries an unsaved image without a new generation', async () => {
+    const approved = { id:'name-1', name:'Cedro', rationale:'Nome aprovado', approved:true };
+    const project = { id:'project-1', title:'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval',[approved]), project, brandDna:{ name:'Cedro', segment:'Restaurante árabe', colorPalette:[] } };
+    calls.list.mockResolvedValue({items:[{project,run:result.run,approvedName:approved.name}]});
+    calls.get.mockResolvedValue(result);
+    const durable = {id:'11111111-1111-4111-8111-111111111111',saved:true,url:'https://example.test/saved.png',format:'instagram_post',instruction:'Arte recuperada',engine:'Mock',createdAt:'2026-01-01T00:00:00.000Z'};
+    calls.artworks.mockResolvedValue({items:[durable],nextOffset:null});
+    const open = async () => {
+      const picker = within(await screen.findByRole('region',{name:'Usar marca existente'}));
+      fireEvent.change(picker.getByRole('combobox'),{target:{value:'run-1'}});
+      fireEvent.click(picker.getByRole('button',{name:'Usar esta marca'}));
+      await screen.findByRole('region',{name:'Editor de campanha de 15 postagens'});
+    };
+    const first = render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    await open();
+    expect(await screen.findByAltText('Arte recuperada')).toBeInTheDocument();
+    first.unmount();
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    await open();
+    expect(await screen.findByAltText('Arte recuperada')).toBeInTheDocument();
+    expect(calls.digital).not.toHaveBeenCalled();
+
+    const local = {...durable,id:'22222222-2222-4222-8222-222222222222',saved:false,url:'data:image/png;base64,iVBORw0KGgo=',instruction:'Arte pendente'};
+    calls.digital.mockResolvedValue(local);
+    calls.retryArtwork.mockResolvedValue({...local,saved:true,url:'https://example.test/recovered.png'});
+    fireEvent.click(screen.getByText('Criar uma arte avulsa',{exact:true}));
+    fireEvent.change(screen.getByPlaceholderText(/Arte de lançamento sofisticada/),{target:{value:'Arte pendente'}});
+    fireEvent.click(screen.getByRole('button',{name:'Gerar arte com Nano Banana'}));
+    expect(await screen.findByText(/Imagem pronta, salvamento pendente/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Salvar sem gerar novamente'}));
+    await waitFor(()=>expect(screen.queryByText(/Imagem pronta, salvamento pendente/)).not.toBeInTheDocument());
+    expect(calls.retryArtwork).toHaveBeenCalledWith({data:expect.objectContaining({projectId:'project-1',dataUrl:local.url,metadata:expect.objectContaining({id:local.id})})});
+    expect(calls.digital).toHaveBeenCalledTimes(1);
   });
 
   it('loads the uploaded brand logo without opening Minha marca and passes it to new posts', async () => {

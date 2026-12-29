@@ -1,3 +1,6 @@
+import { BrandArtworkLibrary } from './brand-artwork-library';
+import { useBrandArtworkLibrary } from './use-brand-artwork-library';
+import { latestBrandMaterialUrls, type BrandArtwork } from '@/lib/branding/brand-artwork-history';
 import { SavedBrandPicker } from './saved-brand-picker';
 import { BrandToolNavigation, type BrandStudioCategory } from './brand-tool-navigation';
 import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
@@ -310,7 +313,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [inpiModalLoading, setInpiModalLoading] = useState(false);
   const [inpiModalError, setInpiModalError] = useState('');
   const [inpiDeepCache, setInpiDeepCache] = useState<Record<string, InpiInspectorDeepData>>({});
-  const [material3DByProject, setMaterial3DByProject] = useState<Record<string, Record<string, string>>>({});
   const [generatingMaterial3DId, setGeneratingMaterial3DId] = useState<string | null>(null);
 
   const [advancedMode, setAdvancedMode] = useState(false);
@@ -419,12 +421,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [artPrompt, setArtPrompt] = useState('');
   const [campaignRequest, setCampaignRequest] = useState<{ projectId: string; text: string; id: number } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
+  const artworkGenerationLock = useRef(false);
   const [elapsedSeconds, setElapsedSeconds] = useState(0);
   const [regenMockupId, setRegenMockupId] = useState<string | null>(null);
   const [applyingBoardId, setApplyingBoardId] = useState<BrandMockupBoardId | null>(null);
   const [boardBatchProgress, setBoardBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [showOriginalBoard, setShowOriginalBoard] = useState<Record<string, boolean>>({});
-  const [digitalArtsByProject, setDigitalArtsByProject] = useState<Record<string, Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>>>({});
   const [canvasTarget, setCanvasTarget] = useState<Omit<BrandCanvasEditorProps, 'open' | 'onClose'> | null>(null);
   const [selectedSiteBlockId, setSelectedSiteBlockId] = useState<string | null>(null);
   const [visualSiteEdit, setVisualSiteEdit] = useState(true);
@@ -452,8 +454,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   }, []);
   const [data, setData] = useState<RunData | null>(null);
   const projectScope = data?.run.id === runId ? data.run.projectId : undefined;
-  const material3DGenerated = projectScope ? material3DByProject[projectScope] ?? {} : {};
-  const digitalArts = projectScope ? digitalArtsByProject[projectScope] ?? [] : [];
+  const artworkLibrary = useBrandArtworkLibrary(ownerId, projectScope, Boolean(data?.brandDna) && (studioCategory === 'artes' || studioCategory === 'materiais'));
+  const material3DGenerated = latestBrandMaterialUrls(artworkLibrary.items);
+  const digitalArts = artworkLibrary.items.filter(art => !art.materialId);
+  const savedMaterials = artworkLibrary.items.filter(art => !!art.materialId);
   const savedBrands = useMemo(() => projects.flatMap(item => item.run && item.approvedName ? [{
     runId: item.run.id, name: item.approvedName, segment: item.run.brief.segment || item.project.title,
   }] : []), [projects]);
@@ -1367,10 +1371,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   /** Personalizes any 3D graphic material showcase item with the active brand logo & palette via Nano Banana. */
   const handleGenerate3DMaterial = async (item: GraphicMaterialShowcaseItem) => {
-    if (!data?.run.projectId || generatingMaterial3DId) return;
+    if (!data?.run.projectId || generatingMaterial3DId || artworkGenerationLock.current) return;
+    artworkGenerationLock.current = true;
     setError('');
     setNotice('');
-    const sourceProject = data.run.projectId;
     const sourceRun = data.run.id;
     setGeneratingMaterial3DId(item.id);
     try {
@@ -1379,14 +1383,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           projectId: data.run.projectId,
           format: item.aspectRatio === '1:1' ? 'instagram_post' : 'ad_banner',
           instruction: `${item.title}: ${item.nanoBananaInstruction}`,
+          materialId: item.id,
         },
       });
-      setMaterial3DByProject(prev => ({ ...prev, [sourceProject]: { ...prev[sourceProject], [item.id]: res.url } }));
-      if (activeRunRef.current === sourceRun) setNotice(`${item.title} gerado em 3D com a sua marca (${res.engine})!`);
+      artworkLibrary.add(res);
+      if (activeRunRef.current === sourceRun) setNotice(res.saved ? `${item.title} salvo nas criações da marca.` : 'Imagem gerada. Salve-a em Minhas criações antes de sair.');
       window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
     } catch (err) {
       if (activeRunRef.current === sourceRun) setError(err instanceof Error ? err.message : `Erro ao gerar ${item.title} com a sua marca.`);
     } finally {
+      artworkGenerationLock.current = false;
       setGeneratingMaterial3DId(null);
     }
   };
@@ -1408,6 +1414,26 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   };
 
   const approved = data?.names.find((n) => n.approved);
+  const openArtworkCanvas = (art: BrandArtwork) => {
+    if (!data?.brandDna || !art.url || !art.saved || data.run.projectId !== projectScope) return;
+    setCanvasTarget({
+      projectId: data.run.projectId, artworkId: art.id, title: `Arte ${art.format}`,
+      brandName: data.brandDna.name || approved?.name || 'Marca', brandSlogan: data.brandDna.slogan,
+      brandPalette: (data.brandDna.colorPalette ?? []).map(color => color.hex),
+      brandLogoUrl: officialLogoUrl ?? data.visualIdentity?.aiLogoShowcaseUrl,
+      initialBackgroundUrl: art.url,
+      aspectRatio: art.format === 'stories' ? '9:16' : art.format === 'ad_banner' ? '16:9' : '1:1',
+      preserveFinishedArtwork: true, onArtworkSaved: artworkLibrary.add,
+    });
+  };
+  const renderArtworkLibrary = (items: BrandArtwork[]) => <BrandArtworkLibrary
+    key={projectScope} items={items} loading={artworkLibrary.loading} error={artworkLibrary.error}
+    nextOffset={artworkLibrary.nextOffset} actionId={artworkLibrary.actionId}
+    onLoadMore={artworkLibrary.loadMore} onReload={artworkLibrary.reload}
+    onRetrySave={art => void artworkLibrary.retrySave(art)} onRefresh={art => void artworkLibrary.refreshOne(art)}
+    onEdit={openArtworkCanvas}
+  />;
+
   const nonHiddenNames = (data?.names ?? []).filter((n) => !n.hidden);
   const availableDomainNames = nonHiddenNames.filter(
     (n) => !n.domainChecks || n.domainChecks.length === 0 || n.domainChecks.some((d) => d.status === 'available'),
@@ -2481,6 +2507,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       />
                       </Suspense>
                     )}
+                    {studioCategory === 'materiais' && data.brandDna && renderArtworkLibrary(savedMaterials)}
                     {studioCategory === 'mockups' && !data.brandDna && (
                       <div className="rounded-xl border border-white/20 bg-white/5 p-4 text-sm text-white">
                         Prepare a direção da marca antes de criar mockups.
@@ -2977,8 +3004,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     <form
                       onSubmit={async (e) => {
                         e.preventDefault();
-                        if (artPrompt.trim().length < 3 || artBusy) return;
-                        const sourceProject = data.run.projectId;
+                        if (artPrompt.trim().length < 3 || artBusy || artworkGenerationLock.current) return;
+                        artworkGenerationLock.current = true;
                         const sourceRun = data.run.id;
                         setArtBusy(true);
                         setError('');
@@ -2990,11 +3017,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                               instruction: artPrompt.trim(),
                             },
                           });
-                          setDigitalArtsByProject(prev => ({ ...prev, [sourceProject]: [res, ...(prev[sourceProject] ?? [])] }));
+                          artworkLibrary.add(res);
+                          window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
                           if (activeRunRef.current === sourceRun) setArtPrompt('');
                         } catch (err) {
                           if (activeRunRef.current === sourceRun) setError(err instanceof Error ? err.message : 'Erro ao gerar arte digital.');
                         } finally {
+                          artworkGenerationLock.current = false;
                           setArtBusy(false);
                         }
                       }}
@@ -3016,56 +3045,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       </button>
                     </form>
 
-                    {digitalArts.length > 0 && (
-                      <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-                        {digitalArts.map((art, i) => (
-                          <div
-                            key={`${art.createdAt}-${i}`}
-                            className="overflow-hidden rounded-[18px] bg-black/35 ring-1 ring-white/[0.08]"
-                          >
-                            <img src={art.url} alt={art.instruction} className="aspect-square w-full bg-black/30 object-contain" />
-                            <div className="space-y-2 p-3">
-                              <span className="inline-block rounded-full bg-white/[0.07] px-2 py-0.5 text-[10px] text-white/75">
-                                {art.engine}
-                              </span>
-                              <p className="line-clamp-2 text-[11px] text-white/65">{art.instruction}</p>
-                              <div className="flex gap-1.5">
-                                <button
-                                  type="button"
-                                  onClick={() =>
-                                    setCanvasTarget({
-                                      projectId: data.run.projectId,
-                                      title: `Arte ${art.format}`,
-                                      brandName: data.brandDna?.name || approved.name,
-                                      brandSlogan: data.brandDna?.slogan,
-                                      brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
-                                      brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl,
-                                      initialBackgroundUrl: art.url,
-                                       onSaved: (newUrl) => setDigitalArtsByProject(prev => ({ ...prev, [data.run.projectId]: (prev[data.run.projectId] ?? []).map(entry => entry.createdAt === art.createdAt ? { ...entry, url: newUrl } : entry) })),
-                                      aspectRatio: art.format === 'stories' ? '9:16' : art.format === 'ad_banner' ? '16:9' : '1:1',
-                                    })
-                                  }
-                                  className="inline-flex flex-1 items-center justify-center rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0A0A0C]"
-                                >
-                                  Editar no Canvas
-                                </button>
-                                <a
-                                  href={art.url}
-                                  download={`${data.brandDna?.name.toLowerCase().replace(/\s+/g, '-')}-arte-${i + 1}.png`}
-                                  target="_blank"
-                                  rel="noreferrer"
-                                  className="inline-flex h-7 w-7 items-center justify-center rounded-full bg-white/[0.08] text-white/80 hover:bg-white/15"
-                                >
-                                  <Download size={12} />
-                                </a>
-                              </div>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
                     </div>
                     </details>
+                    {renderArtworkLibrary(digitalArts)}
                   </div>
                 )}
 

@@ -136,4 +136,14 @@ describe('Brand Launch unified Nano Banana engine (same infra as Álbum de Natal
       }),
     );
   });
+
+  it('keeps private artwork output as the generated raster, with no public CDN upload', async () => {
+    const { persistBrandAssetImage } = await import('@/lib/brand-launch/asset-storage.server');
+    vi.mocked(persistBrandAssetImage).mockClear();
+    const art = await generateBrandArtWithNanoBanana(sampleDna, { format:'instagram_post', instruction:'Arte privada para Instagram', userId:'u-1', privateOutput:true });
+    expect(art.url).toMatch(/^data:image\/png;base64,/);
+    expect(mockGenerateImage).toHaveBeenCalledTimes(1);
+    expect(persistBrandAssetImage).not.toHaveBeenCalled();
+  });
+
 });
