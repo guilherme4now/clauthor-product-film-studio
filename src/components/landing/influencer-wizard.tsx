@@ -149,6 +149,7 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
   onWorkspaceActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
   onStepChange?: (step: number) => void;
+  onUseSavedBrand?: () => void;
   brandContext?: BrandInfluencerContext;
 }
 
@@ -160,7 +161,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange, brandContext }: Props) {
+export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = false, onCreditsChange, onWorkspaceActivityChange, onStepChange, brandContext, onUseSavedBrand }: Props) {
   const [phase, setPhase] = useState<Phase>('loading');
   const [draft, setDraft] = useState<InfluencerDraft>(() => emptyDraft(brandContext));
   const loadIdentity = useServerFn(loadBrandInfluencerIdentityFn);
@@ -880,6 +881,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             <p>{brandContext ? brandContext.brandName : 'Comercial de 8 segundos · revise antes de gerar'}</p>
           </div>
         </header>
+        {onUseSavedBrand && !brandContext && phase === 'editing' && step === 1 && !busy && !draft.id && !draft.productImagePath && !draft.referenceImagePath && !Object.values(draft.product).some(value => typeof value === 'string' && value.trim()) && (
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+            <span className="text-sm font-medium">Já cadastrou sua empresa?</span>
+            <button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={onUseSavedBrand}>Usar marca existente</button>
+          </div>
+        )}
         <div className="infl-studio-canvas" aria-live="polite">
           {phase === 'gate' ? (
             <div className="infl-state"><p>Entre na sua conta para criar seu avatar e comercial.</p></div>

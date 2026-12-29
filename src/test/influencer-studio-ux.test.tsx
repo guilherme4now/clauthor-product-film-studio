@@ -67,6 +67,19 @@ function existingProductDraft() {
 
 
 describe('Influencer studio: safe photo preview and explicit generation', () => {
+  it('offers the existing-brand route only on a blank standalone draft, without starting generation', async () => {
+    const select=vi.fn();
+    const { unmount }=render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded onUseSavedBrand={select} />);
+    const button=await screen.findByRole('button',{name:'Usar marca existente'});
+    fireEvent.click(button);
+    expect(select).toHaveBeenCalledTimes(1);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+    unmount();
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded onUseSavedBrand={select} />);
+    await screen.findByDisplayValue('Perfume');
+    expect(screen.queryByRole('button',{name:'Usar marca existente'})).not.toBeInTheDocument();
+  });
   it('does not display ready for an unavailable saved photo, and offers retry', async () => {
     mocks.url.mockResolvedValueOnce(null);
     render(<Photo initial="saved-path" />);

@@ -1,3 +1,4 @@
+import { SavedBrandPicker } from './saved-brand-picker';
 import { BrandToolNavigation, type BrandStudioCategory } from './brand-tool-navigation';
 import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
 import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, brandComposerContext, clearBrandEntryResume, type BrandComposerContext, type BrandComposerTool, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
@@ -249,6 +250,8 @@ type BrandLaunchChatFlowProps = {
   embedded?: boolean;
   ownerId?: string;
   requestedTool?: string | null;
+  pickExistingBrand?: boolean;
+  onExistingBrandPicked?: () => void;
   externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' };
   onClose?: () => void;
   onChatReply?: (message: string) => void;
@@ -265,7 +268,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -307,7 +310,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [inpiModalLoading, setInpiModalLoading] = useState(false);
   const [inpiModalError, setInpiModalError] = useState('');
   const [inpiDeepCache, setInpiDeepCache] = useState<Record<string, InpiInspectorDeepData>>({});
-  const [material3DGenerated, setMaterial3DGenerated] = useState<Record<string, string>>({});
+  const [material3DByProject, setMaterial3DByProject] = useState<Record<string, Record<string, string>>>({});
   const [generatingMaterial3DId, setGeneratingMaterial3DId] = useState<string | null>(null);
 
   const [advancedMode, setAdvancedMode] = useState(false);
@@ -421,17 +424,39 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [applyingBoardId, setApplyingBoardId] = useState<BrandMockupBoardId | null>(null);
   const [boardBatchProgress, setBoardBatchProgress] = useState<{ done: number; total: number } | null>(null);
   const [showOriginalBoard, setShowOriginalBoard] = useState<Record<string, boolean>>({});
-  const [digitalArts, setDigitalArts] = useState<
-    Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>
-  >([]);
+  const [digitalArtsByProject, setDigitalArtsByProject] = useState<Record<string, Array<{ url: string; format: string; instruction: string; engine: string; createdAt: string }>>>({});
   const [canvasTarget, setCanvasTarget] = useState<Omit<BrandCanvasEditorProps, 'open' | 'onClose'> | null>(null);
   const [selectedSiteBlockId, setSelectedSiteBlockId] = useState<string | null>(null);
   const [visualSiteEdit, setVisualSiteEdit] = useState(true);
   const [projects, setProjects] = useState<ProjectItem[]>([]);
+  const [historyStatus, setHistoryStatus] = useState<'loading' | 'ready' | 'error'>('loading');
+  const historyRequest = useRef(0);
+  const projectSelectLock = useRef(false);
   const activeRunRef = useRef<string | null>(null);
   const [runId, setRunIdState] = useState<string | null>(null);
-  const setRunId = useCallback((id: string | null) => { activeRunRef.current = id; setRunIdState(id); }, []);
+  const setRunId = useCallback((id: string | null) => {
+    if (id !== activeRunRef.current) {
+      // Transient prompts, editors and results must never appear on another brand.
+      setArtPrompt('');
+      setSiteChatInput('');
+      setAppliedTemplateId(null);
+      setSelectedSiteBlockId(null);
+      setCanvasTarget(null);
+      setPublishModalOpen(false);
+      setMediaPanelOpen(false);
+      setShowOriginalBoard({});
+      setInpiModalTarget(null);
+    }
+    activeRunRef.current = id;
+    setRunIdState(id);
+  }, []);
   const [data, setData] = useState<RunData | null>(null);
+  const projectScope = data?.run.id === runId ? data.run.projectId : undefined;
+  const material3DGenerated = projectScope ? material3DByProject[projectScope] ?? {} : {};
+  const digitalArts = projectScope ? digitalArtsByProject[projectScope] ?? [] : [];
+  const savedBrands = useMemo(() => projects.flatMap(item => item.run && item.approvedName ? [{
+    runId: item.run.id, name: item.approvedName, segment: item.run.brief.segment || item.project.title,
+  }] : []), [projects]);
   const currentMedia = brandMedia?.projectId === data?.project?.id ? brandMedia?.media : undefined;
   const officialLogo = currentMedia?.logo;
   const officialLogoUrl = officialLogo?.previewUrl ?? undefined;
@@ -508,14 +533,20 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     });
   }, [data?.website, data?.visualIdentity, data?.mockups, visualSiteEdit]);
 
+  const requiresAuth = Boolean(onRequireAuth);
   const loadHistory = useCallback(async () => {
+    if (requiresAuth && !ownerId) { setProjects([]); setHistoryStatus('ready'); return; }
+    const request = ++historyRequest.current;
+    setHistoryStatus('loading');
     try {
       const res = await listProjects();
+      if (historyRequest.current !== request) return;
       setProjects(res.items as ProjectItem[]);
+      setHistoryStatus('ready');
     } catch {
-      // Ignore silent load errors
+      if (historyRequest.current === request) setHistoryStatus('error');
     }
-  }, [listProjects]);
+  }, [listProjects, ownerId, requiresAuth]);
 
   const refreshRun = useCallback(
     async (id: string) => {
@@ -528,11 +559,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   useEffect(() => {
     void loadHistory();
+    return () => { historyRequest.current++; };
   }, [loadHistory]);
   const restoredOwner = useRef<string | undefined>(undefined);
   useEffect(() => {
     if (draftReady) return;
-    if ((ownerId || onRequireAuth) && !initialDirectBrief && !externalPrompt?.text.trim()) {
+    if (!pickExistingBrand && (ownerId || onRequireAuth) && !initialDirectBrief && !externalPrompt?.text.trim()) {
       const visitor = ownerId ? readStartDraft() : null;
       const draft = visitor?.handoff ? visitor : readStartDraft(ownerId);
       let lastUpdated = 0;
@@ -563,7 +595,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     }
     if (ownerId && initialDirectBrief) saveStartDraft(undefined, null);
     setDraftReady(true);
-  }, [draftReady, ownerId, onRequireAuth, requestedTool, initialDirectBrief, externalPrompt, influencerEnabled]);
+  }, [draftReady, ownerId, onRequireAuth, requestedTool, initialDirectBrief, externalPrompt, influencerEnabled, pickExistingBrand]);
 
   const currentDraft = useCallback((): StartDraft => ({
     entryTool, startMode, directName, directSegment, customSegmentOpen, customSegmentId, customSegmentText,
@@ -579,13 +611,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     }
     if (customSegmentOpen || directName.trim() || directSegment.trim() || (entryTool !== parseBrandEntryTool(requestedTool)) || (entryTool === 'complete' && startMode === 'direct_name')) {
       saveStartDraft(ownerId, currentDraft());
-    } else saveStartDraft(ownerId, null);
-  }, [draftReady, ownerId, onRequireAuth, busyLabel, runId, data, currentDraft, customSegmentOpen, directName, directSegment, entryTool, startMode, requestedTool]);
+    } else if (!pickExistingBrand) saveStartDraft(ownerId, null);
+  }, [draftReady, ownerId, onRequireAuth, busyLabel, runId, data, currentDraft, customSegmentOpen, directName, directSegment, entryTool, startMode, requestedTool, pickExistingBrand]);
 
   useEffect(() => {
     if (!draftReady || !ownerId || restoredOwner.current === ownerId) return;
     restoredOwner.current = ownerId;
-    if (draftRestored.current || initialDirectBrief || externalPrompt?.text.trim() || activeRunRef.current) return;
+    if (pickExistingBrand || draftRestored.current || initialDirectBrief || externalPrompt?.text.trim() || activeRunRef.current) return;
     let saved: { id?: string; category?: typeof studioCategory; purpose?: BrandEntryTool; routeTool?: string | null; attempt?: SegmentAttempt } | null = null;
     try { saved = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) || 'null'); } catch { return; }
     if (!saved?.id || typeof saved.id !== 'string' || (requestedTool && saved.routeTool !== requestedTool && saved.purpose !== parseBrandEntryTool(requestedTool))) return;
@@ -611,12 +643,19 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         } else { setData(null); setHistoryOpen(true); setError('Não foi possível carregar o projeto. Recupere o mesmo projeto ou escolha uma marca no histórico.'); }
       }
     }).finally(() => setBusyLabel(null));
-  }, [draftReady, ownerId, requestedTool, externalPrompt, initialDirectBrief, refreshRun, setRunId, influencerEnabled]);
+  }, [draftReady, ownerId, requestedTool, externalPrompt, initialDirectBrief, refreshRun, setRunId, influencerEnabled, pickExistingBrand]);
   useEffect(() => {
     if (!ownerId || !runId || data?.run.id !== runId || !data.names.length) return;
     try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: runId, category: studioCategory, purpose: entryTool, routeTool: requestedTool, updatedAt: Date.now() })); } catch { /* storage disabled */ }
   }, [ownerId, runId, data?.run.id, data?.names.length, studioCategory, entryTool, requestedTool]);
 
+
+  const pickedRunRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (!pickExistingBrand || !runId || data?.run.id !== runId || !data.names.some(name => name.approved) || pickedRunRef.current === runId) return;
+    pickedRunRef.current = runId;
+    onExistingBrandPicked?.();
+  }, [pickExistingBrand, runId, data, onExistingBrandPicked]);
 
   // Anchor cleanly at the TOP of the Brand Creation Center when a brand is ready — never jump to the bottom of the chat
   const approvedIdForScroll = data?.names.find((n) => n.approved)?.id ?? null;
@@ -625,6 +664,38 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       studioTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
   }, [approvedIdForScroll, busyLabel]);
+
+  const openSavedBrand = useCallback(async (id: string) => {
+    if (projectSelectLock.current || busyLabel || artBusy || generatingMaterial3DId || siteEditBusy || applyingTemplateId || applyingBoardId || regenMockupId) return;
+    projectSelectLock.current = true;
+    setSegmentRecovery(null);
+    setError('');
+    setNotice('');
+    setRunId(id);
+    setDirectName('');
+    setDirectSegment('');
+    if (entryTool !== 'complete') setStudioCategory(brandEntryCategory(entryTool));
+    setData(null);
+    setHistoryOpen(false);
+    setBusyLabel('Carregando sua marca…');
+    try {
+      const result = await refreshRun(id);
+      if (activeRunRef.current !== id) return;
+      if (!result.names.some(n => n.approved) && (result.run.status === 'failed' || result.names.length === 0)) {
+        setSegmentRecovery({ prompt: result.run.brief.brief, segmentId: findExactBrandingSegment(result.run.brief.segment ?? '') ?? undefined, runId: result.run.id, brief: result.run.brief, executionCompleted: result.run.status === 'running' });
+        setError(result.run.error || 'A criação ainda não terminou. Retome este projeto.');
+      } else if (result.names.some(n => n.approved) && entryTool !== 'complete') {
+        setDirectName(result.names.find(n => n.approved)?.name ?? '');
+        setDirectSegment(result.brandDna?.segment || result.run.brief.segment || '');
+        setNotice('Marca recuperada. Revise a ferramenta escolhida antes de gerar.');
+      }
+    } catch (err) {
+      if (activeRunRef.current === id) setError(err instanceof Error ? err.message : 'Não foi possível carregar a marca. Recupere o mesmo projeto para tentar novamente.');
+    } finally {
+      projectSelectLock.current = false;
+      if (activeRunRef.current === id) setBusyLabel(null);
+    }
+  }, [busyLabel, artBusy, generatingMaterial3DId, siteEditBusy, applyingTemplateId, applyingBoardId, regenMockupId, entryTool, refreshRun, setRunId]);
 
   /** Prepare identity only; downstream assets require separate user actions. */
   const buildAllAssetsForRun = useCallback(
@@ -942,7 +1013,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setSegmentRecovery(null);
         setHistoryOpen(false);
         setCampaignRequest(null);
-        setDigitalArts([]);
         setCanvasTarget(null);
         setChatReply('');
       }
@@ -1300,6 +1370,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (!data?.run.projectId || generatingMaterial3DId) return;
     setError('');
     setNotice('');
+    const sourceProject = data.run.projectId;
+    const sourceRun = data.run.id;
     setGeneratingMaterial3DId(item.id);
     try {
       const res = await genDigitalArt({
@@ -1309,11 +1381,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           instruction: `${item.title}: ${item.nanoBananaInstruction}`,
         },
       });
-      setMaterial3DGenerated((prev) => ({ ...prev, [item.id]: res.url }));
-      setNotice(`${item.title} gerado em 3D com a sua marca (${res.engine})!`);
+      setMaterial3DByProject(prev => ({ ...prev, [sourceProject]: { ...prev[sourceProject], [item.id]: res.url } }));
+      if (activeRunRef.current === sourceRun) setNotice(`${item.title} gerado em 3D com a sua marca (${res.engine})!`);
       window.dispatchEvent(new CustomEvent('clauthor:credits-updated'));
     } catch (err) {
-      setError(err instanceof Error ? err.message : `Erro ao gerar ${item.title} com a sua marca.`);
+      if (activeRunRef.current === sourceRun) setError(err instanceof Error ? err.message : `Erro ao gerar ${item.title} com a sua marca.`);
     } finally {
       setGeneratingMaterial3DId(null);
     }
@@ -1377,7 +1449,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         </div>
 
         <div className="bl-entry-actions flex flex-wrap items-center gap-1.5">
-          {projects.length > 0 && (
+          {(projects.length > 0 || historyStatus === 'error') && (
             <button
               type="button"
               onClick={() => setHistoryOpen((v) => !v)}
@@ -1388,7 +1460,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               }`}
             >
               <Clock size={13} strokeWidth={1.65} aria-hidden="true" />
-              Marcas ({projects.length})
+              {historyStatus === 'error' && !projects.length ? 'Minhas marcas' : `Marcas (${projects.length})`}
             </button>
           )}
           {runId && (
@@ -1415,7 +1487,6 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 setSegmentRecovery(null);
                 setCampaignRequest(null);
                 chooseEntryTool(studioCategory === 'artes' ? 'posts' : entryTool);
-                setDigitalArts([]);
                 setCanvasTarget(null);
                 setChatPlan(null);
                 setLookupPending(null);
@@ -1426,7 +1497,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               className="inline-flex items-center gap-1 rounded-full bg-white/[0.05] px-3 py-1.5 text-xs font-medium text-white/80 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98]"
             >
               <Plus size={13} strokeWidth={1.75} aria-hidden="true" />
-              {studioCategory === 'artes' ? 'Nova campanha' : entryTool === 'complete' ? 'Nova marca' : 'Nova'}
+              Nova marca
             </button>
           )}
           <button
@@ -1459,34 +1530,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       {historyOpen && (
         <div className="mb-4 rounded-[22px] bg-white/[0.035] p-3.5 ring-1 ring-white/[0.08] backdrop-blur-md">
           <p className="mb-2.5 text-[11px] font-medium tracking-wide text-white/50">Retomar marca recente</p>
+          {historyStatus === 'error' && <div className="mb-3 text-xs text-amber-200" role="status">Não foi possível consultar suas marcas. <button type="button" className="min-h-11 underline" onClick={() => void loadHistory()}>Tentar novamente</button></div>}
           <div className="flex flex-wrap gap-2">
             {projects.map((p) =>
               p.run ? (
                 <button
                   key={p.project.id}
                   type="button"
-                  disabled={Boolean(busyLabel)}
-                  onClick={async () => {
-                    setSegmentRecovery(null);
-                    setError('');
-                    setNotice('');
-                    setRunId(p.run!.id);
-                    if (entryTool !== 'complete') setStudioCategory(brandEntryCategory(entryTool));
-                    setData(null);
-                    setHistoryOpen(false);
-                    setBusyLabel('Carregando sua marca…');
-                    try {
-                      const result = await refreshRun(p.run!.id);
-                      if (!result.names.some(n => n.approved) && (result.run.status === 'failed' || result.names.length === 0)) {
-                        setSegmentRecovery({ prompt: result.run.brief.brief, segmentId: findExactBrandingSegment(result.run.brief.segment ?? '') ?? undefined, runId: result.run.id, brief: result.run.brief, executionCompleted: result.run.status === 'running' });
-                        setError(result.run.error || 'A criação ainda não terminou. Retome este projeto.');
-                      }
-                    } catch (err) {
-                      setError(err instanceof Error ? err.message : 'Não foi possível carregar a marca. Tente novamente no histórico.');
-                    } finally {
-                      setBusyLabel(null);
-                    }
-                  }}
+                  disabled={Boolean(busyLabel || artBusy || generatingMaterial3DId || siteEditBusy || applyingTemplateId || applyingBoardId || regenMockupId)}
+                  onClick={() => void openSavedBrand(p.run!.id)}
                   className="group flex items-center gap-2.5 rounded-2xl bg-black/30 px-3.5 py-2 text-left text-xs ring-1 ring-white/[0.08] transition hover:bg-white/[0.07] hover:ring-white/[0.18]"
                 >
                   <div>
@@ -1602,6 +1654,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
             </>)}
             </>}
+            {!runId && !historyOpen && entryTool !== 'complete' && savedBrands.length > 0 && (
+              <div className="mb-4 w-full max-w-lg">
+                <SavedBrandPicker key={entryTool} brands={savedBrands} onSelect={id => void openSavedBrand(id)} />
+                <p className="mt-3 text-center text-xs font-medium text-white/60">Ou cadastre uma nova marca</p>
+              </div>
+            )}
+            {pickExistingBrand && !runId && !historyOpen && historyStatus === 'loading' && <p role="status" className="mb-3 text-sm text-white/65">Consultando suas marcas…</p>}
+            {pickExistingBrand && !runId && !historyOpen && historyStatus === 'error' && <div className="mb-3 w-full max-w-lg rounded-xl border border-amber-300/25 p-3 text-sm text-amber-200" role="status">Não foi possível consultar suas marcas. <button type="button" className="min-h-11 underline" onClick={() => void loadHistory()}>Tentar novamente</button></div>}
+            {pickExistingBrand && !runId && !historyOpen && historyStatus === 'ready' && !savedBrands.length && <p className="mb-3 text-sm text-white/70">Você ainda não tem uma marca aprovada. Cadastre uma para continuar.</p>}
             {startMode === 'direct_name' ? (
               <form
                 onSubmit={(e) => {
@@ -2917,6 +2978,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       onSubmit={async (e) => {
                         e.preventDefault();
                         if (artPrompt.trim().length < 3 || artBusy) return;
+                        const sourceProject = data.run.projectId;
+                        const sourceRun = data.run.id;
                         setArtBusy(true);
                         setError('');
                         try {
@@ -2927,10 +2990,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                               instruction: artPrompt.trim(),
                             },
                           });
-                          setDigitalArts((prev) => [res, ...prev]);
-                          setArtPrompt('');
+                          setDigitalArtsByProject(prev => ({ ...prev, [sourceProject]: [res, ...(prev[sourceProject] ?? [])] }));
+                          if (activeRunRef.current === sourceRun) setArtPrompt('');
                         } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Erro ao gerar arte digital.');
+                          if (activeRunRef.current === sourceRun) setError(err instanceof Error ? err.message : 'Erro ao gerar arte digital.');
                         } finally {
                           setArtBusy(false);
                         }
@@ -2978,7 +3041,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                       brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
                                       brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl,
                                       initialBackgroundUrl: art.url,
-                                       onSaved: (newUrl) => setDigitalArts((prev) => prev.map((entry) => entry.createdAt === art.createdAt ? { ...entry, url: newUrl } : entry)),
+                                       onSaved: (newUrl) => setDigitalArtsByProject(prev => ({ ...prev, [data.run.projectId]: (prev[data.run.projectId] ?? []).map(entry => entry.createdAt === art.createdAt ? { ...entry, url: newUrl } : entry) })),
                                       aspectRatio: art.format === 'stories' ? '9:16' : art.format === 'ad_banner' ? '16:9' : '1:1',
                                     })
                                   }
