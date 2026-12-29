@@ -719,7 +719,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           await genDna({ data: { id: res.runId } });
           await refreshRun(res.runId);
           setStudioCategory(brandEntryCategory(purpose));
-          setNotice('Briefing preparado. Revise e confirme somente a ferramenta escolhida.');
+          setNotice(purpose === 'posts' ? 'Marca preparada. Confirme a geração das 15 artes e acompanhe as imagens na galeria.' : 'Briefing preparado. Revise e confirme somente a ferramenta escolhida.');
           void loadHistory();
         }
       } catch (e) {
@@ -1223,7 +1223,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         await genDna({ data: { id: runId } });
         await refreshRun(runId);
         setStudioCategory('artes');
-        setNotice('Briefing preparado. Revise as 15 postagens antes de gerar.');
+        setNotice('Marca preparada. Confirme a geração das 15 artes na galeria.');
       } else {
         await buildAllAssetsForRun(runId, nameLabel);
       }
@@ -2883,6 +2883,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         key={data.project.id}
                         projectId={data.project.id}
                         chatRequest={campaignRequest?.projectId === data.project.id ? campaignRequest : undefined}
+                        focusGeneration={entryTool === 'posts'}
                         dna={data.brandDna}
                         brandLogoUrl={data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl ?? data.visualIdentity?.aiLogoShowcaseUrl}
                       />

@@ -7,7 +7,7 @@ import type { SocialCampaignDraft } from '@/lib/branding/social-campaign-draft';
 import { SocialCampaign15Studio } from '@/components/brand-launch/social-campaign-15-studio';
 
 const mocks = vi.hoisted(() => ({
-  load: vi.fn(), save: vi.fn(), collections: vi.fn(), generate: vi.fn(), copy: vi.fn(), plan: vi.fn(), download: vi.fn(), zip: vi.fn(),
+  availableCredits: 30, load: vi.fn(), save: vi.fn(), collections: vi.fn(), generate: vi.fn(), copy: vi.fn(), plan: vi.fn(), download: vi.fn(), zip: vi.fn(),
 }));
 vi.mock('@tanstack/react-start', async () => ({
   ...await vi.importActual<typeof import('@tanstack/react-start')>('@tanstack/react-start'),
@@ -22,7 +22,7 @@ vi.mock('@/lib/branding/branding-studio.functions', () => ({
 }));
 vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
   BrandingEntitlementBar: () => null,
-  useBrandingEntitlement: () => ({ entitlement: { availableCredits: 30, variationCounts: {}, isTrialMode: false }, setEntitlement: vi.fn(), requestAuthorizedDownload: mocks.download }),
+  useBrandingEntitlement: () => ({ entitlement: { availableCredits: mocks.availableCredits, variationCounts: {}, isTrialMode: false }, setEntitlement: vi.fn(), requestAuthorizedDownload: mocks.download }),
 }));
 vi.mock('@/lib/studio/zip-export', () => ({ downloadZipArchive: mocks.zip }));
 vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
@@ -38,6 +38,7 @@ function fixture(): SocialCampaignDraft {
 }
 beforeEach(() => {
   vi.resetAllMocks();
+  mocks.availableCredits = 30;
   mocks.collections.mockResolvedValue({ collections: [] });
   mocks.save.mockResolvedValue({ saved: true });
 });
@@ -127,7 +128,7 @@ describe('Proteção contra consumo e perda de postagens', () => {
     const first = deferred<ReturnType<typeof response>>();
     mocks.generate.mockImplementationOnce(() => first.promise).mockImplementation(async () => response(2));
     const { unmount } = render(<SocialCampaign15Studio projectId="close-project" dna={dna} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Gerar sem novo planejamento · 15 artes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledTimes(1));
     unmount();
     first.resolve(response(1));
@@ -144,11 +145,11 @@ describe('Proteção contra consumo e perda de postagens', () => {
     const first = deferred<ReturnType<typeof response>>();
     mocks.generate.mockImplementationOnce(() => first.promise);
     render(<SocialCampaign15Studio projectId="pause-project" dna={dna} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Gerar sem novo planejamento · 15 artes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledTimes(1));
     fireEvent.click(screen.getByRole('button', { name: 'Parar após a arte atual' }));
     first.resolve(response(1));
-    await screen.findByRole('button', { name: /Gerar sem novo planejamento · 14 artes/ });
+    await screen.findByRole('button', { name: /Gerar 14 artes restantes/ });
     expect(mocks.generate).toHaveBeenCalledTimes(1);
     expect(mocks.save).toHaveBeenLastCalledWith(expect.objectContaining({
       data: expect.objectContaining({ draft: expect.objectContaining({
@@ -166,14 +167,14 @@ describe('Proteção contra consumo e perda de postagens', () => {
     const first = deferred<ReturnType<typeof response>>();
     mocks.generate.mockImplementationOnce(() => first.promise);
     const original = render(<SocialCampaign15Studio projectId="reopen-project" dna={dna} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Gerar sem novo planejamento · 15 artes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
     await waitFor(() => expect(mocks.generate).toHaveBeenCalledTimes(1));
     original.unmount();
     render(<SocialCampaign15Studio projectId="reopen-project" dna={dna} />);
     expect(screen.getByText('Recuperando campanha salva…')).toBeInTheDocument();
     expect(mocks.load).toHaveBeenCalledTimes(1);
     first.resolve(response(1));
-    await screen.findByRole('button', { name: /Gerar sem novo planejamento · 14 artes/ });
+    await screen.findByRole('button', { name: /Gerar 14 artes restantes/ });
     expect(mocks.load).toHaveBeenCalledTimes(2);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
@@ -188,10 +189,44 @@ describe('Proteção contra consumo e perda de postagens', () => {
       return response(index);
     });
     render(<SocialCampaign15Studio projectId="full-batch" dna={dna} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Gerar sem novo planejamento · 15 artes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
     await screen.findByText(/15 artes geradas e salvas/);
     expect(mocks.generate).toHaveBeenCalledTimes(15);
+    expect(mocks.plan).not.toHaveBeenCalled();
     expect(saved.items.filter(item => item.generatedAssetId)).toHaveLength(15);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '15');
+    expect(screen.getAllByTestId(/^social-art-card-/).every(card => card.querySelector('img'))).toBe(true);
+  });
+
+  it('mostra o custo, bloqueia o lote sem saldo suficiente e não inicia o planejamento', async () => {
+    mocks.availableCredits = 14;
+    mocks.load.mockResolvedValue(fixture());
+    render(<SocialCampaign15Studio projectId="insufficient-posts" dna={dna} />);
+    expect(await screen.findByRole('button', { name: /Gerar 15 artes · 15 créditos/ })).toBeDisabled();
+    expect(screen.getByText(/São necessários 15 créditos para concluir. Você tem 14/)).toBeInTheDocument();
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.plan).not.toHaveBeenCalled();
+  });
+
+  it('mantém as artes prontas, informa a falha e retoma somente as 14 pendentes', async () => {
+    let saved = fixture();
+    mocks.load.mockResolvedValue(saved);
+    mocks.save.mockImplementation(async ({ data }) => { saved = data.draft; return { saved: true }; });
+    mocks.generate.mockImplementationOnce(async () => response(1))
+      .mockResolvedValueOnce({ ok: false, error: 'Provedor temporariamente indisponível' })
+      .mockImplementation(async ({ data }) => response(data.post.index));
+    render(<SocialCampaign15Studio projectId="retry-remaining-posts" dna={dna} />);
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
+    await screen.findByText(/Lote pausado/);
+    expect(screen.getByRole('alert')).toHaveTextContent('Provedor temporariamente indisponível');
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '1');
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    fireEvent.click(screen.getByRole('button', { name: /Gerar 14 artes restantes/ }));
+    await screen.findByText(/14 artes geradas e salvas/);
+    expect(mocks.generate.mock.calls.map(([request]) => request.data.post.index)).toEqual([1, 2, ...Array.from({length: 14}, (_, i) => i + 2)]);
+    expect(screen.getByRole('progressbar')).toHaveAttribute('value', '15');
+    expect(saved.items.filter(item => item.generatedAssetId)).toHaveLength(15);
+    expect(mocks.plan).not.toHaveBeenCalled();
   });
 
   it('planeja, gera 15 artes com uma foto comum e uma substituição, salva e autoriza os downloads', async () => {
@@ -215,12 +250,16 @@ describe('Proteção contra consumo e perda de postagens', () => {
     fireEvent.change(await screen.findByLabelText('Foto própria para toda a campanha'), {
       target: { files: [new File(['shared-photo'], 'shared.png', { type: 'image/png' })] },
     });
+    fireEvent.click(screen.getByText('Personalizar campanha, referências e fotos'));
     await screen.findByRole('img', { name: 'Foto da campanha selecionada' });
+    fireEvent.click(screen.getAllByTestId(/^social-art-card-/)[1]!.querySelector('summary')!);
     fireEvent.change(screen.getByLabelText('Foto própria para arte 2'), {
       target: { files: [new File(['individual-photo'], 'individual.png', { type: 'image/png' })] },
     });
     await screen.findByRole('img', { name: 'Foto própria selecionada' });
-    fireEvent.click(screen.getByRole('button', { name: /Gerar 15 postagens/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Revisar ideias com IA/ }));
+    await screen.findByText(/Planejamento de 15 conteúdos concluído/);
+    fireEvent.click(screen.getByRole('button', { name: /Gerar 15 artes ·/ }));
     await screen.findByText(/15 artes geradas e salvas/, {}, { timeout: 10000 });
     expect(mocks.plan).toHaveBeenCalledTimes(1);
     expect(mocks.generate).toHaveBeenCalledTimes(15);
@@ -272,7 +311,7 @@ describe('Proteção contra consumo e perda de postagens', () => {
     });
     mocks.generate.mockImplementation(async () => response(1));
     render(<SocialCampaign15Studio projectId="save-failure" dna={dna} />);
-    fireEvent.click(await screen.findByRole('button', { name: /Gerar sem novo planejamento · 15 artes/ }));
+    fireEvent.click(await screen.findByRole('button', { name: /Gerar 15 artes ·/ }));
     await screen.findByText(/Não foi possível salvar a arte/);
     expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
