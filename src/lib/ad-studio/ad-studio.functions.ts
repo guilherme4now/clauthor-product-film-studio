@@ -3,6 +3,9 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { clauthorAdCreativeService } from './ad-creative-service.server';
+import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
+import { loadBrandProjectMediaData } from '@/lib/branding/brand-project-media.server';
+import { buildBrandCommercialPrompt, BRAND_COMMERCIAL_DURATION } from './brand-commercial-prompt';
 import type { AdBriefing } from './types';
 
 const formatEnum = z.enum([
@@ -16,7 +19,7 @@ const formatEnum = z.enum([
   'custom',
 ]);
 
-const durationSchema = z.union([z.literal(6), z.literal(10), z.literal(15), z.literal(30)]);
+const durationSchema = z.union([z.literal(6), z.literal(8), z.literal(10), z.literal(15), z.literal(30)]);
 
 export const getAdStudioWorkspace = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
@@ -29,6 +32,7 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) =>
     z
       .object({
+        brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
         prompt: z.string().max(4000).default(''),
         autoDecide: z.boolean().optional(),
         presetIds: z.array(z.string()).max(5).optional(),
@@ -59,6 +63,22 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
+    if (data.brandProjectId) {
+      if (!await getServerBrandRepository().getProject(context.userId, data.brandProjectId)) throw new Error('Projeto de marca não encontrado.');
+      const media = await loadBrandProjectMediaData(context.userId, data.brandProjectId, ['product']);
+      if (!media.product) throw new Error('Cadastre a foto do produto em Minha marca antes de criar seu vídeo.');
+      const mimeType = media.product.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
+      data.productImages = [{ name: mimeType === 'image/png' ? 'produto.png' : 'produto.jpg', mimeType, base64: media.product }];
+      data.prompt = buildBrandCommercialPrompt(data.prompt);
+      data.formatId = 'reels';
+      data.durationSeconds = BRAND_COMMERCIAL_DURATION;
+      data.autoDecide = true;
+      data.presetIds = [];
+      data.productId = null;
+      data.brandId = null;
+      data.existingProjectId = undefined;
+      data.variationMode = 'new';
+    }
     const quota = await acquireAiQuota(context.userId, 'influencer_plan');
     if (!quota.ok) {
       throw new Error(quota.message);

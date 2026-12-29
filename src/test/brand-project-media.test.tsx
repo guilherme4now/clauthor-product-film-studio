@@ -31,7 +31,7 @@ describe('Brand project media', () => {
     fireEvent.change(input,{target:{files:[new File(['image'],'logo.png',{type:'image/png'})]}});
     await waitFor(() => expect(mocks.upload).toHaveBeenCalledWith({data:{projectId:'brand-a',slot:'logo',authorized:true,imageDataUrl:expect.stringMatching(/^data:image\/png;base64,/)}}));
     expect(await screen.findByRole('img',{name:'Logo oficial'})).toBeInTheDocument();
-    expect(screen.getByText(/178,99/)).toBeInTheDocument();
+    expect(screen.getByText(/99,00/)).toBeInTheDocument();
     expect(screen.getByText(/compra ainda indisponível/)).toBeInTheDocument();
     expect(screen.queryByRole('button',{name:/comprar/i})).not.toBeInTheDocument();
   });

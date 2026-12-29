@@ -1,6 +1,7 @@
 import { BrandArtworkLibrary } from './brand-artwork-library';
 import { useBrandArtworkLibrary } from './use-brand-artwork-library';
 import { latestBrandMaterialUrls, type BrandArtwork } from '@/lib/branding/brand-artwork-history';
+import { BrandVideoExample } from './brand-video-example';
 import { SavedBrandPicker } from './saved-brand-picker';
 import { BrandToolNavigation, type BrandStudioCategory } from './brand-tool-navigation';
 import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
@@ -118,6 +119,7 @@ const LogoStudioPanel = lazy(() => import('./logo-studio-panel').then(module => 
 const BrandSegmentTemplatesSection = lazy(() => import('./brand-segment-templates').then(module => ({ default: module.BrandSegmentTemplatesSection })));
 const BrandProjectMediaPanel = lazy(() => import('./brand-project-media-panel').then(module => ({ default: module.BrandProjectMediaPanel })));
 const SocialCampaign15Studio = lazy(() => import('./social-campaign-15-studio').then(module => ({ default: module.SocialCampaign15Studio })));
+const BrandCommercialStudio = lazy(() => import('@/components/space/ad-video-studio').then(module => ({ default: module.AdVideoStudio })));
 const BrandInfluencerPanel = lazy(() => import('./brand-influencer-panel').then(module => ({ default: module.BrandInfluencerPanel })));
 const PublishSiteModal = lazy(() => import('./publish-site-modal').then(module => ({ default: module.PublishSiteModal })));
 const GraphicMaterials3DShowcase = lazy(() => import('./graphic-materials-3d-showcase').then(module => ({ default: module.GraphicMaterials3DShowcase })));
@@ -327,6 +329,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   }, []);
   const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool));
   const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
+  const brandMediaPanelRef = useRef<HTMLDivElement>(null);
   const [brandMedia, setBrandMedia] = useState<{ projectId: string; media: BrandProjectMedia } | null>(null);
   const [logoOnly, setLogoOnly] = useState((initialDirectBrief?.purpose ?? requestedTool) === 'logo');
   const [startMode, setStartMode] = useState<'segment' | 'direct_name'>(initialDirectBrief || parseBrandEntryTool(requestedTool) !== 'complete' ? 'direct_name' : 'segment');
@@ -418,6 +421,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (requestedTool && entryTool !== parseBrandEntryTool(requestedTool)) chooseEntryTool(parseBrandEntryTool(requestedTool));
   }, [requestedTool, chooseEntryTool, entryTool]);
   const [artFormat, setArtFormat] = useState<'instagram_post' | 'stories' | 'ad_banner'>('instagram_post');
+  const [commercialDirection, setCommercialDirection] = useState<{ id: number; text: string }>();
   const [artPrompt, setArtPrompt] = useState('');
   const [campaignRequest, setCampaignRequest] = useState<{ projectId: string; text: string; id: number } | null>(null);
   const [artBusy, setArtBusy] = useState(false);
@@ -440,6 +444,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (id !== activeRunRef.current) {
       // Transient prompts, editors and results must never appear on another brand.
       setArtPrompt('');
+      setCommercialDirection(undefined);
       setSiteChatInput('');
       setAppliedTemplateId(null);
       setSelectedSiteBlockId(null);
@@ -468,6 +473,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const selectStudioCategory = useCallback((category: BrandStudioCategory) => {
     if (category === 'influencer' && !influencerEnabled) return;
     setStudioCategory(category);
+    setCommercialDirection(undefined);
     setLogoOnly(category === 'marca');
     setError('');
     setMediaPanelOpen(false);
@@ -480,7 +486,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const categoryComposerTool = (data ? ({
     marca: logoOnly ? 'logo' : 'complete',
     identidade: 'identity', materiais: 'materials', artes: 'posts',
-    influencer: 'influencer', mockups: 'mockups', website: 'website',
+    influencer: 'influencer', mockups: 'mockups', website: 'website', commercial: 'commercial',
   } as const)[studioCategory] : entryTool);
   const advancedComposerTool: Partial<Record<BrandWorkspaceTab, BrandComposerTool>> = {
     names: 'complete', dna: 'identity', references: 'identity', identity: 'identity',
@@ -632,7 +638,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setLogoOnly(saved.purpose === 'logo');
     }
     setBusyLabel('Recuperando seu projeto…');
-    if (saved.category && ['marca','identidade','materiais','artes','mockups','website', ...(influencerEnabled ? ['influencer'] : [])].includes(saved.category)) setStudioCategory(saved.category);
+    if (saved.category && ['marca','identidade','materiais','artes','mockups','website','commercial', ...(influencerEnabled ? ['influencer'] : [])].includes(saved.category)) setStudioCategory(saved.category);
     void refreshRun(id).then(result => {
       if (activeRunRef.current !== id || result.names.length) return;
       if (saved?.attempt) {
@@ -1219,8 +1225,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (!draftReady || !externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim() || busyLabel || chatBusy) return;
     lastExternalPromptId.current = externalPrompt.id;
     onPromptConsumed?.(externalPrompt.id);
+    if (studioCategory === 'commercial' && data?.project && !advancedMode) {
+      setCommercialDirection({ id: externalPrompt.id, text: externalPrompt.text });
+      return;
+    }
     void submitPromptText(externalPrompt.text, externalPrompt.mode);
-  }, [draftReady, externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy]);
+  }, [draftReady, externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy, studioCategory, data?.project, advancedMode]);
 
   const chatCommandPanel = (chatPlan || chatBusy || chatReply || lookupPending) && (
     <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-sm" aria-label="Assistente da marca">
@@ -2204,7 +2214,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   />
                 </div>
 
-                {data.project && <div hidden={!mediaPanelOpen}>
+                {data.project && <div ref={brandMediaPanelRef} hidden={!mediaPanelOpen}>
                   <Suspense fallback={<BrandToolLoading />}>
                     <BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} />
                   </Suspense>
@@ -2908,6 +2918,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   </div>
                 )}
 
+                {studioCategory === 'commercial' && data.project && (
+                  <section className="min-w-0 space-y-3" aria-label="Estúdio de vídeo publicitário">
+                    <BrandVideoExample kind="commercial" />
+                    <Suspense fallback={<BrandToolLoading />}>
+                      <BrandCommercialStudio key={data.project.id} embedded brandContext={{ projectId: data.project.id, productPreviewUrl: currentMedia?.product?.previewUrl ?? undefined, onManageMedia: () => { setMediaPanelOpen(true); requestAnimationFrame(() => brandMediaPanelRef.current?.scrollIntoView({ block: 'start' })); } }} externalPrompt={commercialDirection} />
+                    </Suspense>
+                  </section>
+                )}
+                {studioCategory === 'influencer' && influencerEnabled && <BrandVideoExample kind="influencer" />}
                 {studioCategory === 'influencer' && influencerEnabled && (
                   data.brandDna && data.project ? (
                     <Suspense fallback={<BrandToolLoading />}>
