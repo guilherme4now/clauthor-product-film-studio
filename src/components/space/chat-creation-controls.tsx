@@ -28,7 +28,7 @@ function visibleTools<T extends { id: ChatCreationTool }>(tools: readonly T[], p
 
 /** Opening or minimizing a studio does not change the chat's underlying presentation. */
 export function chatCreationSurface(view: string, creationWindowActive: boolean, messageCount: number): 'welcome' | 'compact' | 'none' {
-  if (view !== 'home' && !creationWindowActive) return 'none';
+  if (view !== 'home' && view !== 'solutions' && !creationWindowActive) return 'none';
   return messageCount === 0 ? 'welcome' : 'compact';
 }
 

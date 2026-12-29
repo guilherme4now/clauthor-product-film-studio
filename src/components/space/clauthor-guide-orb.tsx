@@ -59,7 +59,7 @@ type MissionItem = {
 const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }> = {
   home: {
     title: "Central C-Suite · Comando Único",
-    tip: "Escreva o que quer vender ou criar no chat. Os agentes dividem o trabalho e entregam sem você sair da tela.",
+    tip: "Escreva o que quer vender ou criar no chat. O Clauthor prepara o pedido e você acompanha o resultado na conversa.",
     steps: [
       "Escolha um atalho 1-clique ou escreva livremente no chat",
       "Arraste fotos de produtos ou vídeos direto na caixa de texto",
@@ -111,13 +111,10 @@ const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }>
       "Aprove o roteiro e acompanhe a renderização em tempo real",
     ],
   },
-  agents: {
-    title: "Times de IA Especialistas",
-    tip: "Explore todos os squads disponíveis e abra qualquer time diretamente dentro da sua conversa.",
-    steps: [
-      "Filtre por Criação & Vídeo, Vendas ou Jurídico & Gestão",
-      'Clique em "Iniciar" para chamar o time no chat',
-    ],
+  solutions: {
+    title: "Soluções Clauthor",
+    tip: "Escolha o resultado que você precisa e continue na mesma conversa.",
+    steps: ["Escolha uma solução de criação ou estratégia", "Revise o pedido ou personalize a ferramenta antes de enviar"],
   },
   account: {
     title: "Minha Conta, Planos & Créditos",
@@ -156,7 +153,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
   if (/influenc|anuncio|anúncio|venda|ugc|apresentad|comercial/.test(q)) {
     list.push({
       id: "influencer",
-      title: "Time de Influencer IA",
+      title: "Influencer IA",
       badge: "VÍDEO",
       reason: "Apresentadora virtual ultra-realista mostrando seu produto real.",
       icon: UserCheck,
@@ -181,7 +178,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
       },
       {
         id: "influencer",
-        title: "Time de Influencer IA",
+        title: "Influencer IA",
         badge: "VÍDEO",
         reason: "Roteiro + vídeo comercial com influenciadora virtual e seu produto.",
         icon: UserCheck,
@@ -715,7 +712,7 @@ export function ClauthorGuideOrb({
                     setDrawerOpen(false);
                   }}
                 >
-                  <Compass size={13} strokeWidth={1.7} /> Explorar Times de IA
+                  <Compass size={13} strokeWidth={1.7} /> Explorar soluções
                 </button>
               </div>
             )}

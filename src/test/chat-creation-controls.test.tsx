@@ -79,7 +79,7 @@ describe('Chat creation shortcuts', () => {
 
   it('opens Influencer directly without manufacturing chat messages or changing the welcome layout', () => {
     const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
-    const open = page.slice(page.indexOf('const openInfluencerInChat ='), page.indexOf('const handleSelectChatTeam ='));
+    const open = page.slice(page.indexOf('const openInfluencerInChat ='), page.indexOf('const executeLookupReport ='));
     expect(open).toContain("setView('influencer')");
     expect(open).not.toContain('addConversationMessage');
     expect(page).toContain('chatCreationSurface(view, creationWindowActive, conversationMessages.length)');

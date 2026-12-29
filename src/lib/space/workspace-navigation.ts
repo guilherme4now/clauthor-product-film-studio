@@ -24,6 +24,7 @@ export function workspaceNavActive(href: string, search: Pick<URLSearchParams, '
   const target = new URLSearchParams(href.split('?')[1]);
   const view = target.get('view') ?? 'home';
   if (view === 'home' && search.get('view') === 'site-studio') return true;
+  if (view === 'solutions' && ['agents', 'explore'].includes(search.get('view') ?? '')) return true;
   if ((search.get('view') ?? 'home') !== view) return false;
   if (target.has('tab')) return search.get('tab') === target.get('tab');
   if (view === 'history') return search.get('tab') !== 'creatives';

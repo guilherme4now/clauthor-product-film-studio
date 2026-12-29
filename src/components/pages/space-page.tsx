@@ -17,7 +17,7 @@ import {
   verifyTeamUpgradeAndActivate,
   verifyVideoCreditsCheckoutAndCredit,
 } from '@/lib/billing/stripe-tokens.functions';
-import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
+import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
@@ -74,7 +74,7 @@ import { QuickBrandOnboarding } from '@/components/space/quick-brand-onboarding'
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 import { SEASONAL_STUDIO_AGENTS, type StudioWorkspaceActivity } from '@/lib/studio/format-export';
 import { AD_STUDIO_AGENTS } from '@/lib/ad-studio/types';
-import { ChatTeamSelector } from '@/components/space/chat-team-selector';
+import { SolutionsCatalog, prepareSolutionDraft } from '@/components/space/solutions-catalog';
 import { ClauthorLivingOrb } from '@/components/space/animated-agent-icon';
 import { ChatMessageBody } from '@/components/space/chat-message-renderer';
 import { TeamsDirectoryView } from '@/components/space/teams-directory-view';
@@ -99,7 +99,6 @@ import {
   detectPetAlbumIntent,
   detectReelsStudioIntent,
   detectStudioAlbumIntent,
-  type ChatTeamItem,
 } from '@/lib/chat/chat-teams';
 import {
   BUILTIN_STUDIO_ALBUMS,
@@ -190,6 +189,7 @@ type View =
   | 'integrations'
   | 'account'
   | 'agents'
+  | 'solutions'
   | 'history'
   | 'activity';
 
@@ -233,12 +233,13 @@ const VIEWS: View[] = [
   'integrations',
   'account',
   'agents',
+  'solutions',
   'history',
   'activity',
 ];
-const CONVERSATION_VIEWS: View[] = ['home', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'site-studio', 'crm-erp'];
-const readView = (raw: string | null): View => {
-  if (raw === 'explore') return 'agents';
+const CONVERSATION_VIEWS: View[] = ['home', 'solutions', 'ad-video', 'studio', 'creatives', 'influencer', 'reels', 'brand-launch', 'site-studio', 'crm-erp'];
+const readView = (raw: string | null, legacyDetails = false): View => {
+  if (raw === 'explore' || (raw === 'agents' && !legacyDetails)) return 'solutions';
   return VIEWS.includes(raw as View) ? (raw as View) : 'home';
 };
 
@@ -321,7 +322,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [customTeams, setCustomTeams] = useState<TeamTemplate[]>([]);
   const [directoryAgents, setDirectoryAgents] = useState<DirectoryAgent[]>([]);
   const [directoryError, setDirectoryError] = useState('');
-  const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view')));
+  const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view'), Boolean(searchParams.get('team') || searchParams.get('agent'))));
   const view: View = moduleVisible(visibility, requestedViewState) ? requestedViewState : 'home';
   const isVisible = (target: string) => moduleVisible(visibility, target);
   const creationWindowActive = view === 'site-studio' || view === 'brand-launch' || view === 'influencer';
@@ -392,7 +393,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     router.replace(brandEntryHref(tool));
   };
   useEffect(() => {
-    const requestedView = readView(searchParams.get('view'));
+    const requestedView = readView(searchParams.get('view'), Boolean(searchParams.get('team') || searchParams.get('agent')));
     if (!moduleVisible(visibility, requestedView)) {
       setViewState('home');
       router.replace('/space?view=home');
@@ -411,6 +412,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [routedText, setRoutedText] = useState('');
   const [routedTeamId, setRoutedTeamId] = useState('');
   const [freeText, setFreeText] = useState('');
+  const solutionTriggerRef = useRef<HTMLButtonElement>(null);
+  const solutionSelectionRef = useRef<'prompt' | 'tool' | null>(null);
   const [routing, setRouting] = useState(false);
   const [disambiguation, setDisambiguation] = useState<{ reason: string; suggestedTeamId?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -676,6 +679,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const hasNewMsg = conversationMessages.length > prevMsgCountRef.current;
     prevMsgCountRef.current = conversationMessages.length;
 
+    if (view === 'solutions') return;
     if (view === 'home' || view === 'reels' || creationWindowActive) {
       if (hasNewMsg || isNearBottomRef.current) {
         requestAnimationFrame(() => {
@@ -1210,49 +1214,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setInfluencerStep(0);
     setInfluencerActivity({ state: 'idle', activeStep: 0, request: '' });
     setView('influencer');
-  };
-
-  const handleSelectChatTeam = (team: ChatTeamItem) => {
-    if (!teamModuleVisible(visibility, team)) return;
-    setActiveChatTeamId(team.id);
-
-    if (team.mode === 'general') {
-      resetChatHome();
-      return;
-    }
-
-    const arrival = buildTeamArrivalMessage(team);
-
-    if (team.mode === 'ad-team') {
-      setAdTeamActivatedNotice(true);
-      addConversationMessage('assistant', arrival);
-      setView('ad-video');
-      return;
-    }
-
-    setAdTeamActivatedNotice(false);
-    if (team.mode === 'reels') {
-      addConversationMessage('assistant', arrival);
-      setReelsRequest((current) => ({ id: current.id + 1, text: 'Quero criar Reels 9:16 com minha identidade visual.' }));
-      setView('reels');
-      return;
-    }
-    if (team.mode === 'studio') {
-      if (!team.albumId) { setAlbumPickerTabId('all'); setAlbumPickerOpen(true); return; }
-      setActiveStudioAlbumId(team.albumId);
-      addConversationMessage('assistant', arrival);
-      setView('studio');
-      return;
-    }
-    if (team.mode === 'influencer') {
-      openInfluencerInChat();
-      return;
-    }
-
-    // Standard squad selected in Chat selector — stay in Chat ready for next prompt!
-    addConversationMessage('assistant', arrival);
-    setView('home');
-    window.setTimeout(() => composerInputRef.current?.focus(), 40);
   };
 
   const executeLookupReport = async (kind: LookupKind, target: string, domainTarget?: string) => {
@@ -1798,10 +1759,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setHiringTeam(team);
   };
 
-  const openExplore = () => {
-    setView('agents');
-  };
-
   const openTeam = (team: TeamTemplate) => {
     if (!teamModuleVisible(visibility, team)) { setError('Esta funcionalidade não está disponível no momento.'); return; }
     if (team.comingSoon && !hasFullAccess) return;
@@ -2035,10 +1992,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
     execution: PHASE_TEXT[executionPhase],
-    explore: 'Agentes de IA',
+    explore: 'Soluções',
+    solutions: 'Soluções',
     integrations: 'Integrações',
     account: 'Conta & Brand Kit',
-    agents: 'Agentes de IA',
+    agents: 'Solução contratada',
     history: historyTab === 'creatives' ? 'Meus projetos' : 'Histórico de conversas',
     activity: searchParams.get('tab') === 'albums' ? 'Meus álbuns' : 'Acompanhamento',
   };
@@ -2093,6 +2051,18 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (tool === 'lookup') { if (isVisible('brand-launch')) setBrandLookupOpen(true); return; }
     openBrandTool(tool);
   };
+  const selectSolution: ComponentProps<typeof SolutionsCatalog>['onSelect'] = (action) => {
+    solutionSelectionRef.current = action.kind;
+    if (action.kind === 'tool') {
+      if (action.tool === 'lookup' || action.tool === 'albums') setView('home');
+      selectCreationTool(action.tool);
+      return;
+    }
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setFreeText(current => prepareSolutionDraft(current, action.prompt));
+    setView('home');
+  };
   const creationSurface = chatCreationSurface(view, creationWindowActive, conversationMessages.length);
   const isWelcomeChat = creationSurface === 'welcome';
   const creationActions = {
@@ -2137,12 +2107,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               roster={conversationRoster}
               className="ms-home-workspace is-chat-v2"
               initiallyCollapseAgents
+              showRosterToggle={false}
               liveMode="popover"
               teamName={
                 view === 'ad-video'
-                  ? 'Time Publicitário'
+                  ? 'Vídeo Publicitário'
                   : view === 'reels'
-                    ? 'Time de Conteúdo'
+                    ? 'Reels'
                     : view === 'studio'
                       ? 'Estúdio de Álbuns'
                       : view === 'creatives'
@@ -2153,25 +2124,19 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               }
               headerLeft={
                 <div className="cts-header-group">
-                  {(view !== 'home' || conversationMessages.length > 0 || activeChatTeamId !== CHAT_TEAM_GENERAL_ID) && (
-                    <button
-                      type="button"
-                      className="cts-trigger is-compact"
-                      onClick={creationWindowActive ? closeCreationWindow : resetChatHome}
-                      title={creationWindowActive ? 'Voltar ao chat' : 'Voltar para a tela inicial do Chat e escolher outros times'}
-                      aria-label={creationWindowActive ? 'Voltar ao chat' : 'Voltar para outros times'}
-                    >
+                  {view !== 'home' && view !== 'solutions' ? (
+                    <button type="button" className="cts-trigger is-compact" onClick={closeCreationWindow} aria-label="Voltar ao chat">
                       <ArrowLeft size={13} strokeWidth={1.8} />
-                      <span className="cts-trigger-name">{creationWindowActive ? 'Voltar ao chat' : 'Outros times'}</span>
+                      <span className="cts-trigger-name">Voltar ao chat</span>
+                    </button>
+                  ) : (
+                    <button type="button" className="cts-trigger is-solutions" ref={solutionTriggerRef} onClick={() => setView('solutions')} aria-label="Ver soluções" aria-haspopup="dialog">
+                      <Compass size={15} strokeWidth={1.8} />
+                      <span className="cts-trigger-name">Soluções</span>
                     </button>
                   )}
-                  <ChatTeamSelector
-                    teams={chatTeamsCatalog}
-                    selectedTeamId={activeChatTeamId}
-                    onSelectTeam={handleSelectChatTeam}
-                  />
                   {workspaceAccess?.isDemoTester && (
-                    <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo aos times e isolamento por usuário">
+                    <span className="cts-demo-tag" title="Perfil de demonstração com acesso completo e isolamento por usuário">
                       Modo Teste
                     </span>
                   )}
@@ -2235,7 +2200,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                             {message.role === 'user' ? 'Você' : 'Clauthor'}
                           </span>
                           <ChatMessageBody text={message.text} role={message.role} />
-                          {message.role === 'assistant' && idx === conversationMessages.length - 1 && view === 'home' &&
+                          {message.role === 'assistant' && idx === conversationMessages.length - 1 && (view === 'home' || view === 'solutions') &&
                             /\b(aprova[cç][aã]o|aprovar|aprova|aprovo|valida[cç][aã]o)\b/i.test(message.text) && (
                             <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Revisar proposta do chat">
                               <button type="button" className="bw-ghost" disabled={routing || homeUploading} onClick={() => { setFreeText('Solicito ajustes nesta proposta: '); composerInputRef.current?.focus(); }}><RefreshCw size={13} /> Pedir ajustes</button>
@@ -3096,7 +3061,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             </Suspense>
           )}
 
-          {/* ── Minimalist Times de IA directory ── */}
+          {/* ── Legacy details for direct links and contracted solutions ── */}
           {view === 'agents' && (
             <TeamsDirectoryView
               teams={displayTeams}
@@ -3237,7 +3202,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
           {/* ── Briefing view ── */}
           {view === 'briefing' && !selectedNeed && (
-            <div className="ds-empty"><p>Escolha um time de agentes para começar o briefing.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('agents')}>Ver agentes de IA</button></div>
+            <div className="ds-empty"><p>Escolha uma solução para começar.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => setView('solutions')}>Ver soluções</button></div>
           )}
           {view === 'briefing' && selectedNeed && (
             <BriefingWorkspace
@@ -3714,7 +3679,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         hasSentMessage={conversationMessages.some((m) => m.role === 'user')}
         suppressAutoInvite={entrySource === 'album' || view !== 'home' || conversationMessages.length > 0 || Boolean(freeText.trim())}
         autoStartTour={shouldAutoStartGuidedTour(entrySource)}
-        onSelectView={(next) => setView(next)}
+        onSelectView={(next) => setView(next === 'explore' ? 'solutions' : next)}
         onTrySamplePrompt={(prompt) => {
           setActiveChatTeamId(CHAT_TEAM_AD_ID);
           setAdTeamActivatedNotice(true);
@@ -3777,11 +3742,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         </button>
         <button
           type="button"
-          className={`cl-mobile-dock-item${view === 'agents' ? ' is-active' : ''}`}
-          onClick={() => setView('agents')}
+          className={`cl-mobile-dock-item${(view === 'solutions' || view === 'agents') ? ' is-active' : ''}`}
+          onClick={() => setView('solutions')}
         >
           <Compass size={19} />
-          <span>Agentes</span>
+          <span>Soluções</span>
         </button>
         <button
           type="button"
@@ -3793,6 +3758,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         </button>
       </nav>
 
+      <SolutionsCatalog open={view === 'solutions'} onOpenChange={open => { if (!open && view === 'solutions') setView('home'); }} visibility={visibility} onSelect={selectSolution} disabled={routing || homeUploading}
+        onCloseAutoFocus={event => {
+          event.preventDefault();
+          const selection = solutionSelectionRef.current;
+          solutionSelectionRef.current = null;
+          if (selection === 'tool') return;
+          requestAnimationFrame(() => {
+            if (selection === 'prompt' && window.innerWidth >= 768) composerInputRef.current?.focus({ preventScroll: true });
+            else solutionTriggerRef.current?.focus({ preventScroll: true });
+          });
+        }} />
       {isVisible('brand-launch') && <BrandLookupDialog open={brandLookupOpen} onOpenChange={setBrandLookupOpen} onLookup={submitBrandLookup} busy={routing} />}
       <QuickAccountModal
         open={quickAuthOpen}
