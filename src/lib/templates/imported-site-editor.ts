@@ -13,7 +13,7 @@ export type SiteDraft = {
   pages: Record<string, Record<string, string>>;
 };
 export type SiteEditorBrand = { scope: string; name: string; color?: string; logo?: string };
-export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean };
+export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean; slot?: string };
 export const SITE_FONTS = ['Original', 'Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman'] as const;
 const colorPattern = /^#[0-9a-f]{6}$/i;
 const rasterPattern = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
@@ -85,7 +85,7 @@ function listFields(doc: Document) {
 export function getEditFields(html: string): EditField[] {
   const {textNodes, images} = listFields(parseSource(html));
   return [
-    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim(),heading:!!node.parentElement?.closest('h1')})),
+    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim(),heading:!!node.parentElement?.closest('h1'),slot:node.parentElement?.getAttribute('data-cl-slot')||undefined})),
     ...images.map((img,i): EditField => ({key:'i'+i,kind:'image',label:img.alt || img.getAttribute('src')!.split('/').pop() || 'Imagem',value:img.getAttribute('src')!})),
   ];
 }
@@ -155,8 +155,11 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     if (draft.name.trim()) doc.title = draft.name.trim();
   }
   const css: string[] = [];
-  if (colorPattern.test(draft.color)) css.push(`:root,[data-bs-theme]{
-    --brand:${draft.color};--bs-primary-base:var(--brand);--bs-primary-bg:var(--brand);
+  if (colorPattern.test(draft.color)) {
+    const channels=[1,3,5].map(i=>parseInt(draft.color.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
+    const luminance=.2126*channels[0]+.7152*channels[1]+.0722*channels[2];
+    css.push(`:root,[data-bs-theme]{
+    --brand:${draft.color};--custom-button-ink:${luminance>.179?'#000000':'#ffffff'};--bs-primary-base:var(--brand);--bs-primary-bg:var(--brand);
     --bs-primary-fg:light-dark(color-mix(in oklab,var(--brand),black 14%),color-mix(in oklab,var(--brand),white 34%));
     --bs-primary-fg-emphasis:light-dark(color-mix(in oklab,var(--brand),black 38%),color-mix(in oklab,var(--brand),white 62%));
     --bs-primary-bg-subtle:light-dark(color-mix(in oklab,var(--brand),white 88%),color-mix(in oklab,var(--brand),black 64%));
@@ -164,8 +167,10 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     --bs-primary-border:light-dark(color-mix(in oklab,var(--brand),white 56%),color-mix(in oklab,var(--brand),black 28%));
     --bs-primary-focus-ring:color-mix(in oklab,var(--brand),transparent 70%);
   }`);
+  }
   if (draft.font !== 'Original' && fonts.includes(draft.font)) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
   if (css.length) {const style = doc.createElement('style');style.textContent=css.join('\n');doc.head.append(style);}
+  if (!markEditable) doc.querySelectorAll('[data-cl-preview-only]').forEach(el=>el.remove());
   const contacts = contactsForDraft(draft);
   if (contacts.length) {
     const footer = doc.createElement('nav');

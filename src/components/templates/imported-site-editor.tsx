@@ -6,6 +6,7 @@ import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templat
 import { useServerFn } from '@tanstack/react-start';
 import { proposeSiteTextEdits } from '@/lib/templates/site-chat-edit.functions';
 import { applySiteChatCommand, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
+import { seedCustomSiteDraft } from '@/lib/templates/custom-site-project';
 import { downloadZipArchive } from '@/lib/studio/zip-export';
 
 const field='w-full min-w-0 rounded-lg border border-white/15 bg-[#17171a] px-3 py-2 text-sm text-white placeholder:text-zinc-500';
@@ -14,7 +15,11 @@ const pageLabel=(page:string)=>page==='index.html'?'Início':page.replace('.html
 const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
-export function ImportedSiteEditor({ template, brand, adaptationTarget, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; adaptationTarget?: string; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
+export function ImportedSiteEditor({ template, brand, adaptationTarget, personalizationBrief, customProjectId, startAi=false, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; adaptationTarget?: string; personalizationBrief?:string; customProjectId?:string; startAi?:boolean; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
+  const brief=personalizationBrief||adaptationTarget;
+  const allowAi=autoSave||!!brief;
+  const shouldSave=autoSave||!!customProjectId;
+  const instructionForBrief=(value:string)=>'Adapte os textos desta página para o seguinte negócio: '+value.slice(0,300)+'. Preserve a estrutura. Remova textos incompatíveis. Escreva uma proposta clara, específica e em português. Não invente dados, preços, produtos, recursos, contatos, depoimentos ou garantias; indique informações a confirmar.';
   const [draft,setDraft]=useState(()=>readSiteDraft(template.id,brand));
   const persistedDraft = useRef(draft);
   const [page,setPage]=useState('index.html');
@@ -39,8 +44,9 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
   const [mobilePane,setMobilePane]=useState<'edit'|'preview'>('edit');
   const [chatNotice,setChatNotice]=useState('');
   const [chatHistory,setChatHistory]=useState<Array<{before:SiteDraft;after:SiteDraft}>>([]);
-  const [aiInstruction,setAiInstruction]=useState('');
-  const [aiPage,setAiPage]=useState('');
+  const [aiInstruction,setAiInstruction]=useState(()=>startAi&&brief?instructionForBrief(brief):'');
+  const [aiPage,setAiPage]=useState(startAi?'index.html':'');
+  const [aiNeedsLogin,setAiNeedsLogin]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
   const aiLock=useRef(false);
   const [proposal,setProposal]=useState<{base:SiteDraft;page:string;changes:SiteTextChange[]}|null>(null);
@@ -98,8 +104,14 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
       return [{key:f.key,label:f.label.slice(0,40),value}];
     });
     if (!candidates.length) return;
-    aiLock.current=true;setAiBusy(true);setChatNotice('');setProposal(null);
+    aiLock.current=true;setAiBusy(true);setChatNotice('');setProposal(null);setAiNeedsLogin(false);
     try {
+      if (personalizationBrief||customProjectId) {
+        const {supabase}=await import('@/lib/supabase');
+        const {data}=await supabase.auth.getSession();
+        if(!mounted.current)return;
+        if(!data.session){setAiNeedsLogin(true);setChatNotice('Entre na sua conta antes de gerar a proposta de IA. Nenhum crédito foi consumido.');return;}
+      }
       const result=await propose({data:{instruction:aiInstruction,brand:(draft.name||template.name).slice(0,120),fields:candidates}});
       if (!mounted.current) return;
       if (latest.current.draft!==base||latest.current.page!==targetPage) {setChatNotice('O rascunho mudou durante a geração. Nenhuma proposta foi aplicada.');return;}
@@ -185,7 +197,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
   };
   // The chat can switch tools without warning; preserve actual edits, not untouched previews.
   useEffect(()=>{
-    if (!autoSave || persistedDraft.current === draft) return;
+    if (!shouldSave || persistedDraft.current === draft) return;
     try {
       localStorage.setItem(key, JSON.stringify(draft));
       persistedDraft.current = draft;
@@ -193,9 +205,10 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
     } catch {
       setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');
     }
-  }, [autoSave, draft, key]);
+  }, [shouldSave, draft, key]);
   const reset=()=>{
-    setChatNotice('');setDraft(initialSiteDraft(brand));setNotice(autoSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
+    if(customProjectId&&(!fields.length||!window.confirm('Restaurar o rascunho inicial deste site? As edições atuais serão substituídas.')))return;
+    setChatNotice('');setDraft(customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
   };
   const exportSite=async()=>{
     setError('');setDownload('Preparando arquivos…');
@@ -226,7 +239,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
       <button type="button" aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
       <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
-    {(notice||error||(autoSave&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':autoSave&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(autoSave&&chatNotice?chatNotice:notice)}{!error&&autoSave&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
+    {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
     <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-1 ${autoSave?'site-chat-editor-grid':''}`} data-mobile-pane={mobilePane}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
@@ -236,17 +249,18 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
           <p className="font-semibold text-white">Edite pelo chat</p>
           <p className="mt-1">“Nome: Minha marca” · “Mude a cor para azul” · “IA: melhore os títulos”</p>
         </div>}
-        {autoSave&&aiInstruction&&<section aria-label="Confirmar proposta de IA" className="mb-3 space-y-2 rounded-xl border border-white/20 p-3">
+        {allowAi&&aiInstruction&&<section aria-label="Confirmar proposta de IA" className="mb-3 space-y-2 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Gerar sugestão de textos</p><p className="text-xs text-zinc-300 break-words">{aiInstruction}</p>
           <p className="text-xs text-zinc-400">Reserva até 2.400 tokens de chat, com consumo conforme uso. Até 40 trechos de {pageLabel(aiPage)} são enviados à IA. Nada será aplicado automaticamente.</p>
-          <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
+          {aiNeedsLogin&&<a className={secondary+' min-h-11'} href={'/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'')+'&etapa=ia'} onClick={e=>{if(!save()){e.preventDefault();return;}try{sessionStorage.setItem('clauthor:site-ai-brief:'+template.id,brief||'');}catch{/* draft remains saved */}}}>Entrar para usar IA</a>}
+          <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy||aiNeedsLogin} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
         </section>}
-        {adaptationTarget && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
-          <p className="font-semibold text-white">Adapte para {adaptationTarget.toLowerCase()}</p>
-          <p>Revise as imagens, cardápio ou serviços, preços e contatos. O modelo é ilustrativo; a identidade visual e os dados devem ser os do seu negócio.</p>
-          {autoSave && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiInstruction('Adapte os textos desta página para '+adaptationTarget+'. Preserve a estrutura. Remova os conteúdos de outro segmento. Não invente dados, preços, cardápios, serviços ou depoimentos; indique o que precisa ser confirmado.');setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar adaptação dos textos com IA</button>}
+        {brief && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
+          <p className="font-semibold text-white">{customProjectId?'Seu site personalizado':'Personalize para seu negócio'}</p>
+          <p className="break-words">{brief}</p><p>{customProjectId?'Estrutura criada a partir da sua descrição. Edite os textos, nome e imagens; publique apenas após revisar.':'Revise o conteúdo e as imagens antes de publicar.'}</p>
+          {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiNeedsLogin(false);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
         </div>}
-        {autoSave&&proposal&&<section aria-label="Revisar alterações de IA" className="mb-3 space-y-3 rounded-xl border border-white/20 p-3">
+        {allowAi&&proposal&&<section aria-label="Revisar alterações de IA" className="mb-3 space-y-3 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Revisar proposta</p>
           {proposal.changes.map(c=><div key={c.key} className="break-words border-b border-white/10 pb-2 text-xs"><p className="text-zinc-400 line-through">{proposal.base.pages[proposal.page]?.[c.key]??fields.find(f=>f.key===c.key)?.value}</p><p className="mt-1 text-white">{c.value}</p></div>)}
           <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold" onClick={applyProposal}>Aplicar alterações</button><button type="button" className={secondary} onClick={()=>setProposal(null)}>Descartar</button></div>
@@ -261,7 +275,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
             <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={e=>{upload(e.target.files?.[0],v=>change('logo',v));e.target.value='';}}/></label>
             {draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
           </div>
-          <button className={secondary} onClick={reset}>Restaurar modelo</button>
+          <button className={secondary} disabled={!!customProjectId&&!html} onClick={reset}>{customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
         </div>}
         {(tab==='text'||tab==='image')&&<div className="space-y-3">
           <p className="text-xs text-zinc-400">Escolha um item na prévia ou procure abaixo. As alterações valem para esta página.</p>
@@ -280,7 +294,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, startPub
           {([['whatsapp','WhatsApp','5511999999999'],['instagram','Instagram','https://instagram.com/suamarca'],['facebook','Facebook','https://facebook.com/suamarca']] as const).map(([k,label,placeholder])=><label key={k} className="block space-y-1 text-xs text-zinc-300"><span>{label}</span><input className={field} type={k==='whatsapp'?'tel':'url'} maxLength={k==='whatsapp'?25:200} value={draft[k]} placeholder={placeholder} onChange={e=>change(k,e.target.value)}/>{draft[k]&&!siteContactLinks(draft).some(c=>c.label===label)&&<span className="text-amber-300">Confira o contato.</span>}</label>)}
           <p className="text-xs text-zinc-400">Formulários, carrinho e pagamentos dos modelos são demonstrativos. Para funcionar, precisam de integração.</p>
         </div>}
-        {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} draft={draft} onDraftChange={setDraft} onSaveDraft={save}/></Suspense></div>}
+        {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} customProjectId={customProjectId} draft={draft} onDraftChange={setDraft} onSaveDraft={save}/></Suspense></div>}
         <p className="mt-5 text-[11px] text-zinc-500">Rascunho local. O ZIP inclui todas as páginas, imagens, scripts e licenças.</p>
       </div>
       <div className="site-chat-preview order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2">

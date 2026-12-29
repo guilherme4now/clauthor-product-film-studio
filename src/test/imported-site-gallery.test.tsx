@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all eighty-three bundled websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(83);
+  it('ships all eighty-six bundled websites, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(86);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -72,7 +72,7 @@ describe('locally hosted original site templates', () => {
       'bicho-bom':'nunito','navalha':'cormorant-garamond','linha':'barlow-condensed','patinhas':'nunito','viva-pet':'manrope',
     };
     const root='public/site-models/';
-    const original=IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t && !('collection' in t) && !('premium' in t));
+    const original=IMPORTED_SITE_TEMPLATES.filter(t=>'origin' in t && !('collection' in t) && !('premium' in t) && !('custom' in t));
     expect(Object.keys(families).sort()).toEqual(original.map(t=>t.id).sort());
     for(const [id,font] of Object.entries(families)){
       for(const page of readdirSync(root+id).filter(p=>p.endsWith('.html'))){
@@ -124,7 +124,7 @@ describe('locally hosted original site templates', () => {
     expect(screen.getByTitle('Miniatura de Âncora Jurídica')).toBeTruthy();
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'naoexiste'}});
     expect(screen.queryAllByTitle(/^Miniatura de /)).toHaveLength(0);
-    expect(screen.getByText(/Nenhum site encontrado/)).toBeTruthy();
+    expect(screen.getByText(/Não há um modelo compatível/)).toBeTruthy();
   });
 
   it('filters by the new business segments and opens their original previews', () => {

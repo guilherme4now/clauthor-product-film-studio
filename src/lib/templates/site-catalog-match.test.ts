@@ -30,6 +30,22 @@ describe('semantic site catalog', () => {
     expect(matchSiteCatalog('Marigold').templates).toHaveLength(0);
     expect(matchSiteCatalog('juridica').templates.map(t => t.id)).toEqual(['ancora-juridica']);
   });
+  it.each(['SaaS','site SaaS','um site SaaS','Crie um site SaaS','Crie um site para um SaaS'])('recognizes generic SaaS wording: %s',query=>{
+    expect(matchSiteCatalog(query).templates.map(t=>t.id)).toEqual(['dado-faro','ledgerline']);
+    expect(extractSiteCatalogQuery(query,true)).toBe('SaaS');
+  });
+  it.each(['SaaS para gestão de restaurantes','SaaS de gestão de clientes','site SaaS para barbearia'])('prefers a software layout for %s rather than the client sector',query=>{
+    const match=matchSiteCatalog(query);
+    expect(match.kind).toBe('adaptation');
+    expect(match.templates.map(t=>t.id)).toEqual(['dado-faro']);
+    expect(extractSiteCatalogQuery(query,true)).toMatch(/SaaS/);
+  });
+  it('accepts explicit unknown businesses, but preserves normal chat and other actions',()=>{
+    expect(extractSiteCatalogQuery('Crie um site para uma empresa de inspeção de turbinas eólicas')).toBe('empresa de inspeção de turbinas eólicas');
+    expect(extractSiteCatalogQuery('empresa de inspeção de turbinas eólicas',true)).toBe('empresa de inspeção de turbinas eólicas');
+    expect(extractSiteCatalogQuery('empresa de inspeção de turbinas eólicas')).toBeNull();
+    for(const text of ['Olá','Crie um logo','Analise a marca','Domínio e INPI','IA: melhore o título','Quanto custa o site?']) expect(extractSiteCatalogQuery(text,true)).toBeNull();
+  });
   it('accepts bare specialty only while browsing, not when editing or asking questions', () => {
     expect(extractSiteCatalogQuery('Crie um site para meu restaurante árabe')).toBe('restaurante árabe');
     expect(extractSiteCatalogQuery('Faça um site para uma escola')).toBe('escola');

@@ -1,5 +1,8 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'personalizado-software', name: 'Site de software', label: 'Estrutura original para software e SaaS', segment: 'saas', pages: 1, origin: 'clauthor', custom: true },
+  { id: 'personalizado-servicos', name: 'Site de serviços', label: 'Estrutura original para empresas e serviços', segment: 'consultoria', pages: 1, origin: 'clauthor', custom: true },
+  { id: 'personalizado-produtos', name: 'Site de produtos', label: 'Estrutura original para catálogo de produtos', segment: 'produtos', pages: 1, origin: 'clauthor', custom: true },
   { id: 'colegio-horizonte', name: 'Colégio Horizonte', label: 'Escola particular, ensino e matrículas', segment: 'escola', pages: 1, origin: 'clauthor', premium: true },
   { id: 'casa-levante', name: 'Casa Levante', label: 'Restaurante árabe e cozinha libanesa', segment: 'restaurante-arabe', pages: 1, origin: 'clauthor', premium: true },
   { id: 'casa-milpa', name: 'Casa Milpa', label: 'Restaurante mexicano e culinária mexicana', segment: 'restaurante-mexicano', pages: 1, origin: 'clauthor', premium: true },
@@ -96,7 +99,7 @@ export const RETIRED_SITE_MODEL_IDS: ReadonlySet<string> = new Set([
 ] satisfies ImportedSiteTemplate['id'][]);
 
 export const VISIBLE_IMPORTED_SITE_TEMPLATES = IMPORTED_SITE_TEMPLATES.filter(
-  template => !RETIRED_SITE_MODEL_IDS.has(template.id),
+  template => !RETIRED_SITE_MODEL_IDS.has(template.id) && !('custom' in template),
 );
 
 export function importedSiteUrl(id: ImportedSiteTemplate['id']) {

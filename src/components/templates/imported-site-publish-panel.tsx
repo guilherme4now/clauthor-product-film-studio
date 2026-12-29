@@ -17,7 +17,7 @@ type SiteSummary={runId:string;subdomain:string;brandName:string;published:boole
 type Payment={paymentId:string;pixCopyPaste?:string;qrCodeBase64?:string};
 type Access='active'|'purchase_required'|'review';
 
-export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDraft}:{template:ImportedSiteTemplate;draft:SiteDraft;onDraftChange:(draft:SiteDraft)=>void;onSaveDraft:()=>boolean}) {
+export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDraft,customProjectId}:{template:ImportedSiteTemplate;customProjectId?:string;draft:SiteDraft;onDraftChange:(draft:SiteDraft)=>void;onSaveDraft:()=>boolean}) {
   const callAccess=useServerFn(getImportedPublishAccessFn);
   const callPublish=useServerFn(publishImportedSiteFn);
   const callLoad=useServerFn(loadImportedSiteFn);
@@ -123,7 +123,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
     const result=await callVerify({data:{runId:current.runId}});setDomain(result.domain);
     setMessage(result.domain.dnsVerified?'TXT e CNAME encontrados. Falta ativar o roteamento e certificado HTTPS na hospedagem.':`Propriedade: ${result.ownershipVerified?'confirmada':'pendente'}. CNAME: ${result.cnameVerified?'encontrado':'pendente'}.`);
   });
-  const loginHref='/login?modelo='+encodeURIComponent(template.id);
+  const loginHref='/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'');
   return <div className="space-y-3 text-xs text-zinc-300">
     <h3 className="text-base font-semibold text-white">Coloque seu site no ar</h3>
     <div className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">

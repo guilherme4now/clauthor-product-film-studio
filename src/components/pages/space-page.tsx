@@ -1311,7 +1311,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         if (command) setSiteEditRequest({id: ++siteEditSequence.current, command});
         else {
           setSiteSearchRequest(current => ({id: (current?.id ?? 0) + 1, query: query ?? ''}));
-          addConversationMessage('assistant', query ? 'Mostrei os modelos compatíveis com sua busca. Se não houver um modelo específico, você poderá adaptar uma base relacionada.' : 'Todos os modelos estão disponíveis novamente.');
+          addConversationMessage('assistant', query ? 'Confira os modelos compatíveis e a opção de criar um site personalizado a partir da sua descrição.' : 'Todos os modelos estão disponíveis novamente.');
         }
         return;
       }

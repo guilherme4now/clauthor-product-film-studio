@@ -25,7 +25,7 @@ function mockFiles(){
 afterEach(()=>{cleanup();localStorage.clear();vi.unstubAllGlobals();});
 
 describe('personalização dos sites HTML originais',()=>{
-  it('covers all 79 models and every actual asset/page without altering source files',()=>{
+  it('covers all bundled models and every actual asset/page without altering source files',()=>{
     const walk=(dir:string):string[]=>readdirSync(dir,{withFileTypes:true}).flatMap(entry=>entry.isDirectory()?walk(join(dir,entry.name)).map(p=>entry.name+'/'+p):[entry.name]);
     for(const [id,files] of Object.entries(SITE_MODEL_FILES))expect([...files].sort()).toEqual(walk(join(root,id)).sort());
     for(const model of IMPORTED_SITE_TEMPLATES){
@@ -42,9 +42,10 @@ describe('personalização dos sites HTML originais',()=>{
         expect(output.title).toBe('Marca Teste');
         expect(output.querySelectorAll('script').length).toBe(original.querySelectorAll('script').length);
         expect(preview.querySelector('script[src$="/assets/js/preview.bundle.js"]')?.getAttribute('src')).toBe('https://clauthor.com/site-models/'+model.id+'/assets/js/preview.bundle.js');
-        expect(output.querySelector('link[href="_vendor/bootstrap.min.css"]')).not.toBeNull();
+        expect(output.querySelector('link[href="_vendor/'+('custom' in model?'custom-sites.css':'premium' in model?'premium-sites.css':'bootstrap.min.css')+'"]')).not.toBeNull();
         expect(output.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain("form-action 'none'");
-        expect(output.body.textContent).toContain('Demonstração');
+        if ('custom' in model) expect(output.querySelector('[data-cl-preview-only]')).toBeNull();
+        else expect(output.body.textContent).toContain('Demonstração');
         expect(output.querySelector('[data-cl-edit]')).toBeNull();
         expect(output.querySelector('style')?.textContent).toBeTruthy();
       }

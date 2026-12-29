@@ -2,7 +2,7 @@ import { BRANDING_CATALOG_ENTRIES } from '@/lib/branding/segment-catalog';
 import { BRANDING_SEGMENT_PROFILES, detectSegmentFromFilenameOrText, type BrandingSegmentId } from '@/lib/branding/segment-intelligence';
 import { VISIBLE_IMPORTED_SITE_TEMPLATES, type ImportedSiteTemplate } from './imported-site-templates';
 
-const normalize = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
+import { cleanSiteBrief, isSaasBrief, normalizeSiteText as normalize } from './site-brief';
 
 // Some older models were tagged with their broad sector. Their content is
 // more specific; don't advertise, for example, a language school as a regular school.
@@ -64,11 +64,19 @@ export type SiteCatalogMatch = {
 };
 
 export function matchSiteCatalog(raw: string, catalog: readonly ImportedSiteTemplate[] = VISIBLE_IMPORTED_SITE_TEMPLATES): SiteCatalogMatch {
-  const query = normalize(raw);
+  const brief = cleanSiteBrief(raw);
+  const query = normalize(brief);
   if (!query) return { templates: [...catalog], target: null, kind: 'all' };
   const byName = catalog.filter(template => normalize(template.name) === query || normalize(template.id) === query);
   if (byName.length) return { templates: byName, target: null, kind: 'text' };
-  const detected = detectSegmentFromFilenameOrText(raw);
+  // The user's explicit product type takes precedence over its customer's
+  // industry: software for restaurants is not a restaurant website.
+  if (isSaasBrief(brief)) {
+    const specialized = !/^(?:saas|software as a service|software como servico)$/.test(query);
+    const relevant = catalog.filter(template => actualSegment(template)==='saas' && (!specialized || template.id!=='ledgerline' || /\b(fintech|financeir[oa]s?|banco|credito|financas)\b/.test(query)));
+    return { templates:relevant, target:specialized?brief:'SaaS', kind:relevant.length?(specialized?'adaptation':'exact'):'none' };
+  }
+  const detected = detectSegmentFromFilenameOrText(brief);
   if (detected) {
     const label = BRANDING_SEGMENT_PROFILES[detected].label;
     const exact = catalog.filter(template => actualSegment(template) === detected);

@@ -2,9 +2,11 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
 import type { SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { matchSiteCatalog } from '@/lib/templates/site-catalog-match';
+import { cleanSiteBrief } from '@/lib/templates/site-brief';
+import { createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
 import { siteDraftKey } from '@/lib/templates/imported-site-editor';
 import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
@@ -25,7 +27,31 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const [mobile, setMobile] = useState(false);
   const [editing, setEditing] = useState(false);
   const [startPublish,setStartPublish]=useState(false);
-  useEffect(()=>{if(!pageHeading)return;const id=new URLSearchParams(window.location.search).get('modelo');const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id);if(model){setSelected(model);setEditing(true);setStartPublish(true);}},[pageHeading]);
+  const [customProject,setCustomProject]=useState<CustomSiteProject|null>(null);
+  const [customProjects,setCustomProjects]=useState<CustomSiteProject[]>([]);
+  const [customBusy,setCustomBusy]=useState(false);
+  const [customError,setCustomError]=useState('');
+  const [startAi,setStartAi]=useState(false);
+  const [resumeAiBrief,setResumeAiBrief]=useState('');
+  const customLock=useRef(false);
+  const customNavigation=useRef(0);
+  const mounted=useRef(true);
+  useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;};},[]);
+  useEffect(()=>{setCustomProjects(listCustomSiteProjects(editorBrand?.scope));},[editorBrand?.scope,selected]);
+  useEffect(()=>{
+    if(!pageHeading)return;
+    const params=new URLSearchParams(window.location.search),id=params.get('modelo');
+    const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===id);
+    if(!model)return;
+    if('custom' in model){
+      const project=readCustomSiteProject(params.get('projeto')||'');
+      if(!project||project.templateId!==model.id){setCustomError('Não encontrei o projeto salvo neste navegador. Crie outro site ou abra um rascunho existente.');return;}
+      setCustomProject(project);
+    }
+    const resumeAi=params.get('etapa')==='ia';
+    if(resumeAi){setStartAi(true);try{setResumeAiBrief(sessionStorage.getItem('clauthor:site-ai-brief:'+model.id)||'');sessionStorage.removeItem('clauthor:site-ai-brief:'+model.id);}catch{/* use template label */}}
+    setSelected(model);setEditing(true);setStartPublish(!resumeAi);
+  },[pageHeading]);
   const [revision, setRevision] = useState(0);
   const [category, setCategory] = useState('');
   const [query, setQuery] = useState('');
@@ -35,7 +61,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const catalogHeading = useRef<HTMLHeadingElement>(null);
   const searchInput = useRef<HTMLInputElement>(null);
   const previousSelection = useRef<ImportedSiteTemplate | null>(null);
-  useEffect(() => { onSelectedName?.(selected?.name ?? ''); }, [selected, onSelectedName]);
+  useEffect(() => { onSelectedName?.(customProject?.name ?? selected?.name ?? ''); }, [selected, customProject, onSelectedName]);
   const handledRequest = useRef(0);
   useEffect(() => {
     if (!inChat || !editRequest || handledRequest.current === editRequest.id) return;
@@ -46,7 +72,10 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   }, [inChat, editRequest, selected, editing, onEditReply]);
   useEffect(() => {
     if (!inChat || !searchRequest) return;
+    customNavigation.current++;
     setSelected(null);
+    setCustomProject(null);
+    setStartAi(false);
     setEditing(false);
     setCategory('');
     setQuery(searchRequest.query);
@@ -84,19 +113,47 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     return ranked.filter(template => !category || template.id === category || template.segment === category);
   }, [segmentContext, category, query, catalogMatch, contextualMatch]);
   const activeMatch = query.trim() ? catalogMatch : contextualMatch;
-  const adaptationTarget = selected && activeMatch.kind === 'adaptation' && activeMatch.templates.includes(selected)
+  const adaptationTarget = selected && !customProject && activeMatch.kind === 'adaptation' && activeMatch.templates.includes(selected)
     ? activeMatch.target ?? undefined : undefined;
   const sourceUrl = selected ? importedSiteSourceUrl(selected.id) : null;
-  const open = (template: ImportedSiteTemplate, startEditing = false) => {
+  const brief=cleanSiteBrief(query.trim()||segmentContext||'');
+  const open = (template: ImportedSiteTemplate, startEditing = false, withAi=false) => {
+    customNavigation.current++;
+    setCustomProject(null);
+    setStartAi(withAi);
+    setResumeAiBrief('');
     setMobile(false);
     setEditing(startEditing);
     setStartPublish(false);
     setRevision(0);
     setSelected(template);
   };
+  const openCustom=(project:CustomSiteProject)=>{
+    customNavigation.current++;
+    const model=customSiteTemplate(project.templateId);
+    if(!model)return;
+    setMobile(false);setStartAi(false);setStartPublish(false);setRevision(0);
+    setCustomProject(project);setSelected(model);setEditing(true);
+  };
+  const createCustom=async()=>{
+    if(customLock.current)return;
+    if(!brief){setCustomError('Descreva seu negócio no campo de busca acima para criar um site.');searchInput.current?.focus();return;}
+    const navigation=++customNavigation.current;
+    customLock.current=true;setCustomBusy(true);setCustomError('');
+    try {
+      const project=await createCustomSiteProject(brief,editorBrand);
+      if(mounted.current){setCustomProjects(listCustomSiteProjects(editorBrand?.scope));if(customNavigation.current===navigation)openCustom(project);}
+    } catch(e){if(mounted.current)setCustomError(e instanceof Error?e.message:'Não foi possível criar o site. Tente novamente.');}
+    finally{customLock.current=false;if(mounted.current)setCustomBusy(false);}
+  };
+  const selectedBrand=customProject?{...editorBrand,scope:customDraftScope(customProject.id),name:customProject.name}:editorBrand;
+  const selectedName=customProject?customProject.name:selected?.name;
   const closeModel = () => {
+    customNavigation.current++;
     if (editRequest) onEditReply?.(editRequest.id, 'Edição interrompida ao voltar aos modelos.');
     setSelected(null);
+    setCustomProject(null);
+    setStartAi(false);
     setEditing(false);
   };
   const savedModel = inChat ? ordered.find(template => {
@@ -108,12 +165,12 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         {inChat ? (
           <div className="site-chat-panel-heading min-w-0">
             <button type="button" onClick={closeModel} className="mb-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-red-400"><ArrowLeft size={16}/> Modelos</button>
-            <h2 ref={inlineHeading} tabIndex={-1} className="text-lg font-semibold text-white outline-none">{selected.name}</h2>
+            <h2 ref={inlineHeading} tabIndex={-1} className="text-lg font-semibold text-white outline-none">{selectedName}</h2>
             <p className="site-chat-panel-description text-xs text-zinc-400">{selected.label} · {editing ? 'Personalize e salve seu site' : 'Prévia interativa'}</p>
           </div>
         ) : (
           <div>
-            <DialogTitle className="text-sm font-semibold">{selected.name} · {selected.label}</DialogTitle>
+            <DialogTitle className="text-sm font-semibold">{selectedName} · {selected.label}</DialogTitle>
             <DialogDescription className="mt-0.5 text-[11px] text-zinc-400">HTML gratuito · licença MIT · {editing ? "Personalize o modelo e baixe os arquivos." : "Demonstração com dados ilustrativos."}</DialogDescription>
           </div>
         )}
@@ -131,7 +188,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         </div>
       </div>
       {adaptationTarget && <p role="note" className="border-b border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-300">Base para {adaptationTarget.toLowerCase()}. Personalize os textos, imagens, ofertas e contatos antes de publicar.</p>}
-      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={selected.id} template={selected} brand={editorBrand} adaptationTarget={adaptationTarget} startPublish={startPublish} autoSave={inChat} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
+      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={customProject?.id||selected.id} template={selected} brand={selectedBrand} adaptationTarget={adaptationTarget} personalizationBrief={customProject?.brief||(startAi?(resumeAiBrief||brief||selected.label):undefined)} startAi={startAi} customProjectId={customProject?.id} startPublish={startPublish} autoSave={inChat} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
         <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
       </div>}
     </>
@@ -153,10 +210,10 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           <p className="mt-1 text-sm text-zinc-400">{inChat ? <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos gratuitos · Hospedagem R$ 10/30 dias</> : <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar. Hospede um site por R$ 10,00 a cada 30 dias.</>}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Ex.: escola, restaurante árabe…" value={query} onChange={e=>{setCategory('');setQuery(e.target.value);}}
+          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Ex.: SaaS para restaurantes…" value={query} onChange={e=>{customNavigation.current++;setCategory('');setQuery(e.target.value);setCustomError('');}}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-sm text-white placeholder:text-zinc-500 sm:max-w-64" />
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
-        <select id="imported-site-segment" className="min-h-11 max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => {setQuery('');setCategory(e.target.value);}}>
+        <select id="imported-site-segment" className="min-h-11 max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => {customNavigation.current++;setQuery('');setCategory(e.target.value);}}>
           <option value="">Todos os segmentos</option>
           <option value="barbearia">Todas as barbearias</option>
           <option value="pet">Todos os negócios pet</option>
@@ -164,9 +221,15 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         </select>
         </div>
       </header>
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] p-3 sm:px-4">
+        <div className="min-w-0"><p className="text-sm font-semibold text-white">{ordered.length===0?'Vamos criar um site para você':'Prefere um site personalizado?'}</p><p className="mt-1 text-xs text-zinc-400">{ordered.length===0?'Não há um modelo compatível. Crie um rascunho original a partir da descrição.':'Crie uma estrutura nova com a descrição do seu negócio, sem consumir créditos.'}</p></div>
+        <button type="button" disabled={customBusy} onClick={()=>void createCustom()} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"><Sparkles size={16}/>{customBusy?'Criando site…':'Criar site personalizado'}</button>
+      </div>
+      {customError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{customError}</p>}
+      {!!customProjects.length&&<details className="rounded-xl border border-white/10 p-3"><summary className="min-h-9 cursor-pointer text-sm font-semibold text-white">Meus rascunhos personalizados ({customProjects.length})</summary><div className="space-y-1">{customProjects.map(project=><button type="button" key={project.id} onClick={()=>openCustom(project)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-zinc-200 hover:bg-white/10"><span className="min-w-0"><span className="block truncate font-semibold">{project.name}</span><span className="block truncate text-xs text-zinc-400">{project.brief}</span></span><ArrowRight size={15} className="shrink-0"/></button>)}</div></details>}
       {inChat && savedModel && <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-semibold text-white hover:border-red-400" onClick={() => { open(savedModel); setEditing(true); }}>Retomar rascunho · {savedModel.name}<Pencil size={16} className="shrink-0 text-red-300"/></button>}
       {activeMatch.kind==='adaptation' && ordered.some(template => activeMatch.templates.includes(template)) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-300"><strong className="text-white">Bases para {activeMatch.target?.toLowerCase()}</strong> · Use a estrutura dos modelos compatíveis e personalize o conteúdo do seu negócio.</p>}
-      {ordered.length===0 && <p className="rounded-xl border border-white/10 p-5 text-sm text-zinc-400">Nenhum site encontrado{catalogMatch.target ? ' para '+ catalogMatch.target.toLowerCase() : ''}. Ajuste a busca ou o segmento.</p>}
+
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {(inChat ? ordered.slice(0, visibleCount) : ordered).map((template) => (
           <article key={template.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
@@ -182,6 +245,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
               </div>
               <button type="button" aria-label={`Usar modelo ${template.name}`} onClick={() => open(template, true)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">Usar modelo <ArrowRight size={13}/></button>
             </div>
+            {brief&&<button type="button" aria-label={'Personalizar com IA '+template.name} onClick={()=>open(template,true,true)} className="mx-4 mb-3 flex min-h-11 w-[calc(100%-2rem)] items-center justify-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/10"><Sparkles size={14}/> Personalizar com IA</button>}
           </article>
         ))}
       </div>

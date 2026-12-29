@@ -5,6 +5,8 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "bootstrap.bundle.mjs",
     "bootstrap.min.css",
     "collection-showcase.css",
+    "custom-sites.css",
+    "custom-image-placeholder.webp",
     "font-licenses/barlow-condensed-OFL.txt",
     "font-licenses/bebas-neue-OFL.txt",
     "font-licenses/cormorant-garamond-OFL.txt",
@@ -30,6 +32,9 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
     "segment-showcase.css",
     "segment-specialty.css"
   ],
+  "personalizado-software": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],
+  "personalizado-servicos": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],
+  "personalizado-produtos": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],
   "colegio-horizonte": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/atividades.webp", "img/hero.webp", "img/projetos.webp", "index.html"],
   "casa-levante": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/hero.webp", "index.html"],
   "casa-milpa": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/hero.webp", "index.html"],
