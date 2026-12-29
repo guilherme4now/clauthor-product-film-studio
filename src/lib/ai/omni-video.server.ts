@@ -18,12 +18,20 @@ export interface OmniVideoSubmitParams {
   negativePrompt?: string;
   systemInstruction?: string;
   preferHighRes?: boolean;
+  /** Paid influencer videos must preserve the approved duration and avoid ambiguous resubmission. */
+  exactDuration?: boolean;
 }
 
 export interface OmniVideoSubmitResult {
   jobId: string;
   model: string;
   resolution: "1080p" | "720p";
+}
+
+export function isDefiniteVideoRejection(error: unknown): boolean {
+  const cause = error instanceof Error && error.cause ? error.cause : error;
+  return cause instanceof GatewayError && !cause.ids?.jobId &&
+    (cause.outcome === 'not_started' || [400, 401, 402, 403, 404, 422, 429].includes(Number(cause.httpStatus)));
 }
 
 const DEFAULT_OMNI_SYSTEM_INSTRUCTION =
@@ -103,8 +111,10 @@ export async function submitOmniFirstVideo(
       if (job?.id) {
         return { jobId: job.id, model: omniModel, resolution };
       }
-      if (params.characterReference) throw new Error("O motor não confirmou o identificador do vídeo.");
+      if (params.characterReference || params.exactDuration) throw new Error("O motor não confirmou o identificador do vídeo.");
     } catch (err) {
+      if (err instanceof GatewayError && err.ids?.jobId) return { jobId: err.ids.jobId, model: omniModel, resolution };
+      if (params.exactDuration && !isDefiniteVideoRejection(err)) throw err;
       if (err instanceof PaymentRequiredError || err instanceof RateLimitError ||
         (params.characterReference && !(err instanceof GatewayError && [400, 422].includes(Number(err.httpStatus))))) {
         throw err;
@@ -156,11 +166,31 @@ export async function submitOmniFirstVideo(
         if (job?.id) return { jobId:job.id, model:"google/veo-3.1-fast", resolution };
         throw new Error("O motor não confirmou o identificador do vídeo.");
       } catch (err) {
+        if (err instanceof GatewayError && err.ids?.jobId) return {jobId:err.ids.jobId, model:"google/veo-3.1-fast", resolution};
         if (!(err instanceof GatewayError && [400,422].includes(Number(err.httpStatus)))) throw err;
         lastError = err;
       }
     }
     throw lastError ?? new Error("Nenhum motor compatível com as duas referências respondeu.");
+  }
+  if (params.exactDuration && durationSec === 8) {
+    for (const resolution of resOrder) {
+      try {
+        const job = await generateVideo({
+          model: "google/veo-3.1-fast",
+          instances: [inlineImage ? { prompt: params.prompt, image: inlineImage } : { prompt: params.prompt }],
+          parameters: { aspectRatio: params.aspectRatio, durationSeconds: 8, resolution, sampleCount: 1,
+            ...(params.negativePrompt ? {negativePrompt: params.negativePrompt} : {}) },
+        });
+        if (job?.id) return {jobId: job.id, model: "google/veo-3.1-fast", resolution};
+        throw new Error("O motor não confirmou o identificador do vídeo.");
+      } catch (err) {
+        if (err instanceof GatewayError && err.ids?.jobId) return {jobId: err.ids.jobId, model: "google/veo-3.1-fast", resolution};
+        if (!isDefiniteVideoRejection(err) || err instanceof PaymentRequiredError || err instanceof RateLimitError) throw err;
+        lastError = err;
+      }
+    }
+    throw lastError ?? new Error("Nenhum motor compatível com 8 segundos respondeu.");
   }
   for (const attempt of veoAttempts) {
     try {

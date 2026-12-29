@@ -83,3 +83,24 @@ describe('Vídeo da influencer oficial',()=>{
     expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
 });
+
+describe('Paid eight-second influencer video', () => {
+  beforeEach(() => mocks.generate.mockReset());
+  const config = { prompt: 'Commercial', aspectRatio: '9:16' as const, durationSeconds: 8, imageBase64: 'PRODUCT', exactDuration: true, preferHighRes: false };
+  it('falls back after a definite rejection without changing the approved duration', async () => {
+    mocks.generate.mockRejectedValueOnce(new RequestRejectedError('invalid parameters', {httpStatus:400})).mockResolvedValueOnce({id:'veo'});
+    expect(await submitOmniFirstVideo(config)).toMatchObject({jobId:'veo'});
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    expect(mocks.generate.mock.calls[1]?.[0]).toMatchObject({parameters:{durationSeconds:8,resolution:'720p'}});
+  });
+  it('does not submit a second job when the first request is uncertain', async () => {
+    mocks.generate.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(submitOmniFirstVideo(config)).rejects.toThrow('connection lost');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+  it('recovers a job id supplied by the gateway instead of generating another clip', async () => {
+    mocks.generate.mockRejectedValueOnce(new RequestRejectedError('check status', {ids:{jobId:'accepted-job'}}));
+    expect(await submitOmniFirstVideo(config)).toMatchObject({jobId:'accepted-job'});
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+});

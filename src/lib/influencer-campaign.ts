@@ -179,12 +179,12 @@ export async function generateVideo(campaignId: string, durationSeconds: number)
   return { generationId: response.generationId };
 }
 
-export async function getVideoStatus(generationId: string): Promise<{ status: VideoGenStatus; videoUrl: string | null; error?: string }> {
+export async function getVideoStatus(generationId: string): Promise<{ status: VideoGenStatus; videoUrl: string | null; error?: string; message?: string }> {
   const { data, error } = await invokeFunction("generate-influencer-video", {
     body: { action: "status", generationId },
   });
   if (error) throw new Error(await readFunctionError(error));
-  const response = data as { status?: unknown; videoUrl?: unknown; error?: unknown } | null;
+  const response = data as { status?: unknown; videoUrl?: unknown; error?: unknown; message?: unknown } | null;
   if (!response || typeof response.status !== "string") {
     throw new Error("A resposta do servidor veio incompleta. Tente novamente.");
   }
@@ -192,6 +192,7 @@ export async function getVideoStatus(generationId: string): Promise<{ status: Vi
     status: response.status as VideoGenStatus,
     videoUrl: typeof response.videoUrl === "string" ? response.videoUrl : null,
     error: typeof response.error === "string" ? response.error : undefined,
+    message: typeof response.message === "string" ? response.message : undefined,
   };
 }
 

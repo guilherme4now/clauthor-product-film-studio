@@ -150,8 +150,8 @@ export function deriveRunStatus(steps: BrandStep[], hasApprovedName: boolean): R
 }
 
 /** Next step to run: the first failed (retry) or pending one allowed by approval state. */
-export function nextRunnableStep(steps: BrandStep[], hasApprovedName = false): BrandStep | undefined {
-  const allowed = (s: BrandStep) => hasApprovedName || !STEPS_REQUIRING_APPROVED_NAME.has(s.key);
+export function nextRunnableStep(steps: BrandStep[], hasApprovedName = false, namingOnly = false): BrandStep | undefined {
+  const allowed = (s: BrandStep) => namingOnly ? ['understand', 'positioning', 'names', 'differentiation'].includes(s.key) : hasApprovedName || !STEPS_REQUIRING_APPROVED_NAME.has(s.key);
   return (
     steps.find((s) => s.status === 'failed' && allowed(s)) ??
     steps.find((s) => s.status === 'pending' && allowed(s))

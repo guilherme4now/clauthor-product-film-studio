@@ -703,7 +703,7 @@ export async function generateNameBatch(
  * Safe to call again after a failure: completed steps are never repeated and the
  * failed step is retried — the progress already saved is never lost.
  */
-export async function executeBrandRun(deps: Deps, userId: string, runId: string): Promise<BrandRun | null> {
+export async function executeBrandRun(deps: Deps, userId: string, runId: string, opts: { namingOnly?: boolean } = {}): Promise<BrandRun | null> {
   const { repo } = deps;
   let run = await repo.getRun(userId, runId);
   if (!run) return null;
@@ -717,7 +717,7 @@ export async function executeBrandRun(deps: Deps, userId: string, runId: string)
   for (let guard = 0; guard < 20; guard++) {
     const project = await repo.getProject(userId, run.projectId);
     const hasApprovedName = project?.approvedNameId != null;
-    const step = nextRunnableStep(run.steps, hasApprovedName);
+    const step = nextRunnableStep(run.steps, hasApprovedName, opts.namingOnly);
     if (!step) break;
     const started = await repo.updateStep(userId, runId, step.key, {
       status: 'processing',
@@ -736,6 +736,6 @@ export async function executeBrandRun(deps: Deps, userId: string, runId: string)
     }
     run = (await repo.getRun(userId, runId)) ?? run;
   }
-  await repo.audit(userId, 'brand.run.completed', runId);
+  await repo.audit(userId, opts.namingOnly ? 'brand.naming.prepared' : 'brand.run.completed', runId);
   return repo.getRun(userId, runId);
 }
