@@ -412,6 +412,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [routedText, setRoutedText] = useState('');
   const [routedTeamId, setRoutedTeamId] = useState('');
   const [freeText, setFreeText] = useState('');
+  const solutionTriggerRef = useRef<HTMLButtonElement>(null);
+  const solutionSelectionRef = useRef<'prompt' | 'tool' | null>(null);
   const [routing, setRouting] = useState(false);
   const [disambiguation, setDisambiguation] = useState<{ reason: string; suggestedTeamId?: string } | null>(null);
   const [sending, setSending] = useState(false);
@@ -2049,8 +2051,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (tool === 'lookup') { if (isVisible('brand-launch')) setBrandLookupOpen(true); return; }
     openBrandTool(tool);
   };
-  const solutionTriggerRef = useRef<HTMLButtonElement>(null);
-  const solutionSelectionRef = useRef<'prompt' | 'tool' | null>(null);
   const selectSolution: ComponentProps<typeof SolutionsCatalog>['onSelect'] = (action) => {
     solutionSelectionRef.current = action.kind;
     if (action.kind === 'tool') {
