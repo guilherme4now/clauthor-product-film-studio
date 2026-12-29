@@ -147,18 +147,23 @@ export async function getUserCredits(): Promise<number> {
   return (data as { credits?: number } | null)?.credits ?? 0;
 }
 
-export async function getCreditPricing(): Promise<Record<number, number>> {
+export async function getCreditPricing(requireConfigured = false): Promise<Record<number, number>> {
   const { data, error } = await supabase
     .from("credit_pricing")
     .select("pricing")
     .eq("id", "influencer_video")
     .maybeSingle();
-  if (error || !data) return CREDIT_COSTS;
+  if (error || !data) {
+    if (requireConfigured) throw new Error('Não foi possível consultar o preço do vídeo.');
+    return CREDIT_COSTS;
+  }
   const raw = (data as { pricing: Record<string, number> }).pricing;
   const result: Record<number, number> = {};
-  for (const [key, val] of Object.entries(raw)) {
-    result[Number(key)] = Number(val);
+  for (const [key, val] of Object.entries(raw ?? {})) {
+    const price = Number(val);
+    if (Number.isInteger(price) && price > 0) result[Number(key)] = price;
   }
+  if (requireConfigured && VIDEO_DURATIONS.some(seconds => !result[seconds])) throw new Error('Preço do vídeo não configurado.');
   return Object.keys(result).length > 0 ? result : CREDIT_COSTS;
 }
 

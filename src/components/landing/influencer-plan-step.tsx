@@ -30,8 +30,8 @@ interface Props {
   chatMode?: boolean;
   onActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
   onCreditsChange?: (credits: number) => void;
-  autoLaunchBrief?: CampaignBrief | null;
-  onAutoLaunchConsumed?: () => void;
+  prefillBrief?: CampaignBrief | null;
+  savedBrief?: CampaignBrief | null;
 }
 
 type View = 'loading' | 'form' | 'working' | 'result' | 'generate' | 'error';
@@ -59,8 +59,8 @@ export function InfluencerPlanStep({
   chatMode = false,
   onActivityChange,
   onCreditsChange,
-  autoLaunchBrief = null,
-  onAutoLaunchConsumed,
+  prefillBrief = null,
+  savedBrief = null,
 }: Props) {
   const [view, setView] = useState<View>('loading');
   const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
@@ -75,6 +75,7 @@ export function InfluencerPlanStep({
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
   const stepRef = useRef<HTMLDivElement | null>(null);
+  const planAction = useRef(false);
 
   useEffect(() => {
     if (!onActivityChange || view === 'generate') return;
@@ -99,27 +100,9 @@ export function InfluencerPlanStep({
 
   useEffect(() => {
     let active = true;
-    if (autoLaunchBrief && draftId) {
-      setBrief(autoLaunchBrief);
-      onAutoLaunchConsumed?.();
-      setView('working');
-      setMessage('');
-      requestCampaignPlan(draftId, { ...autoLaunchBrief, description: autoLaunchBrief.description.trim() })
-        .then((result) => {
-          if (!active) return;
-          setCampaign(result.campaign);
-          setDemoMode(result.demoMode);
-          setDemoMessage(result.demoMessage ?? '');
-          setView('result');
-        })
-        .catch((err) => {
-          if (!active) return;
-          setMessage(errorText(err));
-          setView('form');
-        });
-      return () => {
-        active = false;
-      };
+    if (prefillBrief && draftId) {
+      showForm(prefillBrief);
+      return;
     }
 
     loadLatestCampaign(draftId)
@@ -129,10 +112,11 @@ export function InfluencerPlanStep({
           setCampaign(latest);
           const generations = await loadVideoGenerations(latest.id).catch(() => []);
           const hasVideoToWatch = generations.some((generation) => generation.status === 'completed' || generation.status === 'processing' || generation.status === 'queued');
+          if (!active) return;
           setView(hasVideoToWatch ? 'generate' : 'result');
         } else {
           setMessage(latest?.status === 'failed' ? latest.errorMessage ?? '' : '');
-          showForm(latest?.brief ?? null);
+          showForm(latest?.brief ?? savedBrief);
         }
       })
       .catch((err) => {
@@ -147,13 +131,13 @@ export function InfluencerPlanStep({
   }, [draftId]);
 
   useEffect(() => {
-    if (view !== 'result' || !campaign?.id) return;
+    if (view !== 'form' && view !== 'result') return;
     let active = true;
     setCreditLoading(true);
     setCreditsAvailable(null);
     setVideoPricing(CREDIT_COSTS);
     setCreditLoadError('');
-    Promise.all([getUserCredits(), getCreditPricing()])
+    Promise.all([getUserCredits(), getCreditPricing(true)])
       .then(([available, prices]) => {
         if (!active) return;
         setCreditsAvailable(available);
@@ -172,10 +156,12 @@ export function InfluencerPlanStep({
     setBrief((current) => ({ ...current, [key]: value }));
 
   const handleSubmit = async () => {
+    if (planAction.current) return;
     const problems = validateBrief(brief);
     setErrors(problems);
     if (problems.length > 0) return;
 
+    planAction.current = true;
     setView('working');
     setMessage('');
     try {
@@ -187,7 +173,7 @@ export function InfluencerPlanStep({
     } catch (err) {
       setMessage(errorText(err));
       setView('form');
-    }
+    } finally { planAction.current = false; }
   };
 
   const videoDuration = campaign?.brief?.durationSeconds ?? brief.durationSeconds;
@@ -269,7 +255,7 @@ export function InfluencerPlanStep({
   return (
     <div className="infl-step" ref={stepRef}>
       <p className="infl-step-intro">
-        O briefing já foi criado a partir do seu produto. Ajuste apenas se quiser; os 5 agentes fazem o restante e entregam o roteiro para você revisar.
+        Revise a direção do vídeo. Gere o roteiro primeiro e aprove o resultado antes de criar o vídeo.
       </p>
 
       {errors.length > 0 && (
@@ -282,9 +268,9 @@ export function InfluencerPlanStep({
 
       <div className="infl-preset-row" aria-label="Atalhos de direção criativa">
         {[
-          { label: 'Review UGC autêntico', style: 'UGC natural e próximo', text: `Influencer segurando ${productName || 'o produto'} em ambiente cotidiano, mostrando os resultados reais e recomendando de forma espontânea.` },
+          { label: 'Vídeo natural', style: 'UGC natural e próximo', text: `Influencer segurando ${productName || 'o produto'} em ambiente cotidiano, mostrando o produto e explicando seus diferenciais comprováveis.` },
           { label: 'Comercial premium', style: 'Estúdio sofisticado', text: `Apresentação elegante de ${productName || 'o produto'} com iluminação suave, close nos detalhes e chamada final sofisticada.` },
-          { label: 'Unboxing dinâmico', style: 'Ritmo ágil e energético', text: `Abertura rápida revelando ${productName || 'o produto'}, destacando os 3 principais diferenciais nos primeiros segundos.` },
+          { label: 'Apresentação do produto', style: 'Ritmo ágil e energético', text: `Abertura rápida revelando ${productName || 'o produto'}, destacando os 3 principais diferenciais nos primeiros segundos.` },
           { label: 'Oferta direta', style: 'Comercial focado em conversão', text: `Gancho forte logo no início apresentando ${productName || 'o produto'} como solução imediata e convite claro para ação.` },
         ].map((preset) => (
           <button
@@ -363,6 +349,12 @@ export function InfluencerPlanStep({
 
       {message && <p className="infl-message" role="status">{message}</p>}
 
+      <div className="infl-plan-price" role="status">
+        <strong>Custo do vídeo ({brief.durationSeconds}s)</strong>
+        <span>{creditLoading || (creditsAvailable === null && !creditLoadError) ? 'Consultando…' : creditLoadError || videoPricing[brief.durationSeconds] == null ? 'Indisponível — verifique antes de gerar.' : `${videoPricing[brief.durationSeconds]} créditos · saldo: ${creditsAvailable}`}</span>
+        <small>O vídeo só será iniciado após aprovação do roteiro e confirmação do custo.</small>
+      </div>
+
       <div className="infl-actions is-sticky">
         <button className="btn-ghost" onClick={onBack}>Voltar</button>
         <button
@@ -384,7 +376,7 @@ export function InfluencerPlanStep({
           }}
           style={{ background: accent }}
         >
-          <Sparkles size={15} /> Confirmar e continuar
+          <Sparkles size={15} /> Gerar roteiro com IA
         </button>
       </div>
     </div>

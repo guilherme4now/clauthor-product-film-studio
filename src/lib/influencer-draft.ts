@@ -1,3 +1,4 @@
+import type { CampaignBrief } from '@/lib/influencer-campaign';
 import type { Json } from '@/integrations/supabase/types';
 import { supabase } from '@/lib/supabase';
 import { isOfficialInfluencerReference } from '@/lib/branding/brand-influencer-identity';
@@ -17,6 +18,8 @@ export interface ProductAnswers {
   salesLink: string;
   callToAction: string;
   confirmed: boolean;
+  /** Saved initial direction for a quick campaign; no generation occurs on load. */
+  expressBrief?: CampaignBrief;
 }
 
 export interface InfluencerAnswers {

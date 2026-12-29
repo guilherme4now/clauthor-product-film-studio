@@ -1,0 +1,159 @@
+import { useState } from 'react';
+import { Camera } from 'lucide-react';
+import type { TeamTemplate } from '@/lib/product-squads-data';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+const mocks = vi.hoisted(() => ({
+  url: vi.fn(), upload: vi.fn(), remove: vi.fn(), loadCampaign: vi.fn(), requestPlan: vi.fn(),
+  loadVideos: vi.fn(), getCredits: vi.fn(), getPricing: vi.fn(),
+  loadDraft: vi.fn(), saveDraft: vi.fn(),
+}));
+vi.mock('@/lib/supabase', () => ({supabase:{auth:{getSession:async () => ({data:{session:{user:{id:'user-a'}}}})}}}));
+vi.mock('@tanstack/react-start', () => ({useServerFn:() => vi.fn()}));
+vi.mock('@/lib/branding/brand-influencer-identity.functions', () => ({loadBrandInfluencerIdentityFn:vi.fn(),saveBrandInfluencerIdentityFn:vi.fn()}));
+vi.mock('@/components/landing/time-auth-modal', () => ({TimeAuthModal:() => null}));
+vi.mock('@/components/landing/influencer-profile-step', () => ({InfluencerProfileStep:() => null}));
+vi.mock('@/components/landing/influencer-video-progress', () => ({VideoProgressPanel:() => null}));
+vi.mock('@/components/shared/agent-workspace-layout', () => ({AgentWorkspaceLayout:() => null}));
+vi.mock('@/lib/influencer-draft', async (importOriginal) => ({
+  ...await importOriginal<typeof import('@/lib/influencer-draft')>(),
+  getInfluencerImageUrl: mocks.url, uploadInfluencerImage: mocks.upload, removeInfluencerImage: mocks.remove,
+  loadLatestDraft: mocks.loadDraft, saveDraft: mocks.saveDraft,
+}));
+vi.mock('@/lib/influencer-campaign', () => ({
+  CREDIT_COSTS: {8: 3}, STYLE_SUGGESTIONS: [], VIDEO_DURATIONS: [8],
+  VIDEO_FORMATS: [{value: 'vertical', label: 'Vertical', hint: 'Reels'}],
+  loadLatestCampaign: mocks.loadCampaign, requestCampaignPlan: mocks.requestPlan,
+  loadVideoGenerations: mocks.loadVideos, getUserCredits: mocks.getCredits, getCreditPricing: mocks.getPricing,
+}));
+vi.mock('@/components/landing/influencer-video-step', () => ({InfluencerVideoStep: () => <div>Vídeo</div>}));
+vi.mock('@/components/landing/influencer-plan-result', () => ({InfluencerPlanResult: () => <div>Roteiro pronto</div>}));
+import { InfluencerImageField } from '@/components/landing/influencer-image-field';
+import { emptyDraft, type InfluencerDraft } from '@/lib/influencer-draft';
+import { InfluencerWizard } from '@/components/landing/influencer-wizard';
+import { InfluencerPlanStep } from '@/components/landing/influencer-plan-step';
+import type { ImagePreviewStatus } from '@/components/landing/influencer-image-field';
+
+const status = vi.fn<(state: ImagePreviewStatus) => void>();
+function Photo({ initial = null }: {initial?: string | null}) {
+  const [path, setPath] = useState(initial);
+  return <InfluencerImageField kind="product" label="Foto real do produto" hint="JPG, PNG ou WebP" path={path} onChange={setPath} onStatusChange={status} required />;
+}
+const brief = {description:'Apresente o perfume com luz natural.', format:'vertical' as const, durationSeconds:8, style:'Natural'};
+const team: TeamTemplate = {id:'test',name:'Influencer IA',icon:Camera,description:'',accent:'#f44',agents:[],briefingExample:'',howItWorks:'',examples:[],executionSteps:[]};
+const planProps = {draftId:'draft-a', productName:'Perfume', accent:'#f44', onBack:vi.fn(), onFinish:vi.fn(), hasProductImage:true};
+
+beforeEach(() => {
+  vi.resetAllMocks();
+  mocks.url.mockResolvedValue('https://example.test/photo.jpg');
+  mocks.upload.mockResolvedValue('new-path');
+  mocks.remove.mockResolvedValue(undefined);
+  mocks.getCredits.mockResolvedValue(25);
+  mocks.getPricing.mockResolvedValue({8:9});
+  mocks.loadCampaign.mockResolvedValue(null);
+  mocks.loadDraft.mockResolvedValue(null);
+  mocks.saveDraft.mockImplementation(async (draft: InfluencerDraft) => ({...draft,id:'draft-a'}));
+  mocks.requestPlan.mockResolvedValue({campaign:{id:'c', plan:{},brief}, demoMode:false});
+  HTMLElement.prototype.scrollIntoView = vi.fn();
+  URL.createObjectURL = vi.fn(() => 'blob:local-preview');
+  URL.revokeObjectURL = vi.fn();
+});
+afterEach(cleanup);
+function existingProductDraft() {
+  const draft = emptyDraft();
+  return {...draft,id:'draft-a',productImagePath:'photo',product:{...draft.product,name:'Perfume'}};
+}
+
+
+describe('Influencer studio: safe photo preview and explicit generation', () => {
+  it('does not display ready for an unavailable saved photo, and offers retry', async () => {
+    mocks.url.mockResolvedValueOnce(null);
+    render(<Photo initial="saved-path" />);
+    expect(await screen.findByText('Não foi possível abrir a foto')).toBeInTheDocument();
+    expect(status).toHaveBeenLastCalledWith('unavailable');
+    fireEvent.click(screen.getByRole('button', {name:'Tentar novamente'}));
+    const img = await screen.findByRole('img', {name:'Foto real do produto'});
+    expect(status).toHaveBeenLastCalledWith('loading');
+    fireEvent.load(img);
+    expect(status).toHaveBeenLastCalledWith('ready');
+  });
+
+  it('uses the replacement local preview immediately and does not falsely approve broken images', async () => {
+    render(<Photo initial="saved-path" />);
+    fireEvent.load(await screen.findByRole('img'));
+    const file = new File(['image'], 'replacement.png', {type:'image/png'});
+    fireEvent.change(screen.getByLabelText('Foto real do produto'), {target:{files:[file]}});
+    await waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src', 'blob:local-preview'));
+    fireEvent.load(screen.getByRole('img'));
+    await waitFor(() => expect(status).toHaveBeenLastCalledWith('ready'));
+    fireEvent.error(screen.getByRole('img'));
+    const remote = await screen.findByRole('img');
+    expect(remote).toHaveAttribute('src','https://example.test/photo.jpg');
+    fireEvent.error(remote);
+    expect(await screen.findByText('Não foi possível abrir a foto')).toBeInTheDocument();
+    expect(status).toHaveBeenLastCalledWith('unavailable');
+  });
+
+  it('ignores a late response for a different stored image', async () => {
+    let resolveOld!: (value:string) => void;
+    mocks.url.mockImplementationOnce(() => new Promise<string>(resolve => { resolveOld = resolve; }));
+    const common = {kind:'product' as const,label:'Foto do produto',hint:'JPG',onChange:vi.fn()};
+    const {rerender} = render(<InfluencerImageField {...common} path="old" />);
+    mocks.url.mockResolvedValueOnce('https://example.test/new.jpg');
+    rerender(<InfluencerImageField {...common} path="new" />);
+    await waitFor(() => expect(screen.getByRole('img')).toHaveAttribute('src','https://example.test/new.jpg'));
+    await act(async () => resolveOld('https://example.test/old.jpg'));
+    expect(screen.getByRole('img')).toHaveAttribute('src','https://example.test/new.jpg');
+  });
+
+  it('does not generate a script on opening the prefilled quick draft; shows configured video cost', async () => {
+    render(<InfluencerPlanStep {...planProps} prefillBrief={brief} />);
+    expect(await screen.findByDisplayValue(brief.description)).toBeInTheDocument();
+    expect(await screen.findByText('9 créditos · saldo: 25')).toBeInTheDocument();
+    expect(mocks.getPricing).toHaveBeenCalledWith(true);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar roteiro com IA'}));
+    expect(await screen.findByText('Roteiro pronto')).toBeInTheDocument();
+    expect(mocks.requestPlan).toHaveBeenCalledTimes(1);
+    expect(mocks.requestPlan).toHaveBeenCalledWith('draft-a', brief);
+  });
+
+  it('restores the saved brief without a generation request and does not advertise an unverified price', async () => {
+    mocks.getPricing.mockRejectedValueOnce(new Error('Preço não configurado'));
+    render(<InfluencerPlanStep {...planProps} savedBrief={brief} />);
+    expect(await screen.findByDisplayValue(brief.description)).toBeInTheDocument();
+    expect(await screen.findByText('Indisponível — verifique antes de gerar.')).toBeInTheDocument();
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+  it('validates an edited adult age and requires the real-face photo before continuing', async () => {
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Editar avatar'}));
+    fireEvent.change(screen.getByLabelText('Idade'),{target:{value:'16'}});
+    fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
+    fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
+    expect(screen.getByText('A influencer precisa ter entre 18 e 99 anos.')).toBeInTheDocument();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Idade'),{target:{value:'26'}});
+    fireEvent.click(screen.getByRole('button',{name:'Usar meu rosto'}));
+    fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
+    expect(screen.getByText('Envie uma foto nítida do rosto e aguarde a prévia.')).toBeInTheDocument();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+  });
+
+  it('keeps the quick video direction in the persisted draft and does not start the plan until asked', async () => {
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('radio',{name:/Comercial premium/}));
+    fireEvent.change(screen.getByLabelText(/Como deve ser o vídeo/),{target:{value:'Mostre o perfume à luz do sol.'}});
+    fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
+    fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
+    expect(await screen.findByDisplayValue('Apresente Perfume. Mostre o perfume à luz do sol.')).toBeInTheDocument();
+    expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining({currentStep:3,product:expect.objectContaining({expressBrief:expect.objectContaining({description:'Apresente Perfume. Mostre o perfume à luz do sol.'})})}));
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+});

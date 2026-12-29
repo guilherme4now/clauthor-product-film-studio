@@ -1,7 +1,8 @@
+import { useState } from 'react';
 
 import { ArrowDown, CheckCircle2 } from 'lucide-react';
 import type { ProductAnswers } from '@/lib/influencer-draft';
-import { InfluencerImageField } from './influencer-image-field';
+import { InfluencerImageField, type ImagePreviewStatus } from './influencer-image-field';
 import { TextAreaField, TextField } from './influencer-fields';
 
 interface Props {
@@ -13,6 +14,7 @@ interface Props {
 }
 
 export function InfluencerProductStep({ value, imagePath, onChange, onImageChange, emphasizeUpload = false }: Props) {
+  const [previewStatus, setPreviewStatus] = useState<ImagePreviewStatus>('empty');
   const set = <K extends keyof ProductAnswers>(key: K, fieldValue: ProductAnswers[K]) =>
     onChange({ ...value, [key]: fieldValue });
 
@@ -23,6 +25,7 @@ export function InfluencerProductStep({ value, imagePath, onChange, onImageChang
       hint="Clique para enviar a foto do seu produto · PNG, JPG ou WebP"
       path={imagePath}
       onChange={onImageChange}
+      onStatusChange={setPreviewStatus}
       required
     />
   );
@@ -65,12 +68,12 @@ export function InfluencerProductStep({ value, imagePath, onChange, onImageChang
             <span>Suba a imagem do produto aqui</span>
             <ArrowDown size={14} className="infl-upload-coachmark-arrow" />
           </div>
-        ) : (
+        ) : previewStatus === 'ready' ? (
           <div className="infl-upload-ready-pill">
             <CheckCircle2 size={13} />
             <span>Foto carregada! Agora preencha nome, descrição e marque Confirmo abaixo.</span>
           </div>
-        )}
+        ) : null}
         <div className="infl-product-upload-primary">{imageField}</div>
         <div className="infl-product-required-fields">{requiredFields}</div>
         <details className="infl-advanced infl-product-details">
