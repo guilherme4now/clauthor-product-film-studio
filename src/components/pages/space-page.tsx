@@ -392,6 +392,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setCreationWindowMinimized(false);
     router.replace(brandEntryHref(tool));
   };
+  // This secondary action lives inside the creation window, not in the
+  // welcome cards. The original Site and Influencer launchers remain unchanged.
+  const openSavedBrandForTool = (tool: 'website' | 'influencer') => {
+    if (!isVisible('brand-launch') || auth.state !== 'authenticated') return;
+    setPendingBrandBrief(null);
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
+    setCreationWindowMinimized(false);
+    router.replace(brandEntryHref(tool) + '&pick=brand');
+  };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'), Boolean(searchParams.get('team') || searchParams.get('agent')));
     if (!moduleVisible(visibility, requestedView)) {
@@ -2413,6 +2424,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           onClose={closeCreationWindow}
                           onWorkspaceActivityChange={setInfluencerActivity}
                           onStepChange={setInfluencerStep}
+                          onUseSavedBrand={auth.state === 'authenticated' && isVisible('brand-launch') ? () => openSavedBrandForTool('influencer') : undefined}
                           onCreditsChange={(credits) => setProfile((current) => current ? { ...current, credits } : current)}
                         />
                       </Suspense>
@@ -2421,6 +2433,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                   {view === 'site-studio' && (
                     <>
+                      {auth.state === 'authenticated' && isVisible('brand-launch') && !siteComposerName && !siteEditRequest && (
+                        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
+                          <span className="text-sm font-medium">Já cadastrou sua empresa?</span>
+                          <button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={() => openSavedBrandForTool('website')}>Usar marca existente</button>
+                        </div>
+                      )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
                         <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
                       </Suspense>
@@ -2437,6 +2455,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           onRequireAuth={(brief) => { setPendingBrandBrief(brief ?? null); setQuickAuthOpen(true); }}
                           embedded
                           requestedTool={searchParams.get('tool')}
+                          pickExistingBrand={searchParams.get('pick') === 'brand'}
+                          onExistingBrandPicked={() => router.replace(brandEntryHref(parseBrandEntryTool(searchParams.get('tool'))))}
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
                           onComposerContextChange={setBrandContext}

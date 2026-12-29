@@ -4,7 +4,7 @@ import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { clearBrandEntryResume } from '@/lib/brand-launch/entry-intent';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), digital: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/chat/brand-lookup.functions', () => ({ runStandaloneBrandLookup: calls.lookup }));
 vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssistant: calls.research }));
@@ -12,7 +12,7 @@ vi.mock('@/components/space/chat-message-renderer', () => ({ ChatMessageBody: ({
 vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({
   createBrandRunFn: calls.create, executeBrandRunFn: calls.execute, getBrandRunFn: calls.get, listBrandProjectsFn: calls.list,
   analyzeBrandConflictsFn: calls.unused, applyBrandToMockupBoardFn: calls.unused, approveNameFn: calls.unused,
-  checkNameDomainsFn: calls.unused, editWebsiteChatFn: calls.unused, generateBrandDigitalArtFn: calls.unused,
+  checkNameDomainsFn: calls.unused, editWebsiteChatFn: calls.unused, generateBrandDigitalArtFn: calls.digital,
   generateBrandDnaFn: calls.dna, generateMockupsFn: calls.mockups, generateLogoProposalsFn: calls.logo,
   generateVisualIdentityFn: calls.identity, generateWebsiteFn: calls.website, launchDirectBrandNameFn: calls.launch,
   publishWebsiteFn: calls.unused, regenerateMockupFn: calls.unused, regenerateNamesFn: calls.unused,
@@ -658,6 +658,84 @@ describe('Mockups direct shortcut', () => {
     expect(calls.launch).not.toHaveBeenCalled();
     expect(calls.dna).not.toHaveBeenCalled();
     expect(calls.mockups).not.toHaveBeenCalled();
+  });
+
+  it('offers explicitly selected existing businesses before asking for a new name or segment', async () => {
+    const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+    const other = { id: 'project-2', title: 'Cafeteria' };
+    localStorage.setItem('clauthor:brand:last:owner-a', JSON.stringify({ id: 'run-2', category: 'website', purpose: 'website', routeTool: 'website' }));
+    calls.get.mockResolvedValue(result);
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name },
+      { project: other, run: { ...result.run, id: 'run-2', projectId: 'project-2' }, approvedName: 'Aurora' }] });
+    const picked=vi.fn();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="website" pickExistingBrand onExistingBrandPicked={picked} />);
+    const picker = within(await screen.findByRole('region', { name: 'Usar marca existente' }));
+    expect(picker.getByRole('button', { name: 'Usar esta marca' })).toBeDisabled();
+    expect(calls.get).not.toHaveBeenCalled();
+    fireEvent.change(picker.getByRole('combobox', { name: 'Escolha a marca' }), { target: { value: 'run-1' } });
+    fireEvent.click(picker.getByRole('button', { name: 'Usar esta marca' }));
+    expect(await screen.findByRole('heading', { name: 'Montar site profissional de Cedro' })).toBeInTheDocument();
+    expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } });
+    expect(picked).toHaveBeenCalledTimes(1);
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+    expect(calls.website).not.toHaveBeenCalled();
+  });
+
+  it('recovers the same selected brand after a failed lookup instead of creating a duplicate', async () => {
+    const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    calls.get.mockRejectedValueOnce(new Error('Rede indisponível')).mockResolvedValue(result);
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    const picker = within(await screen.findByRole('region', { name: 'Usar marca existente' }));
+    fireEvent.change(picker.getByRole('combobox'), { target: { value:'run-1' } });
+    fireEvent.click(picker.getByRole('button', { name:'Usar esta marca' }));
+    expect(await screen.findByRole('alert')).toHaveTextContent('Rede indisponível');
+    fireEvent.click(await screen.findByRole('button', { name: 'Recuperar projeto' }));
+    expect(await screen.findByRole('region', { name:'Editor de campanha de 15 postagens' })).toBeInTheDocument();
+    expect(calls.get.mock.calls).toEqual([[{data:{id:'run-1'}}],[{data:{id:'run-1'}}]]);
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+
+  it('keeps session artwork and prompts isolated when switching between two saved brands', async () => {
+    const aName = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const bName = { id: 'name-2', name: 'Aurora', rationale: 'Nome aprovado', approved: true };
+    const a = { ...snapshot('awaiting_approval', [aName]), project: { id: 'project-a', title: 'Restaurante árabe' },
+      brandDna: { name:'Cedro', segment:'Restaurante árabe', colorPalette:[] } };
+    a.run.projectId='project-a';
+    const b = { ...snapshot('awaiting_approval', [bName]), project: { id: 'project-b', title: 'Cafeteria' },
+      brandDna: { name:'Aurora', segment:'Cafeteria', colorPalette:[] } };
+    b.run.id='run-2'; b.run.projectId='project-b';
+    calls.list.mockResolvedValue({items:[{project:a.project,run:a.run,approvedName:aName.name},{project:b.project,run:b.run,approvedName:bName.name}]});
+    calls.get.mockImplementation(({data})=>Promise.resolve(data.id==='run-2'?b:a));
+    calls.digital.mockResolvedValue({url:'https://example.test/cedro.png',format:'instagram_post',instruction:'Arte exclusiva Cedro',engine:'Mock',createdAt:'2026-01-01'});
+    render(<BrandLaunchChatFlow embedded requestedTool="posts" />);
+    const picker=within(await screen.findByRole('region',{name:'Usar marca existente'}));
+    fireEvent.change(picker.getByRole('combobox'),{target:{value:'run-1'}});
+    fireEvent.click(picker.getByRole('button',{name:'Usar esta marca'}));
+    await screen.findByRole('region',{name:'Editor de campanha de 15 postagens'});
+    fireEvent.click(screen.getByText('Criar uma arte avulsa',{exact:true}));
+    const input=screen.getByPlaceholderText(/Arte de lançamento sofisticada/);
+    fireEvent.change(input,{target:{value:'Arte exclusiva Cedro'}});
+    fireEvent.click(screen.getByRole('button',{name:'Gerar arte com Nano Banana'}));
+    expect(await screen.findByRole('img',{name:'Arte exclusiva Cedro'})).toBeInTheDocument();
+    fireEvent.change(input,{target:{value:'Pedido privado Cedro'}});
+    fireEvent.click(screen.getByRole('button',{name:/Marcas \(2\)/}));
+    fireEvent.click(screen.getByRole('button',{name:/Aurora/}));
+    await screen.findByText('Aurora',{exact:true});
+    expect(screen.queryByAltText('Arte exclusiva Cedro')).not.toBeInTheDocument();
+    expect(screen.getByPlaceholderText(/Arte de lançamento sofisticada/)).toHaveValue('');
+    fireEvent.click(screen.getByRole('button',{name:/Marcas \(2\)/}));
+    fireEvent.click(screen.getByRole('button',{name:/Cedro/}));
+    expect(await screen.findByAltText('Arte exclusiva Cedro')).toBeInTheDocument();
+    expect(calls.digital).toHaveBeenCalledTimes(1);
+    expect(calls.launch).not.toHaveBeenCalled();
   });
 
   it('loads the uploaded brand logo without opening Minha marca and passes it to new posts', async () => {
