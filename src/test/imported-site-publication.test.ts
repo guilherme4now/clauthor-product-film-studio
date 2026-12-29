@@ -70,9 +70,13 @@ describe('sites HTML publicáveis',()=>{
     expect(importedPublishSchema.safeParse({...input,draft:{...draft,pages:{'other.html':{t0:'test'}}}}).success).toBe(false);
     expect(importedPublishSchema.safeParse({...input,draft:{...draft,pages:{'index.html':{i0:'javascript:alert(1)'}}}}).success).toBe(false);
   });
-  it('renders all 111 pages from bundled originals and keeps data inert in sandboxed public HTML',()=>{
+  it.each([
+    {category:'legacy',expectedPages:111,templates:IMPORTED_SITE_TEMPLATES.filter(t=>!('premium' in t)&&!('custom' in t)),stylesheet:'bootstrap.min.css',demo:true},
+    {category:'premium',expectedPages:4,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'premium' in t),stylesheet:'premium-sites.css',demo:true},
+    {category:'custom',expectedPages:3,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'custom' in t),stylesheet:'custom-sites.css',demo:false},
+  ])('renders all $category pages and keeps data inert in sandboxed public HTML',({templates,expectedPages,stylesheet,demo})=>{
     let pages=0;
-    for(const template of IMPORTED_SITE_TEMPLATES)for(const page of modelPages(template.id)){
+    for(const template of templates)for(const page of modelPages(template.id)){
       pages++;
       const source=readFileSync('public/site-models/'+template.id+'/'+page,'utf8');
       const first=getEditFields(source).find(f=>f.kind==='text')!;
@@ -91,12 +95,13 @@ describe('sites HTML publicáveis',()=>{
       expect(dom.window.document.body.textContent).toContain('</script><script>window.evil=1</script>');
       expect((dom.window as unknown as {evil?:number}).evil).toBeUndefined();
       expect(dom.window.document.querySelector('script[src^="https://clauthor.com/site-models/"]')).not.toBeNull();
-      expect(dom.window.document.querySelector('link[href="https://clauthor.com/site-models/_vendor/bootstrap.min.css"]')).not.toBeNull();
-      expect(dom.window.document.body.textContent).toContain('Demonstração');
+      expect(dom.window.document.querySelector('link[href="https://clauthor.com/site-models/_vendor/'+stylesheet+'"]')).not.toBeNull();
+      if(demo)expect(dom.window.document.body.textContent).toContain('Demonstração');
+      else {expect(dom.window.document.body.textContent).not.toContain('Demonstração');expect(dom.window.document.querySelector('[data-cl-preview-only]')).toBeNull();}
       if(template.pages>1)expect(dom.window.document.querySelector('a[href^="/site/marca-a"]')).not.toBeNull();
       dom.window.close();
     }
-    expect(pages).toBe(111);
+    expect(pages).toBe(expectedPages);
     expect(renderPublishedImportedSite({templateId:'tavola',draft},'marca-a','../secret','https://clauthor.com')).toBeNull();
   },30000);
 });
