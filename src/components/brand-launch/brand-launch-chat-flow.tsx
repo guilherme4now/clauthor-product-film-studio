@@ -702,9 +702,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setError('');
       setNotice('');
       setSegmentRecovery(null);
-      setBusyLabel(purpose === 'complete' && !onlyLogo ? `Consultando INPI e domínios para "${cleanName}"…` : `Preparando ${cleanName} para ${BRAND_ENTRY_LABELS[purpose]}…`);
+      setBusyLabel(`Preparando ${cleanName} para ${BRAND_ENTRY_LABELS[purpose]}…`);
       try {
-        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo, purpose } });
+        const res = await launchDirect({ data: { brandName: cleanName, segment: rawSegment?.trim() || undefined, logoOnly: onlyLogo, purpose, deferChecks: true } });
         setRunId(res.runId);
         if (ownerId) {
           try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: res.runId, category: brandEntryCategory(purpose), purpose, routeTool: requestedTool, updatedAt: Date.now() })); } catch { /* storage unavailable */ }
@@ -773,12 +773,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         const target = attempt.runId!;
         // Loading an auxiliary project snapshot must not prevent naming from starting.
         if (!attempt.executionCompleted) {
-          setBusyLabel('Gerando nomes e verificando domínios e INPI…');
-          await execRun({ data: { id: target } });
+          setBusyLabel('Criando sugestões de nomes…');
+          await execRun({ data: { id: target, namingOnly: true } });
           attempt = { ...attempt, executionCompleted: true };
         }
         const result = await refreshRun(target);
-        if (result.run.status === 'failed') {
+        if (result.run.steps.some(step => ['understand', 'positioning', 'names', 'differentiation'].includes(step.key) && step.status === 'failed') || (result.run.status === 'failed' && result.names.length === 0)) {
           attempt = { ...attempt, executionCompleted: false };
           throw new Error(result.run.steps.find(step => step.status === 'failed')?.error || result.run.error || 'Uma etapa da criação falhou. Retome o mesmo projeto.');
         }
@@ -1845,6 +1845,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     </button>
                   </div>
                 </div>
+                <p className="text-[11px] text-white/55">Consulte INPI e domínio nos nomes que mais gostar. As sugestões não significam disponibilidade ou registro.</p>
                 <p className="text-[11px] text-white/45">{CREATIVE_AVAILABILITY_DISCLAIMER}</p>
 
                 <div className="grid gap-2.5 sm:grid-cols-2">
@@ -1999,7 +2000,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         setError('');
                         setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`);
                         try {
-                          await regenNames({ data: { id: runId, mode } });
+                          await regenNames({ data: { id: runId, mode, deferChecks: true } });
                           await refreshRun(runId);
                         } catch (err) {
                           setError(err instanceof Error ? err.message : 'Não foi possível gerar mais nomes agora.');

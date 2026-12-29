@@ -2,15 +2,16 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks=vi.hoisted(()=>({
   getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
-  user:vi.fn(),from:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),
+  user:vi.fn(),from:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),video:vi.fn(),direct:vi.fn(),
 }));
 vi.mock('@/lib/branding/brand-influencer-identity.server',()=>({loadBrandInfluencerIdentity:mocks.getIdentity,loadBrandInfluencerVersion:mocks.getVersion}));
 vi.mock('@/lib/backend/clients.server',()=>({createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
 vi.mock('@/lib/backend/handlers/shared/supabase-http.server',()=>({userResponseFor:mocks.user}));
 vi.mock('@/lib/ai/usage-guard.server',()=>({acquireAiQuota:mocks.acquire,releaseAiQuota:vi.fn(),settleAiQuota:vi.fn()}));
-vi.mock('@/lib/ai/ai-failover.server',()=>({shouldPreferGoogleAIStudio:vi.fn().mockResolvedValue(false),generateChatWithFailover:vi.fn(),downloadDirectGoogleVeoVideo:vi.fn(),loadBackupAICredentials:vi.fn(),pollDirectGoogleVeoJob:vi.fn(),startDirectGoogleVeoJob:vi.fn()}));
-vi.mock('@lovable.dev/ai-gateway',async()=>({...await vi.importActual<typeof import('@lovable.dev/ai-gateway')>('@lovable.dev/ai-gateway'),generateChatCompletion:mocks.planner}));
+vi.mock('@/lib/ai/ai-failover.server',()=>({shouldPreferGoogleAIStudio:vi.fn().mockResolvedValue(false),generateChatWithFailover:vi.fn(),downloadDirectGoogleVeoVideo:vi.fn(),loadBackupAICredentials:vi.fn(),pollDirectGoogleVeoJob:vi.fn(),startDirectGoogleVeoJob:mocks.direct}));
+vi.mock('@lovable.dev/ai-gateway',async()=>({...await vi.importActual<typeof import('@lovable.dev/ai-gateway')>('@lovable.dev/ai-gateway'),generateChatCompletion:mocks.planner,generateVideo:mocks.video}));
 import { handler as planHandler } from '@/lib/backend/handlers/plan-influencer-campaign.server';
+import { RequestRejectedError } from '@lovable.dev/ai-gateway';
 import { handler as videoHandler } from '@/lib/backend/handlers/generate-influencer-video.server';
 import { brandInfluencerIdentitySchema } from '@/lib/branding/brand-influencer-identity';
 
@@ -29,12 +30,14 @@ beforeEach(()=>{
   mocks.user.mockImplementation(async()=>new Response(JSON.stringify({id:'owner'})));
   mocks.getIdentity.mockResolvedValue(official); mocks.getVersion.mockResolvedValue(official);
   mocks.from.mockImplementation(table=>{
-    const query:any={select:()=>query,eq:()=>query,gte:()=>query,maybeSingle:async()=>({data:table==='influencer_drafts'?draft:campaign,error:null}),then:(resolve:(v:unknown)=>void)=>Promise.resolve({count:0,error:null}).then(resolve),
+    const query:any={select:()=>query,eq:()=>query,gte:()=>query,maybeSingle:async()=>({data:table==='influencer_drafts'?draft:table==='credit_pricing'?{pricing:{8:3}}:table==='company_profiles'?{credits:10}:table==='video_generations'?{id}:campaign,error:null}),then:(resolve:(v:unknown)=>void)=>Promise.resolve({count:0,error:null}).then(resolve),
       insert:(payload:unknown)=>{mocks.insert(payload);return query;},single:async()=>({data:{id},error:null}),update:()=>query};
     return query;
   });
   mocks.signed.mockResolvedValue({data:{signedUrl:'https://example.test/signed'},error:null});
   mocks.download.mockImplementation(async(path:string)=>path===draft.product_image_path?{data:{arrayBuffer:async()=>new Uint8Array([255,216,255]).buffer,type:'image/jpeg'},error:null}:{data:null,error:{message:'not found'}});
+  mocks.rpc.mockImplementation(async(name:string)=>({data:name==='start_video_generation'?id:null,error:null}));
+  mocks.direct.mockResolvedValue(null);
   mocks.acquire.mockResolvedValue({ok:true,reservation:{}});
 });
 describe('Guards de campanha oficial antes de créditos',()=>{
@@ -52,5 +55,28 @@ describe('Guards de campanha oficial antes de créditos',()=>{
     expect(await response.json()).toMatchObject({error:expect.stringContaining('foto oficial')});
     expect(mocks.getVersion).toHaveBeenCalledWith('owner','brand-a',revision);
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('Video rejection and reconciliation', () => {
+  beforeEach(() => {
+    campaign.brief={format:'vertical'};
+    draft.reference_image_path=null;
+    mocks.video.mockReset();
+  });
+  it('refunds a confirmed rejected submission when no backup accepts the request', async () => {
+    mocks.video.mockRejectedValue(new RequestRejectedError('invalid model', {httpStatus:400}));
+    const res=await videoHandler(request({campaignId:id,durationSeconds:8}));
+    expect(res.status).toBe(502);
+    expect(await res.json()).toMatchObject({generationId:id,status:'failed'});
+    expect(mocks.direct).toHaveBeenCalledTimes(1);
+    expect(mocks.rpc.mock.calls.filter(([name])=>name==='fail_video_generation_and_refund')).toHaveLength(1);
+  });
+  it('keeps the reservation for uncertain submission without trying a second provider', async () => {
+    mocks.video.mockRejectedValue(new Error('connection lost'));
+    const res=await videoHandler(request({campaignId:id,durationSeconds:8}));
+    expect(await res.json()).toMatchObject({generationId:id,status:'processing'});
+    expect(mocks.direct).not.toHaveBeenCalled();
+    expect(mocks.rpc.mock.calls.filter(([name])=>name==='fail_video_generation_and_refund')).toHaveLength(0);
   });
 });

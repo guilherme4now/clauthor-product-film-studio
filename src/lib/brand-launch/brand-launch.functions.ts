@@ -74,6 +74,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
         segment: z.string().trim().max(400).optional(),
         logoOnly: z.boolean().optional(),
         purpose: z.enum(BRAND_ENTRY_TOOLS).optional(),
+        deferChecks: z.boolean().optional(),
       })
       .parse(input),
   )
@@ -130,7 +131,7 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
       finishedAt: now,
     });
 
-    if (!data.logoOnly && (!data.purpose || data.purpose === 'complete')) {
+    if (!data.deferChecks && !data.logoOnly && (!data.purpose || data.purpose === 'complete')) {
       await Promise.allSettled([
         runTrademarkAnalysisForRun(repo, context.userId, run.id, { trademarkService: trademarkSearchService }),
         checkDomainsForNameOption(repo, context.userId, run.id, added.id),
@@ -144,17 +145,17 @@ export const launchDirectBrandNameFn = createServerFn({ method: 'POST' })
 /** Runs (or resumes) the pipeline. Idempotent: completed steps are not repeated. */
 export const executeBrandRunFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => idSchema.parse(input))
+  .inputValidator((input: unknown) => idSchema.extend({ namingOnly: z.boolean().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
     const run = await repo.getRun(context.userId, data.id);
     if (!run) throw new Error('Projeto não encontrado.');
     const project = await repo.getProject(context.userId, run.projectId);
-    if (!nextRunnableStep(run.steps, project?.approvedNameId != null)) return { ok: true as const };
+    if (!nextRunnableStep(run.steps, project?.approvedNameId != null, data.namingOnly)) return { ok: true as const };
     const quota = await acquireAiQuota(context.userId, 'brand_launch');
     if (!quota.ok) throw new Error(quota.message);
     try {
-      await executeBrandRun(deps(), context.userId, data.id);
+      await executeBrandRun(deps(), context.userId, data.id, { namingOnly: data.namingOnly });
       await settleAiQuota(quota.reservation, 2500);
     } catch (e) {
       await releaseAiQuota(quota.reservation);
@@ -170,15 +171,17 @@ export const getBrandRunFn = createServerFn({ method: 'POST' })
     const repo = getBrandRepository();
     const run = await repo.getRun(context.userId, data.id);
     if (!run) throw new Error('Projeto não encontrado.');
-    const project = await repo.getProject(context.userId, run.projectId);
-    const names = await repo.listNames(context.userId, run.id);
-    const trademarkReports = await repo.listTrademarkReports(context.userId, run.id);
-    const brandDna = await repo.getBrandDna(context.userId, run.projectId);
-    const brandDnaVersions = await repo.listBrandDnaVersions(context.userId, run.projectId);
-    const visualIdentity = await repo.getVisualIdentity(context.userId, run.projectId);
-    const mockups = await repo.listMockups(context.userId, run.projectId);
-    const website = await repo.getWebsite(context.userId, run.projectId);
-    const inpiStatus = await trademarkSearchService.getDatasetStatusLive();
+    const [project, names, trademarkReports, brandDna, brandDnaVersions, visualIdentity, mockups, website, inpiStatus] = await Promise.all([
+      repo.getProject(context.userId, run.projectId),
+      repo.listNames(context.userId, run.id),
+      repo.listTrademarkReports(context.userId, run.id),
+      repo.getBrandDna(context.userId, run.projectId),
+      repo.listBrandDnaVersions(context.userId, run.projectId),
+      repo.getVisualIdentity(context.userId, run.projectId),
+      repo.listMockups(context.userId, run.projectId),
+      repo.getWebsite(context.userId, run.projectId),
+      trademarkSearchService.getDatasetStatusLive(),
+    ]);
     return {
       run,
       project,
@@ -199,7 +202,7 @@ export const listBrandProjectsFn = createServerFn({ method: 'POST' })
 
 export const regenerateNamesFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => idSchema.merge(refineRequestSchema).parse(input))
+  .inputValidator((input: unknown) => idSchema.merge(refineRequestSchema).extend({ deferChecks: z.boolean().optional() }).parse(input))
   .handler(async ({ data, context }) => {
     const repo = getBrandRepository();
     const run = await repo.getRun(context.userId, data.id);
@@ -212,13 +215,13 @@ export const regenerateNamesFn = createServerFn({ method: 'POST' })
     try {
       const positioning = run.steps.find((s) => s.key === 'positioning')?.message ?? run.brief.brief;
       const created = await generateNameBatch(deps(), run, positioning, data.mode, data.positioning);
-      if (run.brief.checkTrademark) {
+      if (!data.deferChecks && run.brief.checkTrademark) {
         await runTrademarkAnalysisForRun(repo, context.userId, run.id, {
           trademarkService: trademarkSearchService,
           autoPipeline: true,
         });
       }
-      if (run.brief.checkDomains) {
+      if (!data.deferChecks && run.brief.checkDomains) {
         await checkAndFilterAvailableDomainsForRun(repo, context.userId, run.id, created);
       }
       await repo.audit(context.userId, 'brand.names.regenerated', run.id, { mode: data.mode });

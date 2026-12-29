@@ -28,7 +28,7 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
 }
 
-type Phase = 'pick' | 'generating' | 'done' | 'failed';
+type Phase = 'pick' | 'generating' | 'waiting' | 'done' | 'failed';
 type Timing = { startedAt: number; endedAt: number | null };
 
 const POLL_INTERVAL_MS = 5000;
@@ -49,6 +49,9 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
+  const [statusMessage, setStatusMessage] = useState('');
+  const [activeGenerationId, setActiveGenerationId] = useState<string | null>(null);
+  const requestLock = useRef(false);
   const [timing, setTiming] = useState<Timing | null>(null);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
@@ -61,11 +64,11 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       return;
     }
     onActivityChange({
-      state: phase === 'generating' ? 'working' : phase === 'done' ? 'done' : 'idle',
+      state: (phase === 'generating' || phase === 'waiting') ? 'working' : phase === 'done' ? 'done' : 'idle',
       activeStep: 4,
       request: `Criando um vídeo de ${duration} segundos com a foto real do produto`,
       video: {
-        state: phase === 'generating' ? 'generating' : phase === 'done' ? 'completed' : 'failed',
+        state: (phase === 'generating' || phase === 'waiting') ? 'generating' : phase === 'done' ? 'completed' : 'failed',
         startedAt: timing.startedAt,
         endedAt: timing.endedAt,
       },
@@ -74,7 +77,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([getUserCredits(), getCreditPricing(), loadVideoGenerations(campaignId)])
+    Promise.all([getUserCredits(), getCreditPricing(true), loadVideoGenerations(campaignId)])
       .then(async ([userCredits, prices, gens]) => {
         if (!mountedRef.current) return;
         setCredits(userCredits);
@@ -85,6 +88,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           autoStartedRef.current = true;
           setDuration(activeGeneration.durationSeconds);
           setTiming({ startedAt: new Date(activeGeneration.createdAt).getTime(), endedAt: null });
+          setActiveGenerationId(activeGeneration.id);
           setPhase('generating');
           void waitForVideo(activeGeneration.id);
         } else if (!autoStart) {
@@ -133,8 +137,9 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       setCredits(userCredits);
       onCreditsChange?.(userCredits);
       setGenerations(gens);
+      return gens;
     } catch {
-      /* the history reloads the next time the step opens */
+      return null;
     }
   };
 
@@ -151,8 +156,11 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       try {
         result = await getVideoStatus(generationId);
       } catch {
+        if (mountedRef.current) setStatusMessage('Conexão temporariamente indisponível. Consultando novamente…');
         continue;
       }
+      if (!mountedRef.current) return;
+      setStatusMessage(result.message ?? '');
       if (result.status === 'completed' && result.videoUrl) {
         setVideoUrl(result.videoUrl);
         setPhase('done');
@@ -160,7 +168,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
         void refreshHistory();
         return;
       }
-      if (result.status === 'completed' || result.status === 'failed' || result.status === 'refunded') {
+      if (result.status === 'failed' || result.status === 'refunded') {
         setFailure(result.error ?? 'Não foi possível gerar o vídeo.');
         setPhase('failed');
         stopTimer();
@@ -169,9 +177,8 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       }
     }
     if (mountedRef.current) {
-      setFailure('A geração está demorando mais que o esperado. Confira o histórico em alguns minutos.');
-      setPhase('failed');
-      stopTimer();
+      setStatusMessage('A geração continua sem confirmação. Consulte o status para retomar o acompanhamento, sem iniciar outro vídeo.');
+      setPhase('waiting');
     }
   };
 
@@ -179,23 +186,67 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const canGenerate = credits >= cost;
 
   async function runGeneration(selectedDuration: number) {
+    if (requestLock.current) return;
+    requestLock.current = true;
     setFailure('');
+    setStatusMessage('');
+    setActiveGenerationId(null);
     setTiming({ startedAt: Date.now(), endedAt: null });
     setPhase('generating');
     try {
       const { generationId } = await generateVideo(campaignId, selectedDuration);
+      if (!mountedRef.current) return;
+      setActiveGenerationId(generationId);
       await waitForVideo(generationId);
     } catch (err) {
       if (!mountedRef.current) return;
-      setFailure(errorText(err));
-      setPhase('failed');
-      stopTimer();
-      void refreshHistory();
+      const gens = await refreshHistory();
+      if (!mountedRef.current) return;
+      const active = gens?.find(g => g.status === 'processing' || g.status === 'queued');
+      if (active) {
+        setActiveGenerationId(active.id);
+        setTiming({startedAt: new Date(active.createdAt).getTime(), endedAt:null});
+        setStatusMessage('Pedido encontrado no histórico. Acompanhando sem nova cobrança.');
+        await waitForVideo(active.id);
+      } else if (!gens) {
+        setStatusMessage('Não conseguimos confirmar o pedido. Verifique o histórico antes de tentar novamente.');
+        setPhase('waiting');
+      } else {
+        setFailure(errorText(err));
+        setPhase('failed');
+        stopTimer();
+      }
+    } finally {
+      requestLock.current = false;
     }
   }
 
+  const resumeStatus = async () => {
+    if (requestLock.current) return;
+    requestLock.current = true;
+    try {
+      const gens = await refreshHistory();
+      if (!mountedRef.current) return;
+      if (!gens && !activeGenerationId) {
+        setStatusMessage('O histórico está indisponível. Tente consultar novamente.');
+        return;
+      }
+      const active = gens?.find(g => g.id === activeGenerationId) ?? gens?.find(g => g.status === 'processing' || g.status === 'queued');
+      const id = active?.id ?? activeGenerationId;
+      if (!id) {
+        setFailure('Nenhum pedido ativo foi encontrado no histórico. Confira seu saldo antes de iniciar novamente.');
+        setPhase('failed'); stopTimer(); return;
+      }
+      setActiveGenerationId(id);
+      setPhase('generating');
+      await waitForVideo(id);
+    } finally {
+      requestLock.current = false;
+    }
+  };
+
   const handleGenerate = async () => {
-    if (phase === 'generating') return;
+    if (phase === 'generating' || phase === 'waiting' || requestLock.current) return;
     if (!canGenerate) {
       setFailure(`Saldo insuficiente: são necessários ${cost} créditos e seu saldo atual é ${credits}.`);
       return;
@@ -227,7 +278,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
         <span className="infl-video-orbit"><Film size={28} /></span>
         <strong>A IA está criando seu vídeo agora</strong>
         <p>Estamos preservando a embalagem da foto e criando movimento, expressões e fala naturais. O player aparece aqui automaticamente.</p>
-        <span className="infl-real-status"><span /> Status real: processando · atualização a cada 5 segundos</span>
+        <span className="infl-real-status" role="status"><span /> {statusMessage || 'Processando · consultando a cada 5 segundos'}</span>
       </div>
     );
     return chatMode ? preview : (
@@ -237,6 +288,16 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       </div>
     );
   }
+
+  if (phase === 'waiting') return (
+    <div className="infl-step infl-status-card" aria-live="polite">
+      <Film size={24} />
+      <h3>Seu pedido está em verificação</h3>
+      <p>{statusMessage}</p>
+      <button type="button" className="btn-primary" onClick={() => void resumeStatus()}>Consultar status</button>
+      <p>Você pode fechar o estúdio e retomar este projeto. Não gere outro vídeo enquanto o status estiver pendente.</p>
+    </div>
+  );
 
   if (phase === 'done' && videoUrl && timing) {
     const result = (
@@ -294,7 +355,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           <span>Não foi possível gerar o vídeo</span>
         </div>
         <p className="infl-message" role="status">{failure}</p>
-        <p className="infl-plan-notice">Se uma falha técnica ocorreu depois da cobrança, o reembolso é automático. Verifique o saldo antes de tentar novamente.</p>
+        <p className="infl-plan-notice">Em caso de falha confirmada, confira o histórico e o saldo antes de tentar novamente.</p>
         <div className="infl-actions">
           <button className="btn-ghost" onClick={onBack}>Voltar ao roteiro</button>
           <button className="btn-primary" onClick={() => { setPhase('pick'); setTiming(null); }} style={{ background: accent }}>

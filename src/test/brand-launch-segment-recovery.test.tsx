@@ -108,7 +108,7 @@ describe('Brand Studio segment selection and recovery', () => {
     expect(screen.getByLabelText('Nome da marca')).toHaveValue('Cedro');
     expect(screen.getByLabelText('Segmento ou especialidade')).toHaveValue('Restaurante árabe artesanal');
     fireEvent.click(screen.getByRole('button', { name: 'Continuar · 15 postagens' }));
-    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: 'Cedro', segment: 'Restaurante árabe artesanal', logoOnly: false, purpose: 'posts' } }));
+    await waitFor(() => expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: 'Cedro', segment: 'Restaurante árabe artesanal', logoOnly: false, purpose: 'posts', deferChecks: true } }));
     expect(requireAuth).toHaveBeenCalledTimes(1);
   });
 
@@ -152,7 +152,7 @@ describe('Brand Studio segment selection and recovery', () => {
     startStarter(/Moda e fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['moda-fitness'].label }) });
-    expect(calls.execute).toHaveBeenCalledWith({ data: { id: 'run-1' } });
+    expect(calls.execute).toHaveBeenCalledWith({ data: { id: 'run-1', namingOnly: true } });
     expect(calls.get).toHaveBeenCalledTimes(1);
     expect(calls.execute.mock.invocationCallOrder[0]).toBeLessThan(calls.get.mock.invocationCallOrder[0]);
   });
@@ -183,7 +183,7 @@ describe('Brand Studio segment selection and recovery', () => {
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
     expect(calls.create).toHaveBeenCalledTimes(1);
     expect(calls.execute).toHaveBeenCalledTimes(2);
-    expect(calls.execute).toHaveBeenLastCalledWith({ data: { id: 'run-1' } });
+    expect(calls.execute).toHaveBeenLastCalledWith({ data: { id: 'run-1', namingOnly: true } });
   });
 
   it('resumes the same run when the user taps the same starter card again', async () => {
@@ -484,7 +484,7 @@ describe('15-post shortcut journey', () => {
     fireEvent.change(screen.getByLabelText('Segmento ou especialidade'), { target: { value: 'Sushi' } });
     fireEvent.click(screen.getByRole('button', { name: 'Continuar · 15 postagens' }));
     expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toBeInTheDocument();
-    expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: approvedName.name, segment: 'Sushi', purpose: 'posts', logoOnly: false } });
+    expect(calls.launch).toHaveBeenCalledWith({ data: { brandName: approvedName.name, segment: 'Sushi', purpose: 'posts', logoOnly: false, deferChecks: true } });
     expect(calls.dna).toHaveBeenCalledTimes(1);
     expect(calls.identity).not.toHaveBeenCalled();
     expect(calls.logo).not.toHaveBeenCalled();

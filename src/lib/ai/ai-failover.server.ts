@@ -1466,6 +1466,7 @@ export async function startDirectGoogleVeoJob(input: {
   durationSeconds: number;
   productImage?: { bytesBase64Encoded?: string; mimeType?: string } | null;
   negativePrompt?: string;
+  strictSubmission?: boolean;
 }): Promise<string | null> {
   const creds = await loadBackupAICredentials();
   const apiKey = creds.googleGeminiKey;
@@ -1504,10 +1505,15 @@ export async function startDirectGoogleVeoJob(input: {
         markProviderExhausted('google_gemini_video', resp.status === 429 ? 'rate_limited' : 'payment_required');
         return null;
       }
-      if (!resp.ok) continue;
+      if (!resp.ok) {
+        if (input.strictSubmission && ![400, 401, 403, 404, 422, 429].includes(resp.status)) throw new Error('Resposta incerta do Google Veo.');
+        continue;
+      }
       const json = (await resp.json()) as { name?: string };
       if (json.name) return `gveo:${json.name}`;
-    } catch {
+      if (input.strictSubmission) throw new Error('Google Veo não confirmou o identificador do vídeo.');
+    } catch (err) {
+      if (input.strictSubmission) throw err;
       // try next model
     }
   }

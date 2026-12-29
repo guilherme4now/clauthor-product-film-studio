@@ -87,6 +87,21 @@ describe('brand-launch domain', () => {
 });
 
 describe('brand-launch pipeline', () => {
+  it('returns names without waiting for domain or INPI services, leaving checks pending', async () => {
+    const repo = createMemoryBrandRepository();
+    const { run } = await repo.createProjectAndRun('u1', brief);
+    let domainCalls = 0;
+    const deps = {repo, generator: generator(), domainChecker: async (name:string) => { domainCalls++; return fakeDomainChecker(name); }};
+    const result = await executeBrandRun(deps, 'u1', run.id, { namingOnly: true });
+    expect(await repo.listNames('u1', run.id)).toHaveLength(10);
+    expect(result?.steps.find(step => step.key === 'trademark')?.status).toBe('pending');
+    expect(result?.steps.find(step => step.key === 'domains')?.status).toBe('pending');
+    expect(await repo.listTrademarkReports('u1', run.id)).toHaveLength(0);
+    expect(domainCalls).toBe(0);
+    await executeBrandRun(deps, 'u1', run.id, { namingOnly: true });
+    expect(deps.generator.calls.names).toBe(1);
+  });
+
   it('runs pre-approval steps (including trademark + domains), persists 10 names and awaits approval', async () => {
     const repo = createMemoryBrandRepository();
     const { run } = await repo.createProjectAndRun('u1', brief);

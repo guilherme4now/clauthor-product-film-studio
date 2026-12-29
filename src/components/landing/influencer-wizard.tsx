@@ -556,10 +556,53 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           />
         ) : mode === 'express' ? (
           <div className="infl-express infl-express-v2">
-            <div className="infl-express-section">
+            <div className="infl-setup-grid">
+            <div className="infl-express-section infl-setup-product">
+              <h4>Produto</h4>
+              <div className="infl-product-grid">
+              <InfluencerImageField
+                kind="product"
+                label="Foto real do produto"
+                hint="JPG, PNG ou WebP · até 10 MB"
+                path={draft.productImagePath}
+                onStatusChange={setProductPreviewStatus}
+                onChange={(path) => setDraft((d) => ({ ...d, productImagePath: path }))}
+                required
+              />
+              <div className="infl-express-inputs">
+                <label className="time-exec-label">
+                  <span>Nome do produto</span>
+                  <input
+                    type="text"
+                    value={draft.product.name}
+                    onChange={(e) => updateProduct({ ...draft.product, name: e.target.value })}
+                    placeholder="Ex.: Perfume 100 ml"
+                    maxLength={120}
+                  />
+                </label>
+                <label className="time-exec-label">
+                  <span>Diferencial ou oferta <small style={{ opacity: 0.6 }}>(opcional)</small></span>
+                  <input
+                    type="text"
+                    value={draft.product.description}
+                    onChange={(e) => updateProduct({ ...draft.product, description: e.target.value })}
+                    placeholder="Ex.: Fragrância floral"
+                    maxLength={300}
+                  />
+                </label>
+              </div>
+              </div>
+              <label className="time-exec-label">
+                <span>Como deve ser o vídeo? <small>(opcional)</small></span>
+                <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
+                  placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
+              </label>
+            </div>
+
+            <div className="infl-express-section infl-setup-presenter">
               <div className="infl-express-head">
                 <div>
-                  <h4>Escolha sua influencer</h4>
+                  <h4>Apresentador</h4>
                 </div>
                 <button
                   type="button"
@@ -597,11 +640,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   })}
                 </div>
               ) : null}
-              {!useOwnFace && <p className="infl-portrait-note">Retratos ilustrativos. A aparência final é criada pela IA.</p>}
+              {!useOwnFace && <p className="infl-portrait-note">Prévia de estilo, não uma identidade fixa.</p>}
               {!useOwnFace ? (
                 <div className={`infl-avatar-editor${editingAvatar ? ' is-open' : ''}`}>
                   <div className="infl-avatar-editor-bar">
-                    <span>Quer mudar algo em <strong>{avatarProfile(selectedAvatarId).name}</strong>?</span>
+                    <span><strong>{avatarProfile(selectedAvatarId).name}</strong> selecionado(a)</span>
                     <div className="infl-avatar-editor-actions">
                       {avatarEdits[selectedAvatarId] && (
                         <button type="button" className="infl-link-btn" onClick={() => setAvatarEdits((prev) => { const n = { ...prev }; delete n[selectedAvatarId]; return n; })}>
@@ -662,8 +705,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
               )}
             </div>
 
+            </div>
+
             <div className="infl-express-section">
-              <h4>Que tipo de vídeo você quer?</h4>
+              <h4>Estilo do vídeo</h4>
               <div className="infl-style-pills" role="radiogroup" aria-label="Estilo do comercial">
                 {COMMERCIAL_STYLES.map((style) => (
                   <button
@@ -679,48 +724,6 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   </button>
                 ))}
               </div>
-            </div>
-
-            <div className="infl-express-section">
-              <h4>Sobre seu produto</h4>
-              <div className="infl-product-grid">
-              <InfluencerImageField
-                kind="product"
-                label="Foto real do produto"
-                hint="JPG, PNG ou WebP · até 10 MB"
-                path={draft.productImagePath}
-                onStatusChange={setProductPreviewStatus}
-                onChange={(path) => setDraft((d) => ({ ...d, productImagePath: path }))}
-                required
-              />
-              <div className="infl-express-inputs">
-                <label className="time-exec-label">
-                  <span>Nome do produto</span>
-                  <input
-                    type="text"
-                    value={draft.product.name}
-                    onChange={(e) => updateProduct({ ...draft.product, name: e.target.value })}
-                    placeholder="Ex.: Perfume 100 ml"
-                    maxLength={120}
-                  />
-                </label>
-                <label className="time-exec-label">
-                  <span>Diferencial ou oferta <small style={{ opacity: 0.6 }}>(opcional)</small></span>
-                  <input
-                    type="text"
-                    value={draft.product.description}
-                    onChange={(e) => updateProduct({ ...draft.product, description: e.target.value })}
-                    placeholder="Ex.: Fragrância floral"
-                    maxLength={300}
-                  />
-                </label>
-              </div>
-              </div>
-              <label className="time-exec-label">
-                <span>Como deve ser o vídeo? <small>(opcional)</small></span>
-                <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
-                  placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
-              </label>
             </div>
 
             <div className="infl-express-footer">
@@ -816,7 +819,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   </>
                 ) : (
                   <>
-                    {step === 1 ? 'Continuar' : 'Revisar com o time'} <ArrowRight size={15} />
+                    {step === 1 ? 'Continuar' : 'Revisar roteiro'} <ArrowRight size={15} />
                   </>
                 )}
               </button>
@@ -854,10 +857,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     const chat = (
       <section className={`infl-chat-shell${embedded ? ' is-embedded' : ''}`} style={{ ['--time-accent' as string]: team.accent }}>
         <header className="infl-chat-header">
-          <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>
+          {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
-            <span>{brandContext ? `BRAND STUDIO · ${brandContext.brandName}` : 'INFLUENCER IA STUDIO · 9:16'}</span>
-            <strong>{draft.product.name ? `${team.name} — ${draft.product.name}` : team.name}</strong>
+            <strong>{step === 3 ? 'Roteiro e vídeo' : 'Criar vídeo'}</strong>
+            <p>{brandContext ? brandContext.brandName : 'Comercial de 8 segundos · revise antes de gerar'}</p>
           </div>
         </header>
         <div className="infl-studio-canvas" aria-live="polite">
