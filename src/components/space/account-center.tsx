@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { teamDirectoryHref } from '@/lib/space/team-directory-links';
 import { useServerFn } from '@tanstack/react-start';
 import { MercadoPagoPurchaseDialog, useMercadoPagoReturn, type MpPurchaseRequest } from '@/components/billing/mercadopago-purchase-dialog';
 import {
@@ -1222,19 +1223,19 @@ export function AccountCenter({
 
             {/* Active Squad Subscriptions */}
             <section className="ms-account-section">
-              <h3>Times de IA assinados</h3>
+              <h3>Soluções contratadas</h3>
               {data.squadSubscriptions.length === 0 ? (
-                <p className="ac-muted">{unavailable.includes('subscriptions') ? 'Não foi possível consultar os times assinados.' : 'Nenhum time avulso contratado além dos recursos incluídos no plano.'}</p>
+                <p className="ac-muted">{unavailable.includes('subscriptions') ? 'Não foi possível consultar as soluções contratadas.' : 'Nenhuma solução avulsa contratada além dos recursos incluídos no plano.'}</p>
               ) : (
                 <div className="ds-table-wrap">
                   <table className="ds-table">
                     <thead>
-                      <tr><th>Time</th><th>Status</th><th>Valor</th><th>Início</th></tr>
+                      <tr><th>Solução</th><th>Status</th><th>Valor</th><th>Início</th></tr>
                     </thead>
                     <tbody>
                       {data.squadSubscriptions.map((sub) => (
                         <tr key={sub.id}>
-                          <td><strong>{sub.squad_name}</strong></td>
+                          <td><strong>{sub.squad_name}</strong>{(sub.status === 'active' || sub.status === 'trialing') && <div><a className="text-sm underline underline-offset-4" href={teamDirectoryHref(sub.squad_id)}>Acessar solução contratada</a></div>}</td>
                           <td><span className="ds-badge ds-badge-info">{sub.status}</span></td>
                           <td>{sub.price_cents > 0 ? formatBrl(sub.price_cents) : 'Incluso'}</td>
                           <td>{formatDate(sub.created_at)}</td>

@@ -102,6 +102,7 @@ export function AgentWorkspaceLayout({
   chatOnly = false,
   focusMode = false,
   initiallyCollapseAgents = false,
+  showRosterToggle = true,
   liveMode = 'panel',
   teamName = 'Time ativo',
   headerLeft,
@@ -119,6 +120,7 @@ export function AgentWorkspaceLayout({
   focusMode?: boolean;
   /** Keep the signed-in chat focused on the conversation by default. */
   initiallyCollapseAgents?: boolean;
+  showRosterToggle?: boolean;
   /** 'popover' keeps the conversation as the only column; Live action opens from a pill. */
   liveMode?: 'panel' | 'popover';
   teamName?: string;
@@ -256,6 +258,7 @@ export function AgentWorkspaceLayout({
         {liveMode === 'popover' && (
           <header className="aw-live-pillbar" aria-label="Cabeçalho do chat">
             <div className="aw-header-left">
+              {showRosterToggle && <>
               <button
                 type="button"
                 className="aw-sidebar-toggle is-desktop"
@@ -277,6 +280,7 @@ export function AgentWorkspaceLayout({
                 <PanelLeftOpen size={15} />
                 <span>Agentes ({roster.length})</span>
               </button>
+              </>}
               {headerLeft ?? (
                 <div className="aw-header-identity">
                   <span className="aw-header-team">{teamName}</span>

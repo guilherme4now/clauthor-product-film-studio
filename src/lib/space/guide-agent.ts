@@ -37,7 +37,7 @@ export function resolveGuideAgentAnswer(question: string, currentView = "home"):
     return {
       text: "Posso te guiar passo a passo pela tela agora mesmo ou te levar direto para a ferramenta que você precisa:",
       steps: [
-        "No Chat Central você digita qualquer pedido e os times de IA executam",
+        "No Chat Central você descreve o que precisa ou escolhe uma solução",
         "No Estúdio de Álbuns você sobe 1 foto e gera 15 criativos únicos prontos",
         "No Influencer IA e Reels Studio você cria vídeos comerciais em 9:16",
       ],

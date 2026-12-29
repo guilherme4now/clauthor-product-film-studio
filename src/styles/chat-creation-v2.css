@@ -468,3 +468,10 @@
   .cl-creation-window .bl-compact-entry-header select { width: 100%; }
   .cl-creation-window .bl-entry-compact-action { width: 44px; min-height: 44px; padding: 0; justify-content: center; border-radius: 12px; }
 }
+
+/* Keep the primary outcome picker identifiable even in the smallest chat header. */
+.ms-home-workspace.is-chat-v2 .cts-header-group > .cts-trigger.is-solutions .cts-trigger-name { display: inline; }
+.ms-home-workspace.is-chat-v2 .cts-header-group > .cts-trigger.is-solutions { min-height: 40px; }
+@media (max-width: 767px) {
+  .ms-home-workspace.is-chat-v2 .cts-header-group > .cts-trigger.is-solutions { min-height: 44px; }
+}
