@@ -29,7 +29,7 @@ import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { useSearchParams, useRouter } from '@/lib/next-compat/navigation';
 import {
   AlertCircle, ArrowLeft, ArrowRight, ArrowUp, BarChart3, BookOpen, Check, CheckCircle2, ChevronDown, ChevronRight,
-  Clapperboard, Clock, Coins, Compass, Copy,
+  BriefcaseBusiness, Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Mic, MicOff, Plug, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
   Sparkles, TrendingUp, UserRound, X, Zap,
@@ -2659,18 +2659,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onDragLeave={() => setHomeDragOver(false)}
                   onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
                 >
-                  {view === 'home' && auth.userId && (availableBusinesses.length > 0 || activeBusiness) && (
-                    <label className="flex items-center gap-2 px-3 pt-2 text-xs text-muted-foreground">
-                      <span className="shrink-0">Marca do chat</span>
-                      <select aria-label="Marca do chat" className="min-w-0 max-w-full flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground" value={activeBusiness?.projectId ?? ''}
-                        disabled={routing || sending || homeUploading}
-                        onChange={event => selectBusiness(availableBusinesses.find(b => b.projectId === event.target.value) ?? null)}>
-                        <option value="">Sem marca selecionada</option>
-                        {availableBusinesses.map(b => <option key={b.projectId} value={b.projectId}>{b.name}</option>)}
-                        {activeBusiness && !availableBusinesses.some(b => b.projectId === activeBusiness.projectId) && <option value={activeBusiness.projectId}>{activeBusiness.name}</option>}
-                      </select>
-                    </label>
-                  )}
                   {activeComposerContext && (
                     <div className="ms-v2-composer-context" aria-live="polite" aria-label="Ferramenta ativa">
                       <span className="ms-v2-context-dot" aria-hidden="true" />
@@ -2714,7 +2702,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   {homeUploadError && <p role="alert" className="px-3 text-xs">{homeUploadError}</p>}
                   {voiceNotice && <p role="status" className="px-3 text-xs opacity-75">{voiceNotice}</p>}
                   {dictating && <p role="status" className="px-3 text-xs">Ouvindo… toque no microfone para parar.</p>}
-                  <style>{` .ms-chat-hero-tools .ms-mobile-tools-toggle { display:none; } @media (max-width: 767px) { .ms-chat-hero-tools .ms-mobile-tools-toggle { display:inline-flex; } .ms-chat-hero-tools[data-mobile-expanded="false"] > :not(.ms-mobile-tools-toggle):not(.ms-mobile-voice) { display:none !important; } .ms-chat-hero-tools[data-mobile-expanded="true"] { flex-wrap:wrap; } .ms-chat-hero-bar { align-items:flex-end; } .ms-chat-hero-send { flex-shrink:0; } } `}</style>
+                  <style>{` .ms-chat-hero-tools .ms-chat-brand-picker { position:relative; min-width:0; max-width:min(180px,37vw); height:36px; flex:0 1 auto; padding:0 9px; gap:5px; overflow:hidden; } .ms-chat-brand-picker > svg { flex-shrink:0; } .ms-chat-brand-picker .ms-chat-brand-name { min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap; } .ms-chat-brand-picker > select { position:absolute; inset:0; width:100%; height:100%; opacity:0; cursor:pointer; } .ms-chat-brand-picker:focus-within { outline:2px solid var(--signal,#e83d53); outline-offset:2px; } .ms-chat-brand-picker.is-selected { color:var(--text); border-color:color-mix(in srgb,var(--signal,#e83d53) 55%,var(--border)); } .ms-chat-brand-picker.is-disabled { opacity:.55; } .ms-chat-brand-picker.is-disabled > select { cursor:not-allowed; } @media(max-width:767px){ .ms-chat-hero-tools .ms-chat-brand-picker { height:44px; max-width:min(152px,40vw); } }  .ms-chat-hero-tools .ms-mobile-tools-toggle { display:none; } @media (max-width: 767px) { .ms-chat-hero-tools .ms-mobile-tools-toggle { display:inline-flex; } .ms-chat-hero-tools[data-mobile-expanded="false"] > :not(.ms-mobile-tools-toggle):not(.ms-mobile-voice):not(.ms-mobile-brand) { display:none !important; } .ms-chat-hero-tools[data-mobile-expanded="true"] { flex-wrap:wrap; } .ms-chat-hero-bar { align-items:flex-end; } .ms-chat-hero-send { flex-shrink:0; } } `}</style>
                   <div className="ms-chat-hero-bar">
                     <div className="ms-chat-hero-tools is-minimal" data-mobile-expanded={mobileToolsOpen}>
                       <button type="button" className="ms-chat-icon-btn ms-mobile-tools-toggle" aria-label="Mais ferramentas" aria-expanded={mobileToolsOpen} onClick={() => setMobileToolsOpen(v => !v)}><Plus size={20}/></button>
@@ -2731,6 +2719,20 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         <span className="ms-chat-tool-label">Foto</span>
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; void handleHomeFileUpload(files); }} />
                       </label>
+                      {view === 'home' && auth.userId && (availableBusinesses.length > 0 || activeBusiness) && (
+                        <label className={cn('ms-chat-icon-btn ms-chat-tool-pill ms-mobile-brand ms-chat-brand-picker', activeBusiness && 'is-selected', (routing || sending || homeUploading) && 'is-disabled')} title={activeBusiness ? `Marca ativa: ${activeBusiness.name}` : 'Escolher marca para este chat'}>
+                          <BriefcaseBusiness size={15} strokeWidth={1.65} aria-hidden="true" />
+                          <span className="ms-chat-brand-name" aria-hidden="true">{activeBusiness?.name ?? 'Marca'}</span>
+                          <ChevronDown size={12} strokeWidth={1.7} aria-hidden="true" />
+                          <select aria-label="Marca do chat" value={activeBusiness?.projectId ?? ''}
+                            disabled={routing || sending || homeUploading}
+                            onChange={event => selectBusiness(availableBusinesses.find(b => b.projectId === event.target.value) ?? (activeBusiness?.projectId === event.target.value ? activeBusiness : null))}>
+                            <option value="">Sem marca selecionada</option>
+                            {availableBusinesses.map(b => <option key={b.projectId} value={b.projectId}>{b.name}</option>)}
+                            {activeBusiness && !availableBusinesses.some(b => b.projectId === activeBusiness.projectId) && <option value={activeBusiness.projectId}>{activeBusiness.name}</option>}
+                          </select>
+                        </label>
+                      )}
                       {isVisible('studio') && (<button
                         type="button"
                         className="ms-chat-icon-btn ms-chat-tool-pill"
