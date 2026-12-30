@@ -14,6 +14,9 @@ describe('Brand product commercials', () => {
     expect(prompt).toContain('locução');
     expect(prompt).toContain('Nunca imite');
     expect(prompt).toContain('9:16');
+    expect(prompt).toContain('últimos 2 segundos');
+    expect(prompt).toContain('compreensível sem áudio');
+    expect(prompt).toContain('Exposição legível em telas de celular');
     expect(buildBrandCommercialPrompt('Luz dourada')).toContain('Luz dourada');
     expect(buildBrandCommercialPrompt('a'.repeat(5000)).length).toBeLessThan(4000);
   });

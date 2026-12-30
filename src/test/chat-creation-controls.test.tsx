@@ -111,6 +111,12 @@ describe('Chat creation shortcuts', () => {
     expect(page).toContain('chatCreationSurface(view, creationWindowActive, conversationMessages.length)');
     expect(page).toContain("if (tool === 'influencer') { openInfluencerInChat(); return; }");
     expect(page).toContain("if (team.usesWizard) { openInfluencerInChat(); return; }");
+    const window = page.slice(page.indexOf('{creationWindowActive && ('), page.indexOf("{view === 'site-studio' && (", page.indexOf('{creationWindowActive && (')));
+    const influencer = window.slice(window.indexOf("{view === 'influencer' && influencerTeam && ("));
+    expect(influencer).toContain('<BrandVideoExample kind="influencer" />');
+    expect(influencer.indexOf('<BrandVideoExample')).toBeLessThan(influencer.indexOf('<InfluencerWizard'));
+    expect(influencer).toContain('embedded');
+
     expect(page).toContain("{isWelcomeChat && (");
     expect(page).toContain("{creationSurface === 'compact' && <ChatCreationDock");
   });
