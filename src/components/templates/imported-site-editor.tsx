@@ -17,7 +17,7 @@ type Tab=typeof tabs[number][0];
 
 export function ImportedSiteEditor({ template, brand, adaptationTarget, personalizationBrief, customProjectId, startAi=false, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; adaptationTarget?: string; personalizationBrief?:string; customProjectId?:string; startAi?:boolean; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
   const brief=personalizationBrief||adaptationTarget;
-  const allowAi=autoSave||!!brief;
+  const allowAi=true; // Every model can propose text edits, even without a chat briefing.
   const shouldSave=autoSave||!!customProjectId;
   const instructionForBrief=(value:string)=>'Adapte os textos desta página para o seguinte negócio: '+value.slice(0,300)+'. Preserve a estrutura. Remova textos incompatíveis. Escreva uma proposta clara, específica e em português. Não invente dados, preços, produtos, recursos, contatos, depoimentos ou garantias; indique informações a confirmar.';
   const [draft,setDraft]=useState(()=>readSiteDraft(template.id,brand));
@@ -48,6 +48,8 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
   const [chatHistory,setChatHistory]=useState<Array<{before:SiteDraft;after:SiteDraft}>>([]);
   const [aiInstruction,setAiInstruction]=useState(()=>startAi&&brief?instructionForBrief(brief):'');
   const [aiPage,setAiPage]=useState(startAi?'index.html':'');
+  const [aiTarget,setAiTarget]=useState<string|null>(null);
+  const [aiPrompt,setAiPrompt]=useState('');
   const [aiNeedsLogin,setAiNeedsLogin]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
   const aiLock=useRef(false);
@@ -82,7 +84,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
     else if (command.kind==='ai') {
       if (!html||!fields.some(f=>f.kind==='text')) message='A página não está pronta para a edição com IA. Tente novamente.';
       else if (aiLock.current) message='Aguarde a proposta de IA atual antes de iniciar outra.';
-      else {setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
+      else {setAiTarget(null);setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
     } else {
       const result=applySiteChatCommand(command,draft,page,fields);
       if (result.ok) commitChatDraft(result.draft);
@@ -100,7 +102,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
     if (aiPage!==page) {setAiInstruction('');setChatNotice('A página mudou. Envie novamente seu pedido de IA para a página atual.');return;}
     const base=draft, targetPage=page;
     let budget=3600;
-    const candidates=fields.filter(f=>f.kind==='text').slice(0,40).flatMap(f=>{
+    const candidates=fields.filter(f=>f.kind==='text'&&(!aiTarget||f.key===aiTarget)).slice(0,40).flatMap(f=>{
       if (budget<=0) return [];
       const value=(base.pages[page]?.[f.key]??f.value).slice(0,Math.min(160,budget));budget-=value.length;
       return [{key:f.key,label:f.label.slice(0,40),value}];
@@ -213,7 +215,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
     }
   }, [shouldSave, draft, key]);
   const reset=()=>{
-    if(customProjectId&&(!fields.length||!window.confirm('Restaurar o rascunho inicial deste site? As edições atuais serão substituídas.')))return;
+    if((customProjectId&&!fields.length)||!window.confirm('Restaurar o modelo? As edições atuais serão substituídas.'))return;
     setChatNotice('');setDraft(customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
   };
   const exportSite=async()=>{
@@ -236,7 +238,7 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
         <button aria-label="Prévia celular" aria-pressed={mobile} className={secondary+(mobile?' bg-white/15':'')} onClick={()=>setMobile(true)}><Smartphone size={15}/></button>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {autoSave&&<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer</span></button>}
+        {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer</span></button>}
         <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span className="site-chat-toolbar-label">Salvar rascunho</span></button>
         <button type="button" disabled={!!download||!html} className="inline-flex items-center gap-2 rounded-lg bg-[#e5484d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#cf3d42] disabled:opacity-50" onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span className="site-chat-toolbar-label">{download||'Baixar site'}</span></button>
       </div>
@@ -255,16 +257,22 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
           <p className="font-semibold text-white">Edite pelo chat</p>
           <p className="mt-1">“Nome: Minha marca” · “Mude a cor para azul” · “IA: melhore os títulos”</p>
         </div>}
+        {!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
+          <p className="text-sm font-semibold">Editar textos com IA</p>
+          <p className="text-xs text-zinc-400">Escolha um texto na prévia para editar só ele, ou peça uma melhoria nos textos da página. A estrutura não será alterada.</p>
+          <label className="block space-y-1 text-xs text-zinc-300"><span>O que deseja mudar?</span><textarea rows={2} maxLength={1200} className={field} value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} placeholder="Ex.: deixe o título mais direto e acolhedor"/></label>
+          <button type="button" disabled={!html||aiBusy||!aiPrompt.trim()} className={secondary+' min-h-11 w-full'} onClick={()=>{setAiNeedsLogin(false);setAiTarget(fields.some(f=>f.kind==='text'&&f.key===selected)?selected:null);setAiInstruction(aiPrompt.trim());setAiPage(page);setAiPrompt('');}}>Preparar sugestão {fields.some(f=>f.kind==='text'&&f.key===selected)?'deste texto':'da página'}</button>
+        </section>}
         {allowAi&&aiInstruction&&<section aria-label="Confirmar proposta de IA" className="mb-3 space-y-2 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Gerar sugestão de textos</p><p className="text-xs text-zinc-300 break-words">{aiInstruction}</p>
-          <p className="text-xs text-zinc-400">Reserva até 2.400 tokens de chat, com consumo conforme uso. Até 40 trechos de {pageLabel(aiPage)} são enviados à IA. Nada será aplicado automaticamente.</p>
+          <p className="text-xs text-zinc-400">Reserva até 2.400 tokens de chat, com consumo conforme uso. {aiTarget?'Somente o texto selecionado':'Até 40 trechos'} de {pageLabel(aiPage)} {aiTarget?'será enviado':'serão enviados'} à IA. Nada será aplicado automaticamente.</p>
           {aiNeedsLogin&&<a className={secondary+' min-h-11'} href={'/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'')+'&etapa=ia'} onClick={e=>{if(!save()){e.preventDefault();return;}try{sessionStorage.setItem('clauthor:site-ai-brief:'+template.id,brief||'');}catch{/* draft remains saved */}}}>Entrar para usar IA</a>}
           <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy||aiNeedsLogin} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
         </section>}
         {brief && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
           <p className="font-semibold text-white">{customProjectId?'Seu site personalizado':'Personalize para seu negócio'}</p>
           <p className="break-words">{brief}</p><p>{customProjectId?'Estrutura criada a partir da sua descrição. Edite os textos, nome e imagens; publique apenas após revisar.':'Revise o conteúdo e as imagens antes de publicar.'}</p>
-          {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiNeedsLogin(false);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
+          {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiNeedsLogin(false);setAiTarget(null);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
         </div>}
         {allowAi&&proposal&&<section aria-label="Revisar alterações de IA" className="mb-3 space-y-3 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Revisar proposta</p>

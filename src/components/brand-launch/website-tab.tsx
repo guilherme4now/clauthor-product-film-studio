@@ -45,6 +45,7 @@ import {
   type BrandingSegmentId,
 } from '@/lib/branding/segment-intelligence';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
+import { WebsiteBlockEditor } from './website-block-editor';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -103,6 +104,7 @@ export function WebsiteTab({
 
   const [viewport, setViewport] = useState<Viewport>('desktop');
   const [mode, setMode] = useState<'preview' | 'edit'>('preview');
+  const [editBlockId,setEditBlockId]=useState<string|null>(null);
   const [draftBlocks, setDraftBlocks] = useState<WebsiteBlock[]>(website?.blocks ?? []);
   const [subdomain, setSubdomain] = useState(website?.subdomain ?? '');
   const [customDomain, setCustomDomain] = useState(website?.customDomain ?? '');
@@ -287,7 +289,7 @@ export function WebsiteTab({
 
   const previewHtml = useMemo(() => {
     if (!liveSite) return '';
-    return exportWebsiteHtml(liveSite, identity, mockups);
+    return exportWebsiteHtml(liveSite, identity, mockups,{previewMode:true});
   }, [liveSite, identity, mockups]);
 
   if (!dna) {
@@ -389,10 +391,6 @@ export function WebsiteTab({
     );
   }
 
-  const patchBlock = (id: string, patch: Partial<WebsiteBlock>) => {
-    setDraftBlocks((prev) => prev.map((b) => (b.id === id ? { ...b, ...patch } : b)));
-  };
-
   return (
     <div className="space-y-4">
       {/* Contexto por Segmento (Segmento como Regra Principal) */}
@@ -486,7 +484,7 @@ export function WebsiteTab({
             ) : (
               <Sparkles size={12} aria-hidden="true" />
             )}
-            Aprimorar textos com IA
+            Aprimorar site com IA (textos e imagens)
           </button>
           <button
             type="button"
@@ -614,77 +612,15 @@ export function WebsiteTab({
               Salvar alterações
             </button>
           </div>
-          <div className="space-y-3">
-            {draftBlocks.map((b) => (
-              <div key={b.id} className="rounded-xl border border-white/10 bg-black/25 p-3">
-                <div className="mb-2 flex items-center justify-between gap-2">
-                  <strong className="text-xs uppercase tracking-wider text-white/80">{b.label}</strong>
-                  <label className="flex items-center gap-1.5 text-xs text-white/70">
-                    <input
-                      type="checkbox"
-                      checked={b.enabled}
-                      onChange={(e) => patchBlock(b.id, { enabled: e.target.checked })}
-                      className="accent-[#E5484D]"
-                    />
-                    Exibir bloco
-                  </label>
-                </div>
-                {b.enabled && (
-                  <div className="grid gap-2 sm:grid-cols-2">
-                    {b.title !== undefined && (
-                      <input
-                        className={field}
-                        value={b.title}
-                        onChange={(e) => patchBlock(b.id, { title: e.target.value })}
-                        placeholder="Título"
-                      />
-                    )}
-                    {b.subtitle !== undefined && (
-                      <input
-                        className={field}
-                        value={b.subtitle}
-                        onChange={(e) => patchBlock(b.id, { subtitle: e.target.value })}
-                        placeholder="Subtítulo"
-                      />
-                    )}
-                    {b.ctaLabel !== undefined && (
-                      <input
-                        className={field}
-                        value={b.ctaLabel}
-                        onChange={(e) => patchBlock(b.id, { ctaLabel: e.target.value })}
-                        placeholder="Texto do botão"
-                      />
-                    )}
-                    {b.body !== undefined && (
-                      <textarea
-                        rows={3}
-                        className={`${field} sm:col-span-2`}
-                        value={b.body}
-                        onChange={(e) => patchBlock(b.id, { body: e.target.value })}
-                        placeholder="Texto da seção"
-                      />
-                    )}
-                    {b.kind === 'contact' && (
-                      <>
-                        <input
-                          className={field}
-                          value={b.whatsappNumber ?? ''}
-                          onChange={(e) => patchBlock(b.id, { whatsappNumber: e.target.value })}
-                          placeholder="WhatsApp (ex.: 5511999999999)"
-                        />
-                        <input
-                          className={field}
-                          value={b.contactEmail ?? ''}
-                          onChange={(e) => patchBlock(b.id, { contactEmail: e.target.value })}
-                          placeholder="E-mail de contato"
-                        />
-                      </>
-                    )}
-                  </div>
-                )}
-              </div>
-            ))}
-          </div>
+          <label className="block space-y-1 text-xs text-white/70">Seção do site
+            <select className={field} aria-label="Seção do site" value={editBlockId??''} onChange={e=>setEditBlockId(e.target.value||null)}>
+              <option value="">Selecione uma seção</option>
+              {draftBlocks.map(b=><option key={b.id} value={b.id}>{b.label}{b.enabled?'':' · Oculta'}</option>)}
+            </select>
+          </label>
+          {draftBlocks.filter(b=>b.id===editBlockId).map(b=><WebsiteBlockEditor key={b.id+':'+website.version} block={b} brandName={website.brandName} busy={busy!==null} onSave={async next=>{
+            setDraftBlocks(current=>current.map(item=>item.id===next.id?next:item));setNotice('Seção atualizada no rascunho. Clique em Salvar alterações para guardar no projeto.');
+          }} onClose={()=>setEditBlockId(null)}/>)}
         </div>
       ) : (
         <div className="space-y-3">

@@ -59,6 +59,17 @@ describe('brand launch mockups (Phase 4)', () => {
     expect(rebuilt.find(m => m.kind === first.kind)?.variant).not.toBe(7);
   });
 
+  it('does not replace an agency board through individual mockup regeneration',async()=>{
+    const repo=createMemoryBrandRepository();
+    const {project,run}=await repo.createProjectAndRun('u1',brandBriefSchema.parse({brief:'Marca com identidade visual'}));
+    await repo.saveBrandDna('u1',project.id,dna);
+    const identity=generateVisualIdentity(dna);
+    await repo.saveVisualIdentity('u1',project.id,identity);
+    const board={...generateMockupGallery(dna,identity)[0]!,boardId:'board-01',aiImageUrl:'https://example.test/board.png'};
+    await repo.saveMockups('u1',project.id,[board]);
+    await expect(regenerateSingleMockupForRun(repo,'u1',run.id,board.id)).rejects.toThrow('prancha');
+    expect(await repo.listMockups('u1',project.id)).toEqual([board]);
+  });
   it('regenerates only one mockup, toggles brand kit, and isolates per user', async () => {
     const repo = createMemoryBrandRepository();
     const brief = brandBriefSchema.parse({ brief: 'Marca de roupas fitness femininas premium' });

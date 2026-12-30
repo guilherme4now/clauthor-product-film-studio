@@ -83,6 +83,14 @@ describe('block-based website generator & publisher (Phase 5)', () => {
       'contact',
       'footer',
     ]);
+    expect(site.blocks.find(b=>b.kind==='testimonials')).toMatchObject({enabled:false,items:[]});
+    expect(site.blocks.find(b=>b.kind==='contact')?.contactEmail).toEqual('');
+    expect(exportWebsiteHtml({...site,conciergeEnabled:false},id)).not.toContain('id="cl-agent-wrap"');
+    expect(exportWebsiteHtml({...site,published:true},id,[],{previewMode:true})).toContain('Prévia do formulário');
+    const publishedHtml=exportWebsiteHtml({...site,published:true},id);
+    expect(publishedHtml).toContain('if(!r.ok||!data.ok)');
+    expect(publishedHtml).toContain('Seus dados continuam preenchidos');
+
     expect(sanitizeSiteText('<script>alert(1)</script>Olá')).toBe('alert(1) Olá');
     expect(sanitizeSubdomain('Veloce Fit!')).toBe('veloce-fit');
     expect(publishedSiteUrl('veloce-fit')).toBe('https://clauthor.com/site/veloce-fit');

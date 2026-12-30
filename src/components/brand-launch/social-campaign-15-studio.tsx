@@ -1156,6 +1156,7 @@ function SocialCampaign15StudioSession({
                     <span className="text-xs">{busyId === item.id ? 'Gerando imagem…' : item.generatedAssetId ? 'Imagem salva indisponível' : 'Aguardando geração'}</span>
                   </div>
                 )}
+                {item.imageUrl&&item.generatedAssetId&&<button type="button" data-testid={`btn-edit-canvas-${item.id}`} className={btnGhost+' mb-3 min-h-10 w-full justify-center'} onClick={()=>setCanvasArtId(item.id)}><Pencil size={14}/> Editar imagem no Canvas</button>}
                 <details className="space-y-3">
                   <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-white">
                     <div className="flex items-center gap-3">
@@ -1347,7 +1348,7 @@ function SocialCampaign15StudioSession({
                     <button type="submit" className={btnPrimary} disabled={Boolean(busyId) || limitReached || (editCommands[item.id] || '').trim().length < 3}>
                       {busyId === item.id ? 'Processando esta arte…' : 'Aplicar alteração (1 crédito)'}
                     </button>
-                    <p className="text-[10px] text-white/55">Para alterações de texto em camadas, use o Canvas sem gerar outra imagem.</p>
+                    <p className="text-[10px] text-white/55">Para adicionar texto, logo e formas, use o Canvas. Texto já incorporado à imagem requer edição por IA.</p>
                   </form>
                 )}
 
@@ -1376,14 +1377,7 @@ function SocialCampaign15StudioSession({
                       </button>
                     )}
 
-                    <button
-                      type="button"
-                      data-testid={`btn-edit-canvas-${item.id}`}
-                      className={btnGhost}
-                      onClick={() => setCanvasArtId(item.id)}
-                    >
-                      <Pencil size={11} /> Editar no Canvas
-                    </button>
+
 
                     <button
                       type="button"
@@ -1445,11 +1439,11 @@ function SocialCampaign15StudioSession({
           open={Boolean(activeCanvasItem)}
           onClose={() => setCanvasArtId(null)}
           projectId={projectId}
-          mockupId={activeCanvasItem.id}
+          campaignAssetId={activeCanvasItem.generatedAssetId??undefined}
           title={`Arte #${activeCanvasItem.index} · ${activeCanvasItem.title}`}
           brandName={dna.brandName || dna.name}
           initialHeadline={activeCanvasItem.referenceAssetId ? activeCanvasItem.artText : undefined}
-          preserveFinishedArtwork={Boolean(activeCanvasItem.referenceAssetId)}
+          preserveFinishedArtwork={Boolean(activeCanvasItem.imageUrl)}
           brandSlogan={activeCanvasItem.referenceAssetId ? activeCanvasItem.subtitle : activeCanvasItem.artText}
           initialCta={activeCanvasItem.cta}
           brandPalette={dna.colorPalette.map((c) => c.hex)}
@@ -1471,9 +1465,17 @@ function SocialCampaign15StudioSession({
               ? 'pending'
               : activeCanvasItem.approvalStatus
           }
-          onSaved={(newUrl) => {
-            updateItem(activeCanvasItem.id, { imageUrl: newUrl, generatedAssetId: null });
-            setNotice(`Arte #${activeCanvasItem.index} salva no projeto pelo Canvas.`);
+          onSaved={async (newUrl,assetId) => {
+            if(!assetId) throw new Error('A edição não recebeu uma identificação de armazenamento.');
+            const current=latestDraft.current.draft;
+            const previous=current.items.find(post=>post.id===activeCanvasItem.id);
+            if(!previous) throw new Error('Esta arte não está mais na campanha.');
+            const list=current.versionHistory[previous.id]??(previous.imageUrl?[{version:0,imageUrl:previous.imageUrl,assetId:previous.generatedAssetId,at:new Date().toISOString()}]:[]);
+            const versions=[...list,{version:(list.at(-1)?.version??-1)+1,imageUrl:newUrl,assetId,at:new Date().toISOString()}].slice(-5);
+            const next:SocialCampaignDraft={...current,items:current.items.map(post=>post.id===previous.id?{...post,imageUrl:newUrl,generatedAssetId:assetId,approvalStatus:'pending',provider:'canvas',model:'manual'}:post),versionHistory:{...current.versionHistory,[previous.id]:versions}};
+            if(!await persistDraft(next)) throw new Error('A versão foi criada, mas a campanha não foi atualizada. Tente salvar novamente.');
+            latestDraft.current={canEditDraft:true,draft:next};
+            if(mounted.current){setItems(next.items);setVersionHistory(Object.fromEntries(Object.entries(next.versionHistory).map(([id, entries])=>[id,entries.map(entry=>({...entry,imageUrl:entry.imageUrl??''}))])));setNotice(`Arte #${previous.index} atualizada sem alterar as demais.`);}
           }}
           onDuplicateArt={() => handleDuplicateItem(activeCanvasItem)}
           onRegenerateArt={() => handleGenerateOne(activeCanvasItem, true)}

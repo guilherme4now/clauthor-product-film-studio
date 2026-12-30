@@ -253,7 +253,7 @@ export async function editWebsiteViaChat(
     `Pedido do cliente: "${cleanInstruction}"`,
     '',
     'Retorne JSON com apenas os campos alterados entre:',
-    '{"theme":"...","accentColor":"#RRGGBB","whatsappNumber":"5511999999999","contactEmail":"...","heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"testimonials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"summary":"Resumo curto do que foi atualizado"}',
+    '{"theme":"...","accentColor":"#RRGGBB","whatsappNumber":"5511999999999","contactEmail":"...","heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"summary":"Resumo curto do que foi atualizado"}',
   ].join('\n');
 
   let parsed: Record<string, unknown> | null = null;
@@ -379,10 +379,7 @@ export async function editWebsiteViaChat(
       const items = mapItems(parsed?.products);
       return items && items.length >= 2 ? { ...b, items } : b;
     }
-    if (b.kind === 'testimonials') {
-      const items = mapItems(parsed?.testimonials);
-      return items && items.length >= 1 ? { ...b, items } : b;
-    }
+    if (b.kind === 'testimonials') return b; // Real testimonials require manual input.
     if (b.kind === 'faq') {
       const faqs = mapFaqs(parsed?.faqs);
       return faqs && faqs.length >= 1 ? { ...b, faqs } : b;

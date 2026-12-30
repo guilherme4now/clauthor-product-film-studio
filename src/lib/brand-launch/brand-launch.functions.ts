@@ -711,6 +711,18 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
     return baseSite;
   });
 
+const websiteBlockInput=z.object({
+  id:z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/),
+  kind:z.enum(['hero','about','benefits','products','differentials','gallery','testimonials','faq','contact','footer']),
+  label:z.string().max(120),enabled:z.boolean(),
+  eyebrow:z.string().max(800).optional(),title:z.string().max(800).optional(),
+  subtitle:z.string().max(800).optional(),body:z.string().max(1600).optional(),
+  ctaLabel:z.string().max(800).optional(),ctaHref:z.string().max(300).optional(),
+  whatsappNumber:z.string().max(80).optional(),contactEmail:z.string().max(800).optional(),
+  items:z.array(z.object({title:z.string().max(800),description:z.string().max(800)})).max(12).optional(),
+  faqs:z.array(z.object({question:z.string().max(800),answer:z.string().max(800)})).max(12).optional(),
+});
+
 /** Saves edited website blocks, theme, subdomain or custom domain. */
 export const updateWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -721,7 +733,8 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
         layoutPreset: z.enum(NATIVE_SITE_PRESET_IDS).nullable().optional(),
         subdomain: z.string().trim().max(60).optional(),
         customDomain: z.string().trim().max(120).optional(),
-        blocks: z.array(z.any()).max(20).optional(),
+        conciergeEnabled: z.boolean().optional(),
+        blocks: z.array(websiteBlockInput).max(20).refine(blocks=>new Set(blocks.map(b=>b.id)).size===blocks.length,'IDs de blocos repetidos.').optional(),
       })
       .parse(input),
   )
@@ -731,6 +744,7 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
       layoutPreset: data.layoutPreset,
       subdomain: data.subdomain,
       customDomain: data.customDomain,
+      conciergeEnabled: data.conciergeEnabled,
       blocks: data.blocks as WebsiteBlock[] | undefined,
     });
   });
@@ -1069,6 +1083,9 @@ export const refineLogoFn = createServerFn({ method: 'POST' })
       repo.getVisualIdentity(context.userId, data.projectId),
     ]);
     if (!dna) throw new Error('Brand DNA não encontrado.');
+    const availableVersions=[...(existingIdentity?.logoHistory??[]),...(existingIdentity?.logoProposals??[])];
+    if(data.baseProposalId&&!availableVersions.some(p=>p.id===data.baseProposalId)) throw new Error('Versão de logo não encontrada neste projeto.');
+
 
     const {
       reserveBrandingGenerationServer,
@@ -1095,8 +1112,8 @@ export const refineLogoFn = createServerFn({ method: 'POST' })
       const baseIdentity = existingIdentity ?? generateVisualIdentity(dna);
       const existingHistory = baseIdentity.logoHistory ?? [];
       const baseProposal =
-        (data.baseProposalId ? existingHistory.find((p) => p.id === data.baseProposalId) : undefined) ??
-        existingHistory.find((p) => p.id === baseIdentity.activeLogoProposalId);
+        (data.baseProposalId ? availableVersions.find((p) => p.id === data.baseProposalId) : undefined) ??
+        availableVersions.find((p) => p.id === baseIdentity.activeLogoProposalId);
       const currentLogoUrl = baseProposal?.imageUrl ?? baseIdentity.aiLogoShowcaseUrl;
 
       const refined = await refineNanoBananaLogo(dna, {
@@ -1351,6 +1368,7 @@ const saveCanvasSchema = z.object({
   projectId: z.string().min(4).max(80),
   mockupId: z.string().max(80).optional(),
   artworkId: z.string().uuid().optional(),
+  campaignAssetId: z.string().max(100).optional(),
   dataUrl: z.string().min(40).max(8_000_000),
   label: z.string().max(120).optional(),
 });
@@ -1363,30 +1381,44 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
     const repo = getBrandRepository();
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Projeto de marca não encontrado.');
+    if (data.campaignAssetId) {
+      if (data.artworkId || data.mockupId) throw new Error('Escolha somente uma peça para editar.');
+      const { resolveReferenceAssetsServer, saveGeneratedResultAssetServer } = await import('@/lib/branding/reference-library.server');
+      const [source] = await resolveReferenceAssetsServer({ userId:context.userId,projectId:data.projectId,isAdmin:false },[data.campaignAssetId]);
+      if (!source || source.clientUserId!==context.userId || source.projectId!==data.projectId || !['social_post','reel_cover'].includes(source.type) || !['generated_result','shared_with_consent'].includes(source.visibility)) throw new Error('Arte original não encontrada neste projeto.');
+      const { detectBrandRasterMime } = await import('@/lib/branding/admin-branding-upload-rules');
+      const match=/^data:image\/png;base64,([A-Za-z0-9+/]+={0,2})$/.exec(data.dataUrl);
+      if(!match||detectBrandRasterMime(Buffer.from(match[1]!, 'base64'))!=='image/png') throw new Error('Imagem editada inválida.');
+      // Store an independent private result: never overwrite the original or spend a generation credit.
+      const saved=await saveGeneratedResultAssetServer(context.userId,{
+        projectId:data.projectId,title:(data.label||source.title).slice(0,120),type:source.type,segment:source.segment,style:source.style,format:source.format,
+        provider:'canvas',model:'manual',promptUsed:'Edição manual da arte '+source.id,imageDataUrl:data.dataUrl,
+        consentForPlatformLibrary:false,approvalStatus:'pending',skipEmbedding:true,
+      });
+      if (!saved.storagePath || !saved.previewUrl?.startsWith('http')) throw new Error('A edição não foi armazenada. Sua arte original permanece salva.');
+      return {url:saved.previewUrl,assetId:saved.id,artwork:undefined};
+    }
     if (data.artworkId) {
       if (data.mockupId) throw new Error('Escolha apenas uma arte para editar.');
       const { editBrandArtworkServer } = await import('@/lib/branding/brand-artwork-history.server');
       const artwork = await editBrandArtworkServer(context.userId, data.projectId, data.artworkId, data.dataUrl);
       await repo.audit(context.userId, 'brand.canvas.saved', data.projectId, { artworkId: artwork.id, sourceId: data.artworkId })
         .catch(err => console.warn('[brand.canvas] audit unavailable', err instanceof Error ? err.message : 'unknown'));
-      return { url: artwork.url ?? data.dataUrl, artwork };
+      return { url: artwork.url ?? data.dataUrl, artwork, assetId:undefined };
     }
+    const target = data.mockupId ? (await repo.listMockups(context.userId, data.projectId)).find(m=>m.id===data.mockupId) : null;
+    if (data.mockupId&&!target) throw new Error('Mockup não encontrado neste projeto.');
     const { persistBrandAssetImage } = await import('./asset-storage.server');
     const cdnUrl = await persistBrandAssetImage(data.dataUrl, {
       brandName: dna?.name || 'marca',
       kind: `canvas-edit-${Date.now().toString(36)}`,
     });
 
-    if (data.mockupId) {
-      const list = await repo.listMockups(context.userId, data.projectId);
-      const target = list.find((m) => m.id === data.mockupId);
-      if (target) {
-        await repo.updateMockup(context.userId, data.projectId, {
-          ...target,
-          aiImageUrl: cdnUrl,
-          generatedAt: new Date().toISOString(),
-        });
-      }
+    if (target) {
+      const saved=await repo.updateMockup(context.userId, data.projectId, {
+        ...target, aiImageUrl:cdnUrl, generatedAt:new Date().toISOString(),
+      });
+      if(!saved) throw new Error('Não foi possível salvar o mockup. A versão anterior foi preservada.');
     }
 
     await repo.audit(context.userId, 'brand.canvas.saved', data.projectId, {
@@ -1394,7 +1426,7 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
       label: data.label,
     });
 
-    return { url: cdnUrl };
+    return { url: cdnUrl, artwork:undefined, assetId:undefined };
   });
 
 

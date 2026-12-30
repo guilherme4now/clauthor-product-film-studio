@@ -116,6 +116,7 @@ export function LogoStudioPanel({
   const [bodyFont, setBodyFont] = useState(brandDna.typography.body || 'Inter');
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const refineInputRef=useRef<HTMLInputElement>(null);
 
   const proposals: LogoProposal[] = visualIdentity.logoProposals ?? [];
   const history: LogoProposal[] = visualIdentity.logoHistory ?? [];
@@ -449,7 +450,7 @@ export function LogoStudioPanel({
                   <img
                     src={prop.imageUrl}
                     alt={`${prop.conceptTitle} — ${brandDna.name}`}
-                    className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                    className="h-full w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                   />
                   <span className="absolute left-2.5 top-2.5 rounded-full bg-black/70 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
                     v{prop.versionNumber} · {prop.conceptTitle}
@@ -529,6 +530,10 @@ export function LogoStudioPanel({
             </button>
           </div>
         </div>
+        {activeProposal&&<div className="flex items-center gap-3 rounded-lg bg-white/[0.04] p-2">
+          <img src={activeProposal.imageUrl} alt="Logo selecionado para refinamento" className="h-16 w-16 rounded-lg bg-black/30 object-contain"/>
+          <div className="min-w-0"><p className="text-xs font-semibold">Editar versão v{activeProposal.versionNumber}</p><p className="text-xs text-white/60">Uma nova versão será criada. A anterior permanece no histórico.</p></div>
+        </div>}
         {variationLimitReached && (
           <p role="status" className="rounded-lg border border-amber-400/30 bg-amber-500/15 px-3 py-1.5 text-[11px] text-amber-100">
             {VARIATION_LIMIT_REACHED_MESSAGE}
@@ -564,7 +569,9 @@ export function LogoStudioPanel({
           className="flex flex-wrap gap-2"
         >
           <input
+            ref={refineInputRef}
             value={instruction}
+            maxLength={600}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder='Ex.: "Deixe esse logo mais sofisticado, minimalista e com aparência de marca de luxo"'
             aria-label="O que você quer ajustar no logo?"
@@ -576,7 +583,7 @@ export function LogoStudioPanel({
             className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#0A0A0C] transition hover:bg-white/90 disabled:opacity-40"
           >
             {busyMode === 'refine' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
-            {busyMode === 'refine' ? 'Refinando…' : 'Refinar logo'}
+            {busyMode === 'refine' ? 'Refinando…' : 'Gerar nova versão (1 crédito)'}
           </button>
         </form>
 
@@ -586,7 +593,7 @@ export function LogoStudioPanel({
               key={chip}
               type="button"
               disabled={busy || variationLimitReached}
-              onClick={() => void handleRefine(chip)}
+              onClick={() => {setInstruction(chip);refineInputRef.current?.focus();}}
               className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-white/65 ring-1 ring-white/[0.07] transition hover:bg-white/[0.1] hover:text-white"
             >
               {chip}

@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { BrandCanvasEditor } from './brand-canvas-editor';
 import { createPortal } from 'react-dom';
 import { useServerFn } from '@tanstack/react-start';
 import {
@@ -99,16 +100,19 @@ export function MockupsTab({
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
   const [preview, setPreview] = useState<BrandMockup | null>(null);
+  const [editMockup,setEditMockup]=useState<BrandMockup|null>(null);
 
   const brandName = dna?.name ?? 'marca';
   const kitCount = mockups.filter((m) => m.inKit).length;
 
   const handleGenerateAll = async () => {
+    const full=mockups.filter(m=>!m.boardId).length>=8;
+    if(full&&!window.confirm('Gerar novas peças substitui as versões individuais atuais. Continuar?'))return;
     setBusy('all');
     setNotice('');
     onError('');
     try {
-      await generateAll({ data: { id: run.id } });
+      await generateAll({ data: { id: run.id, regenerate:full } });
       await refresh();
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao gerar mockups.');
@@ -215,16 +219,17 @@ export function MockupsTab({
 
   return (
     <div className="space-y-4">
+      {editMockup&&<BrandCanvasEditor open onClose={()=>setEditMockup(null)} projectId={run.projectId} mockupId={editMockup.id} title={editMockup.label} brandName={brandName} brandPalette={dna.colorPalette.map(c=>c.hex)} initialBackgroundUrl={editMockup.aiImageUrl??svgToDataUri(editMockup.svg)} preserveFinishedArtwork aspectRatio={editMockup.width===editMockup.height?'1:1':'3:2'} onSaved={async()=>{await refresh();setEditMockup(null);}}/>}
       <div className={`${card} flex flex-wrap items-center justify-between gap-3 p-4`}>
         <div>
           <p className="text-xs text-white/55">
-            Galeria determinística · {mockups.length} mockups · {kitCount} no kit da marca
+            Galeria de aplicações · {mockups.length} mockups · {kitCount} no kit da marca
           </p>
           <h2 className="text-lg font-semibold">Aplicações reais de {dna.name}</h2>
         </div>
         <button type="button" className={btnGhost} disabled={busy !== null} onClick={() => void handleGenerateAll()}>
           {busy === 'all' ? <Loader2 size={13} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={13} aria-hidden="true" />}
-          Regenerar galeria
+          {mockups.filter(m=>!m.boardId).length>=8?'Regenerar galeria':'Completar peças'}
         </button>
       </div>
 
@@ -246,11 +251,11 @@ export function MockupsTab({
               <img
                 src={m.aiImageUrl ?? svgToDataUri(m.svg)}
                 alt={`Mockup ${m.label} — ${brandName}`}
-                className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-[1.02]"
+                className="aspect-[3/2] w-full object-contain transition duration-300 group-hover:scale-[1.02]"
               />
               {m.aiImageUrl && (
                 <span className="absolute left-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-amber-500/90 px-2 py-0.5 text-[10px] font-semibold text-black">
-                  <Sparkles size={10} aria-hidden="true" /> Nano Banana
+                  <Sparkles size={10} aria-hidden="true" /> Imagem final
                 </span>
               )}
               <span className="absolute right-2.5 top-2.5 inline-flex items-center gap-1 rounded-full bg-black/65 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
@@ -266,6 +271,7 @@ export function MockupsTab({
               <p className="mt-0.5 text-xs text-white/55">{m.description}</p>
             </div>
 
+            <button type="button" disabled={busy!==null} className={btnPrimary} onClick={()=>setEditMockup(m)}>Editar no Canvas</button>
             <div className="mt-auto flex flex-wrap gap-1.5 pt-1">
               <button
                 type="button"
@@ -288,7 +294,7 @@ export function MockupsTab({
               <button
                 type="button"
                 className={btnGhost}
-                disabled={busy !== null}
+                disabled={busy !== null||Boolean(m.boardId)}
                 onClick={() => void handleRegenOne(m)}
               >
                 {busy === `regen-${m.id}` ? <Loader2 size={12} className="animate-spin" aria-hidden="true" /> : <RefreshCw size={12} aria-hidden="true" />}

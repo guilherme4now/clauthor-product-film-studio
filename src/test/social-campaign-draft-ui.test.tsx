@@ -25,7 +25,10 @@ vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
   useBrandingEntitlement: () => ({ entitlement: { availableCredits: mocks.availableCredits, variationCounts: {}, isTrialMode: false }, setEntitlement: vi.fn(), requestAuthorizedDownload: mocks.download }),
 }));
 vi.mock('@/lib/studio/zip-export', () => ({ downloadZipArchive: mocks.zip }));
-vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: () => null }));
+vi.mock('@/components/brand-launch/brand-canvas-editor', () => ({ BrandCanvasEditor: (props:any) => <div>
+  <p>Canvas original: {props.campaignAssetId} · {String(props.preserveFinishedArtwork)}</p>
+  <button type="button" onClick={()=>void props.onSaved('https://example.test/edited.png','canvas-asset')}>Simular salvamento manual</button>
+</div> }));
 
 const dna = normalizeBrandDNA({}, { name: 'Aurora', brief: 'Cafeteria artesanal', segment: 'cafeteria' })!;
 function fixture(): SocialCampaignDraft {
@@ -62,6 +65,22 @@ describe('UX de recuperação de campanhas', () => {
         ]) }),
       }),
     })));
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('keeps the original and edited asset IDs when only one finished card is edited in Canvas', async () => {
+    const existing=fixture();
+    existing.items[0]={...existing.items[0]!,imageUrl:'https://example.test/first.png',generatedAssetId:'first-asset'};
+    existing.items[1]={...existing.items[1]!,imageUrl:'https://example.test/second.png',generatedAssetId:'second-asset'};
+    mocks.load.mockResolvedValue(existing);
+    render(<SocialCampaign15Studio projectId="project-canvas" dna={dna}/>);
+    await screen.findByDisplayValue('Campanha recuperada');
+    fireEvent.click(screen.getAllByRole('button',{name:'Editar imagem no Canvas'})[0]!);
+    expect(screen.getByText('Canvas original: first-asset · true')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Simular salvamento manual'}));
+    await waitFor(()=>expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({data:expect.objectContaining({projectId:'project-canvas',draft:expect.objectContaining({
+      items:expect.arrayContaining([expect.objectContaining({id:existing.items[0]!.id,generatedAssetId:'canvas-asset',imageUrl:null,approvalStatus:'pending'}),expect.objectContaining({id:existing.items[1]!.id,generatedAssetId:'second-asset'})]),
+      versionHistory:expect.objectContaining({[existing.items[0]!.id]:expect.arrayContaining([expect.objectContaining({assetId:'first-asset'}),expect.objectContaining({assetId:'canvas-asset'})])})
+    })})})));
     expect(mocks.generate).not.toHaveBeenCalled();
   });
   it('completa um rascunho parcial com o segmento e o formato que foram salvos', async () => {

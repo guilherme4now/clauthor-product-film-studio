@@ -66,6 +66,7 @@ export type BrandCanvasEditorProps = {
   projectId: string;
   mockupId?: string;
   artworkId?: string;
+  campaignAssetId?: string;
   title: string;
   brandName: string;
   brandSlogan?: string;
@@ -80,7 +81,7 @@ export type BrandCanvasEditorProps = {
   aspectRatio?: '16:9' | '1:1' | '9:16' | '3:2' | '4:5';
   variationCount?: number;
   approvalStatus?: 'pending' | 'approved' | 'rejected';
-  onSaved?: (newUrl: string) => void;
+  onSaved?: (newUrl: string, assetId?: string) => void | Promise<void>;
   onArtworkSaved?: (artwork: BrandArtwork) => void;
   onDuplicateArt?: () => void;
   onRegenerateArt?: () => Promise<string | null | void>;
@@ -223,6 +224,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   const fileInputRef = useRef<HTMLInputElement>(null);
   const bgFileInputRef = useRef<HTMLInputElement>(null);
   const regenLockRef = useRef(false);
+  const saveLockRef=useRef(false);
 
   const usedVariations = Math.max(0, Math.min(MAX_IMAGE_VARIATIONS, props.variationCount ?? 0));
   const variationLimitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
@@ -621,20 +623,23 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   };
 
   const handleSaveToProject = async () => {
+    if(saveLockRef.current||regenLockRef.current)return;
+    saveLockRef.current=true;
     setSaving(true);
     setError('');
     setSavedNotice('');
     try {
       const dataUrl = await renderToDataUrl('image/png');
       const res = await saveAsset({
-        data: { projectId, mockupId, artworkId, dataUrl, label: title },
+        data: { projectId, mockupId, artworkId, campaignAssetId:props.campaignAssetId, dataUrl, label: title.slice(0,120) },
       });
+      await onSaved?.(res.url,res.assetId);
       setSavedNotice('Alterações salvas no projeto!');
-      onSaved?.(res.url);
       if (res.artwork) props.onArtworkSaved?.(res.artwork);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao salvar edição no projeto.');
     } finally {
+      saveLockRef.current=false;
       setSaving(false);
     }
   };
@@ -660,7 +665,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             <div>
               <strong className="block text-sm font-semibold">Editor Visual · {title}</strong>
               <span className="text-[11px] text-white/45">
-                Edite somente esta arte · Variações utilizadas: {usedVariations} de {MAX_IMAGE_VARIATIONS}
+                {props.preserveFinishedArtwork?'Imagem original preservada · adicione elementos sem gerar novamente':'Edite somente esta peça'}
               </span>
             </div>
           </div>
@@ -779,6 +784,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             </button>
             <button
               type="button"
+              disabled={saving||regenerating}
               onClick={onClose}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/15 hover:text-white"
               aria-label="Fechar editor"
@@ -828,9 +834,9 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
         )}
 
         {/* Main Studio Body: Left Layers | Center Interactive Stage | Right Inspector */}
-        <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[220px_1fr_270px]">
+        <div className="grid min-h-0 flex-1 grid-cols-1 content-start overflow-y-auto lg:content-stretch lg:overflow-hidden lg:grid-cols-[220px_1fr_270px]">
           {/* Left: Add Elements + Layers List */}
-          <div className="flex flex-col gap-3 overflow-y-auto border-b border-white/[0.08] bg-white/[0.02] p-3 lg:border-b-0 lg:border-r">
+          <div className="order-2 lg:order-1 flex flex-col gap-3 lg:overflow-y-auto border-b border-white/[0.08] bg-white/[0.02] p-3 lg:border-b-0 lg:border-r">
             <div className="space-y-1.5">
               <span className="text-[10.5px] font-semibold uppercase tracking-wider text-white/45">
                 Adicionar ou trocar
@@ -999,7 +1005,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
 
           {/* Center: Interactive Drag & Drop Canvas Stage */}
           <div
-            className="flex items-center justify-center overflow-auto bg-[#060608] p-4 sm:p-6"
+            className="order-1 lg:order-2 flex min-h-[240px] items-center justify-center overflow-auto bg-[#060608] p-4 sm:p-6"
             onClick={() => setSelectedId(null)}
           >
             <div
@@ -1073,10 +1079,10 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
           </div>
 
           {/* Right: Properties Inspector */}
-          <div className="overflow-y-auto border-t border-white/[0.08] bg-white/[0.02] p-3.5 lg:border-l lg:border-t-0">
+          <div className="order-3 lg:overflow-y-auto border-t border-white/[0.08] bg-white/[0.02] p-3.5 lg:border-l lg:border-t-0">
             {!selected ? (
               <p className="py-10 text-center text-xs text-white/45">
-                Clique em qualquer elemento na arte para editar posição, tamanho, rotação, cor ou fonte.
+                Selecione uma camada ou adicione texto, logo e formas. Elementos incorporados à imagem original não são camadas separadas.
               </p>
             ) : (
               <div className="space-y-3.5 text-xs">

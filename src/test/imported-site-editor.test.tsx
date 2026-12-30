@@ -325,6 +325,25 @@ describe('edição pelo chat',()=>{
     await waitFor(()=>expect(reply).toHaveBeenCalledWith(2,expect.stringContaining('sem afetar')));
     expect(screen.getByLabelText('Nome da marca')).toHaveValue('Manual');
   });
+  it('enables localized AI editing directly in a template without a chat command',async()=>{
+    mockFiles();vi.mocked(proposeSiteTextEdits).mockClear();
+    const title=getEditFields(source(template.id,'index.html')).find(f=>f.label==='h1')!;
+    vi.mocked(proposeSiteTextEdits).mockResolvedValue({ok:true,changes:[{key:title.key,value:'Novo título localizado'}]});
+    render(<ImportedSiteEditor template={template}/>);
+    const iframe=await screen.findByTitle('Prévia personalizada Tavola') as HTMLIFrameElement;
+    fireEvent(window,new MessageEvent('message',{source:iframe.contentWindow,origin:'null',data:{type:'cl-site-edit',key:title.key}}));
+    fireEvent.change(screen.getByLabelText('O que deseja mudar?'),{target:{value:'Melhore este título'}});
+    fireEvent.click(screen.getByRole('button',{name:'Preparar sugestão deste texto'}));
+    expect(proposeSiteTextEdits).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar proposta'}));
+    await screen.findByRole('region',{name:'Revisar alterações de IA'});
+    expect(proposeSiteTextEdits).toHaveBeenCalledWith({data:expect.objectContaining({fields:[expect.objectContaining({key:title.key})]})});
+    expect(localStorage.getItem(siteDraftKey(template.id))).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Aplicar alterações'}));
+    fireEvent.click(screen.getByRole('button',{name:'Salvar rascunho'}));
+    expect(readSiteDraft(template.id).pages['index.html']?.[title.key]).toBe('Novo título localizado');
+    vi.mocked(proposeSiteTextEdits).mockClear();
+  });
   it('asks before calling AI, reviews changes before applying and saves only on approval',async()=>{
     mockFiles();
     const reply=vi.fn();

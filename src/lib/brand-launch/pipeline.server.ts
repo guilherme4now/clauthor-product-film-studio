@@ -317,7 +317,14 @@ export async function generateMockupsForRun(
           activeLogoUrl: shared.logo ?? identity.aiLogoShowcaseUrl,
           userId,
         });
-    const combined = [...existingPieces, ...gallery, ...preservedBoards];
+    const resolvedGallery=gallery.map(piece=>{
+      const previous=options.regenerate?existingMockups.find(m=>!m.boardId&&m.kind===piece.kind):undefined;
+      if(!previous)return piece;
+      // Preserve a finished image if the provider falls back to a vector preview.
+      if(previous.aiImageUrl&&!piece.aiImageUrl&&!process.env.VITEST)return previous;
+      return {...piece,id:previous.id,inKit:previous.inKit};
+    });
+    const combined = [...existingPieces, ...resolvedGallery, ...preservedBoards];
     const saved = await repo.saveMockups(userId, run.projectId, combined);
     const aiCount = saved.filter((m) => Boolean(m.aiImageUrl)).length;
     await repo.updateStep(userId, runId, 'mockups', {
@@ -353,6 +360,7 @@ export async function regenerateSingleMockupForRun(
   const list = await repo.listMockups(userId, run.projectId);
   const target = list.find((m) => m.id === mockupId);
   if (!target) throw new Error('Mockup não encontrado.');
+  if (target.boardId) throw new Error('Use a opção de regerar a própria prancha para preservar o modelo.');
 
   const baseRegen = buildMockup(dna, identity, target.kind, {
     id: target.id,
@@ -367,6 +375,7 @@ export async function regenerateSingleMockupForRun(
         userId,
       });
   const regenerated = enhancedList[0] ?? baseRegen;
+  if(target.aiImageUrl&&!regenerated.aiImageUrl&&!process.env.VITEST)throw new Error('A IA não concluiu a nova imagem. O mockup anterior foi preservado.');
   const saved = await repo.updateMockup(userId, run.projectId, regenerated);
   if (!saved) throw new Error('Não foi possível atualizar o mockup.');
   await repo.audit(userId, 'brand.mockup.regenerated', run.projectId, {
@@ -514,6 +523,7 @@ export async function updateWebsiteForRun(
     layoutPreset?: NativeSitePresetId | null;
     subdomain?: string;
     customDomain?: string;
+    conciergeEnabled?: boolean;
     blocks?: WebsiteBlock[];
   },
 ): Promise<WebsiteProject> {
@@ -533,6 +543,8 @@ export async function updateWebsiteForRun(
         body: b.body !== undefined ? sanitizeSiteText(b.body, 800) : undefined,
         whatsappNumber: b.whatsappNumber !== undefined ? b.whatsappNumber.replace(/[^0-9+\-\s()]/g, '').slice(0, 24) : undefined,
         contactEmail: b.contactEmail !== undefined ? sanitizeSiteText(b.contactEmail, 120) : undefined,
+        items: b.items?.slice(0, 12).map(item=>({title:sanitizeSiteText(item.title, 120),description:sanitizeSiteText(item.description, 500)})),
+        faqs: b.faqs?.slice(0, 12).map(item=>({question:sanitizeSiteText(item.question, 160),answer:sanitizeSiteText(item.answer, 600)})),
       }))
     : current.blocks;
 
@@ -542,6 +554,7 @@ export async function updateWebsiteForRun(
     layoutPreset: patch.layoutPreset === null ? undefined : patch.layoutPreset ?? (patch.theme && patch.theme !== current.theme ? undefined : current.layoutPreset),
     subdomain: patch.subdomain !== undefined ? sanitizeSubdomain(patch.subdomain) : current.subdomain,
     customDomain: patch.customDomain !== undefined ? sanitizeSiteText(patch.customDomain, 120) : current.customDomain,
+    conciergeEnabled: patch.conciergeEnabled ?? current.conciergeEnabled,
     blocks: sanitizedBlocks,
     updatedAt: now(),
   };

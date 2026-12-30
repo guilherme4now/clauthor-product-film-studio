@@ -105,6 +105,7 @@ export type WebsiteProject = {
   subdomain: string;
   customDomain: string;
   published: boolean;
+  conciergeEnabled?: boolean;
   publishedAt: string | null;
   primaryColor: string;
   secondaryColor: string;
@@ -311,23 +312,10 @@ export function generateWebsiteFromBrand(
       id: 'testimonials',
       kind: 'testimonials',
       label: 'Depoimentos',
-      enabled: !dna.specialty,
-      eyebrow: 'Prova social',
+      enabled: false,
+      eyebrow: 'Depoimentos',
       title: `Quem já escolheu a ${name}`,
-      items: dna.specialty ? [] : [
-        {
-          title: `Cliente de ${segmentProfile.label}`,
-          description: `“A experiência com a ${name} superou o esperado — cuidado em cada detalhe desde o primeiro contato.”`,
-        },
-        {
-          title: 'Indicação recorrente',
-          description: `“Atendimento ágil, ambiente coerente com a proposta e clareza total nos serviços.”`,
-        },
-        {
-          title: 'Avaliação 5 estrelas',
-          description: `“Dá para sentir o padrão profissional da ${name} em cada etapa. Recomendo sem hesitar.”`,
-        },
-      ],
+      items: [], // Only real, user-supplied testimonials may be added.
     },
     {
       id: 'faq',
@@ -353,7 +341,7 @@ export function generateWebsiteFromBrand(
         : 'Deixe sua mensagem ou chame direto no WhatsApp.',
       ctaLabel: segmentProfile.heroCta,
       whatsappNumber: '',
-      contactEmail: dna.specialty ? '' : `contato@${subdomain}.com.br`,
+      contactEmail: '', // Do not invent a customer's contact address.
     },
     {
       id: 'footer',
@@ -622,7 +610,7 @@ export function exportWebsiteHtml(
   site: WebsiteProject,
   identity: VisualIdentity | null,
   mockups: BrandMockup[] = [],
-  opts: { interactiveEdit?: boolean; selectedBlockId?: string; demoMode?: boolean; presetPhotoUrl?: string } = {},
+  opts: { interactiveEdit?: boolean; selectedBlockId?: string; demoMode?: boolean; previewMode?: boolean; presetPhotoUrl?: string } = {},
 ): string {
   const preset = getNativeSitePreset(site.layoutPreset);
   const baseTokens = resolveThemeTokens(site.theme);
@@ -638,6 +626,7 @@ export function exportWebsiteHtml(
   const accent = site.accentColor || tokens.nicheAccentFallback || '#E5484D';
   const accentInk = contrastInk(accent);
   const enabled = site.blocks.filter((b) => b.enabled);
+  const visitorActionsEnabled=site.published&&!opts.demoMode&&!opts.previewMode&&!opts.interactiveEdit;
 
   const showcaseMockups = [...mockups]
     .sort((a, b) => Number(Boolean(b.aiImageUrl)) - Number(Boolean(a.aiImageUrl)))
@@ -913,7 +902,7 @@ export function exportWebsiteHtml(
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
               <p class="sec-sub">${sub}</p>
-              ${opts.demoMode ? `<form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';">` : `<form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).catch(function(){}).finally(function(){if(ok)ok.style.display='block';if(btn)btn.disabled=false;f.reset();});">`}
+              ${!visitorActionsEnabled ? `<form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';">` : `<form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;if(ok)ok.style.display='none';fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).then(function(r){return r.json().then(function(data){if(!r.ok||!data.ok)throw new Error('Falha');});}).then(function(){if(ok){ok.textContent='Mensagem recebida!';ok.style.display='block';}f.reset();}).catch(function(){if(ok){ok.textContent='Não foi possível enviar. Seus dados continuam preenchidos; tente novamente.';ok.style.display='block';}}).finally(function(){if(btn)btn.disabled=false;});">`}
                 <div class="form-row">
                   <input name="leadName" type="text" required placeholder="Seu nome" aria-label="Seu nome" />
                   <input name="leadContact" type="text" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
@@ -923,7 +912,7 @@ export function exportWebsiteHtml(
                   <button type="submit" class="btn-primary">${escapeXml(b.ctaLabel || 'Enviar mensagem')}</button>
                   ${waBtn}
                 </div>
-                <p class="form-ok" role="status" style="display:none">${opts.demoMode ? 'Formulário de demonstração — nenhuma mensagem foi enviada.' : 'Mensagem recebida! Retornaremos em breve.'}</p>
+                <p class="form-ok" role="status" style="display:none">${opts.demoMode ? 'Formulário de demonstração — nenhuma mensagem foi enviada.' : !visitorActionsEnabled ? 'Prévia do formulário — nenhuma mensagem foi enviada.' : ''}</p>
               </form>
               ${email ? `<p class="contact-email">${email}</p>` : ''}
             </div>
@@ -974,7 +963,7 @@ export function exportWebsiteHtml(
     .map((p) => `<button type="button" class="cl-agent-chip" data-q="${escapeXml(p)}">${escapeXml(p)}</button>`)
     .join('');
 
-  const aiAgentWidget = `
+  const aiAgentWidget = site.conciergeEnabled === false ? '' : `
   <div class="cl-agent-wrap" id="cl-agent-wrap">
     <div class="cl-agent-panel" id="cl-agent-panel" hidden role="dialog" aria-label="${escapeXml(tokens.agentTitle)}">
       <div class="cl-agent-head">
@@ -982,7 +971,7 @@ export function exportWebsiteHtml(
           <span class="cl-agent-badge">${tokens.nicheIconSvg}</span>
           <div>
             <strong>${escapeXml(tokens.agentTitle)}</strong>
-            <span>${escapeXml(site.brandName)} · Online agora</span>
+            <span>${escapeXml(site.brandName)} · Assistente virtual</span>
           </div>
         </div>
         <button type="button" class="cl-agent-close" id="cl-agent-close" aria-label="Fechar atendimento">✕</button>
@@ -1598,12 +1587,16 @@ export function exportWebsiteHtml(
       var q = (text || '').trim();
       if (!q) return;
       appendMsg('user', q);
+      if (!${visitorActionsEnabled}) {
+        appendMsg('assistant', 'Esta é uma prévia do assistente. Publique o site para habilitar o atendimento real.');
+        return;
+      }
       if (chips) chips.style.display = 'none';
       var typing = appendMsg('assistant', 'Digitando…');
       fetch('/api/public/site-chat', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ subdomain: ctx.subdomain, message: q, history: history.slice(-6), context: ctx })
+        body: JSON.stringify({ subdomain: ctx.subdomain, message: q.slice(0,600), history: history.slice(-6) })
       })
         .then(function(r) { return r.json(); })
         .then(function(data) {
@@ -1612,9 +1605,7 @@ export function exportWebsiteHtml(
           history.push({ role: 'user', content: q }, { role: 'assistant', content: reply });
         })
         .catch(function() {
-          var local = ctx.products && ctx.products.length
-            ? ('Na ' + ctx.brandName + ' trabalhamos com: ' + ctx.products.slice(0, 2).join(' · ') + '. Deixe sua mensagem no formulário abaixo para atendimento imediato!')
-            : ('Obrigado por falar com a ' + ctx.brandName + '! Envie sua mensagem pelo formulário de contato abaixo.');
+          var local = 'O atendimento por IA está indisponível agora. Consulte os canais de contato exibidos neste site.';
           if (typing) typing.textContent = local;
         });
     }

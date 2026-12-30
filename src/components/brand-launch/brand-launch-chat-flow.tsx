@@ -95,6 +95,7 @@ import {
 import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import type { BrandCanvasEditorProps } from './brand-canvas-editor';
+import { WebsiteBlockEditor } from './website-block-editor';
 import type { BrandWorkspaceTab } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { BRAND_ACTION_LABELS, activeLookupTarget, detectBrandChatActions, isLookupIntent, namedBrandTarget, isContextualEdit, isProjectHistoryCommand, isCancelCommand, isChatQuestion, isPriceQuestion, isBareNewBrandCommand, isBareNamingCommand, explicitNewBrandBrief, normalizeChatCommand, resolveLookupFollowUp, type BrandChatAction, type LookupIntent } from '@/lib/chat/universal-intent';
@@ -552,6 +553,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (!data?.website) return '';
     return exportWebsiteHtml(data.website, data.visualIdentity, data.mockups, {
       interactiveEdit: visualSiteEdit,
+      previewMode:true,
     });
   }, [data?.website, data?.visualIdentity, data?.mockups, visualSiteEdit]);
 
@@ -2760,6 +2762,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                                 data.visualIdentity?.aiLogoShowcaseUrl ||
                                                 (data.visualIdentity ? svgUri(data.visualIdentity.logos.icon.svg) : undefined),
                                               initialBackgroundUrl: savedBoard.aiImageUrl,
+                                              preserveFinishedArtwork: true,
                                               aspectRatio: board.aspectRatio === '1:1' ? '1:1' : '3:2',
                                               onSaved: (newUrl) => {
                                                 setData((prev) =>
@@ -2778,7 +2781,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                           className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1.5 text-[11px] text-white/85 ring-1 ring-white/10 hover:bg-white/15"
                                           title="Editar no Canvas"
                                         >
-                                          Canvas
+                                          Editar prancha
                                         </button>
                                         <a
                                           href={savedBoard.aiImageUrl}
@@ -2823,6 +2826,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                             if (!runId) return;
                             setError('');
                             const regenerate = MOCKUP_KINDS.every(kind => data.mockups.some(m => !m.boardId && m.kind === kind));
+                            if(regenerate&&!window.confirm('Regenerar todas as peças substitui as versões individuais atuais. Para ajustar uma só, use Editar no Canvas. Continuar?'))return;
                             setBusyLabel(`${regenerate ? 'Regenerando' : 'Preparando'} mockups de ${data.brandDna?.name || approved.name}…`);
                             try {
                               await genMockups({ data: { id: runId, regenerate } });
@@ -2866,13 +2870,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                             <div className="relative overflow-hidden">
                               {m.aiImageUrl && (
                                 <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white backdrop-blur-md">
-                                  Nano Banana
+                                  Imagem final
                                 </span>
                               )}
                               <img
                                 src={m.aiImageUrl ?? svgUri(m.svg)}
                                 alt={m.label}
-                                className="aspect-[3/2] w-full object-cover transition duration-300 group-hover:scale-[1.03]"
+                                className="aspect-[3/2] w-full object-contain transition duration-300 group-hover:scale-[1.03]"
                               />
                             </div>
                             <div className="space-y-2 p-3">
@@ -2890,6 +2894,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                       brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
                                       brandLogoUrl: data.visualIdentity?.aiLogoShowcaseUrl || (data.visualIdentity ? svgUri(data.visualIdentity.logos.icon.svg) : undefined),
                                       initialBackgroundUrl: m.aiImageUrl || svgUri(m.svg),
+                                      preserveFinishedArtwork: true,
                                       aspectRatio: m.kind === 'instagram_post' ? '1:1' : '3:2',
                                       onSaved: (newUrl) => {
                                         setData((prev) =>
@@ -2911,9 +2916,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                 </button>
                                 <button
                                   type="button"
-                                  disabled={regenMockupId === m.id}
+                                  disabled={regenMockupId !== null || Boolean(busyLabel)}
                                   onClick={async () => {
-                                    if (!runId) return;
+                                    if (!runId || regenMockupId || !window.confirm('Criar uma nova versão deste mockup? Se a geração funcionar, ela substituirá somente esta peça.')) return;
                                     setRegenMockupId(m.id);
                                     try {
                                       const updated = await regenMockup({ data: { runId, mockupId: m.id } });
@@ -3284,144 +3289,53 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         srcDoc={sitePreviewHtml}
                         sandbox="allow-scripts"
                         className={`h-[620px] rounded-[16px] bg-white ring-1 ring-white/[0.1] transition-all duration-300 ${
-                          sitePreviewDevice === 'mobile' ? 'w-[375px]' : 'w-full'
+                          sitePreviewDevice === 'mobile' ? 'w-[375px] max-w-full' : 'w-full'
                         }`}
                       />
                     </div>
 
-                    {/* Synchronized Visual Inline Block Inspector (synced with Chat IA) */}
+                    {/* Existing sections, including hidden sections, remain selectable. */}
                     {(() => {
-                      const activeIdx = selectedSiteBlockId
-                        ? data.website.blocks.findIndex((b) => b.id === selectedSiteBlockId)
-                        : -1;
-                      const activeBlk = activeIdx >= 0 ? data.website.blocks[activeIdx] : null;
-                      if (!activeBlk) return null;
-                      const saveBlocksList = async (nextBlocks: typeof data.website.blocks) => {
-                        if (!runId || !data.website) return;
-                        setSiteEditBusy(true);
+                      const site=data.website!;
+                      const index=site.blocks.findIndex(b=>b.id===selectedSiteBlockId);
+                      const active=site.blocks[index];
+                      const saveBlocks=async (blocks: typeof site.blocks) => {
+                        if (!runId || siteEditBusy || busyLabel) throw new Error('Aguarde a operação atual.');
+                        setSiteEditBusy(true);setError('');
                         try {
-                          const updated = await updateSite({ data: { id: runId, blocks: nextBlocks } });
-                          setData((prev) => (prev ? { ...prev, website: updated } : prev));
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Erro ao salvar seção do site.');
-                        } finally {
-                          setSiteEditBusy(false);
-                        }
+                          const updated=await updateSite({data:{id:runId,blocks}});
+                          setData(prev=>prev?{...prev,website:updated}:prev);
+                          setNotice('Seções salvas no projeto.');
+                        } finally {setSiteEditBusy(false);}
                       };
-                      const saveBlockPatch = (patch: Partial<typeof activeBlk>) =>
-                        saveBlocksList(
-                          data.website!.blocks.map((b) => (b.id === activeBlk.id ? { ...b, ...patch } : b)),
-                        );
-                      const moveBlock = (delta: -1 | 1) => {
-                        const target = activeIdx + delta;
-                        if (target < 0 || target >= data.website!.blocks.length) return;
-                        const next = [...data.website!.blocks];
-                        const [item] = next.splice(activeIdx, 1);
-                        next.splice(target, 0, item!);
-                        void saveBlocksList(next);
+                      const move=(delta:number)=>{
+                        const nextIndex=index+delta;
+                        if(!active||nextIndex<0||nextIndex>=site.blocks.length)return;
+                        const blocks=[...site.blocks];blocks.splice(index,1);blocks.splice(nextIndex,0,active);
+                        void saveBlocks(blocks).catch(err=>setError(err instanceof Error?err.message:'Não foi possível mover esta seção.'));
                       };
-                      return (
-                        <div className="space-y-2.5 border-t border-sky-400/25 bg-sky-500/[0.06] px-4 py-3.5">
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <strong className="text-xs font-semibold text-sky-200">
-                              Editando seção: {activeBlk.label}
-                            </strong>
-                            <div className="flex flex-wrap items-center gap-1.5">
-                              <button
-                                type="button"
-                                disabled={activeIdx <= 0 || siteEditBusy}
-                                onClick={() => moveBlock(-1)}
-                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/80 hover:bg-white/15 disabled:opacity-35"
-                              >
-                                ↑ Subir
-                              </button>
-                              <button
-                                type="button"
-                                disabled={activeIdx >= data.website.blocks.length - 1 || siteEditBusy}
-                                onClick={() => moveBlock(1)}
-                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/80 hover:bg-white/15 disabled:opacity-35"
-                              >
-                                ↓ Descer
-                              </button>
-                              {activeBlk.kind !== 'hero' && activeBlk.kind !== 'footer' && (
-                                <button
-                                  type="button"
-                                  disabled={siteEditBusy}
-                                  onClick={() => {
-                                    void saveBlockPatch({ enabled: false });
-                                    setSelectedSiteBlockId(null);
-                                  }}
-                                  className="rounded-full bg-red-500/15 px-2.5 py-0.5 text-[10.5px] text-red-200 ring-1 ring-red-400/25 hover:bg-red-500/25"
-                                >
-                                  Ocultar seção
-                                </button>
-                              )}
-                              <button
-                                type="button"
-                                onClick={() => setSelectedSiteBlockId(null)}
-                                className="rounded-full bg-white/[0.08] px-2.5 py-0.5 text-[10.5px] text-white/75 hover:bg-white/15"
-                              >
-                                Fechar
-                              </button>
-                            </div>
-                          </div>
-                          <div className="grid gap-2 sm:grid-cols-2">
-                            <input
-                              defaultValue={activeBlk.title ?? ''}
-                              key={`${activeBlk.id}-title-${data.website.version}`}
-                              placeholder="Título da seção"
-                              onBlur={(e) => {
-                                if (e.target.value !== (activeBlk.title ?? '')) {
-                                  void saveBlockPatch({ title: e.target.value });
-                                }
-                              }}
-                              className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
-                            />
-                            <input
-                              defaultValue={activeBlk.subtitle ?? ''}
-                              key={`${activeBlk.id}-sub-${data.website.version}`}
-                              placeholder="Subtítulo da seção"
-                              onBlur={(e) => {
-                                if (e.target.value !== (activeBlk.subtitle ?? '')) {
-                                  void saveBlockPatch({ subtitle: e.target.value });
-                                }
-                              }}
-                              className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
-                            />
-                            {activeBlk.ctaLabel !== undefined && (
-                              <input
-                                defaultValue={activeBlk.ctaLabel ?? ''}
-                                key={`${activeBlk.id}-cta-${data.website.version}`}
-                                placeholder="Texto do botão (CTA)"
-                                onBlur={(e) => {
-                                  if (e.target.value !== (activeBlk.ctaLabel ?? '')) {
-                                    void saveBlockPatch({ ctaLabel: e.target.value });
-                                  }
-                                }}
-                                className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
-                              />
-                            )}
-                            {activeBlk.body !== undefined && (
-                              <input
-                                defaultValue={activeBlk.body ?? ''}
-                                key={`${activeBlk.id}-body-${data.website.version}`}
-                                placeholder="Texto principal"
-                                onBlur={(e) => {
-                                  if (e.target.value !== (activeBlk.body ?? '')) {
-                                    void saveBlockPatch({ body: e.target.value });
-                                  }
-                                }}
-                                className="rounded-xl bg-black/40 px-3 py-1.5 text-xs text-white ring-1 ring-white/15"
-                              />
-                            )}
-                          </div>
-                          <p className="text-[10.5px] text-white/50">
-                            Altere o texto e clique fora do campo para salvar ao vivo — 100% sincronizado com o chat abaixo.
-                          </p>
+                      return <div className="space-y-3 border-t border-white/10 p-3 sm:p-4">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <label className="min-w-0 flex-1 space-y-1 text-xs text-white/70"><span>Escolha uma seção do site (inclusive ocultas)</span>
+                            <select aria-label="Seção do site" value={selectedSiteBlockId??''} disabled={siteEditBusy||Boolean(busyLabel)} onChange={e=>setSelectedSiteBlockId(e.target.value||null)} className="w-full rounded-lg border border-white/15 bg-[#17171a] p-2 text-sm text-white">
+                              <option value="">Selecione ou clique na prévia</option>{site.blocks.map(b=><option key={b.id} value={b.id}>{b.label}{!b.enabled?' · Oculta':''}</option>)}
+                            </select></label>
+                          {active&&<div className="flex gap-2 pt-4"><button type="button" disabled={index<=0||siteEditBusy||Boolean(busyLabel)} className="rounded-lg border border-white/15 px-3 py-2 text-xs disabled:opacity-40" onClick={()=>move(-1)}>↑ Subir</button><button type="button" disabled={index>=site.blocks.length-1||siteEditBusy||Boolean(busyLabel)} className="rounded-lg border border-white/15 px-3 py-2 text-xs disabled:opacity-40" onClick={()=>move(1)}>↓ Descer</button></div>}
                         </div>
-                      );
+                        {active&&<WebsiteBlockEditor key={data.run.projectId+':'+active.id+':'+site.version+':'+site.updatedAt} block={active} brandName={site.brandName} busy={siteEditBusy||Boolean(busyLabel)} onSave={block=>saveBlocks(site.blocks.map(b=>b.id===block.id?block:b))} onClose={()=>setSelectedSiteBlockId(null)}/>}
+                      </div>;
                     })()}
 
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-t border-white/10 p-4">
+                      <div><p className="text-sm font-semibold">Atendente IA no site</p><p className="text-xs text-white/60">Responde com informações do site publicado. Não realiza pedidos ou cobranças.</p></div>
+                      <label className="flex items-center gap-2 text-xs text-white"><input type="checkbox" checked={data.website.conciergeEnabled!==false} disabled={siteEditBusy||Boolean(busyLabel)} onChange={async e=>{
+                        if(!runId||siteEditBusy)return;
+                        const enabled=e.target.checked;setSiteEditBusy(true);setError('');
+                        try{const updated=await updateSite({data:{id:runId,conciergeEnabled:enabled}});setData(prev=>prev?{...prev,website:updated}:prev);}
+                        catch(err){setError(err instanceof Error?err.message:'Não foi possível atualizar o atendimento.');}
+                        finally{setSiteEditBusy(false);}
+                      }}/> Habilitar</label>
+                    </div>
                     {/* Apple Spotlight-style "Mudar site no chat" bar */}
                     <div className="border-t border-white/[0.07] bg-black/25 px-4 py-3.5">
                       <form
@@ -3437,7 +3351,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           value={siteChatInput}
                           onChange={(e) => setSiteChatInput(e.target.value)}
                           disabled={siteEditBusy || busyLabel !== null}
-                          placeholder='Peça qualquer mudança no site: "deixa luxo escuro", "WhatsApp 11999998888", "muda o título…"'
+                          placeholder='Peça ajustes de tema, textos ou contato: "deixa luxo escuro", "WhatsApp 11999998888", "muda o título…"'
                           className="flex-1 bg-transparent text-xs text-white placeholder:text-white/38 focus:outline-none disabled:opacity-50"
                         />
                         <button

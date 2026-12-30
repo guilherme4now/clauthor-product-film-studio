@@ -690,6 +690,7 @@ export async function saveGeneratedResultAssetServer(
     consentForPlatformLibrary?: boolean;
     approvalStatus?: AssetApprovalStatus;
     version?: number;
+    skipEmbedding?: boolean;
   },
 ): Promise<BrandReferenceAsset> {
   const store = await readStore();
@@ -703,7 +704,7 @@ export async function saveGeneratedResultAssetServer(
 
   const tags = (input.tags ?? []).map((t) => t.trim()).filter(Boolean).slice(0, 20);
   const semanticSource = `${input.title} ${input.segment} ${input.style} ${input.format} ${tags.join(' ')}`;
-  const embedding = await tryEmbedText(semanticSource);
+  const embedding = input.skipEmbedding ? null : await tryEmbedText(semanticSource);
 
   const asset: BrandReferenceAsset = {
     id: crypto.randomUUID(),
