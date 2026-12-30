@@ -1,3 +1,4 @@
+import { customSiteBlocksSchema, type CustomSiteBlock } from './custom-site-block';
 import { SITE_MODEL_FILES } from './imported-site-files';
 import type { ImportedSiteTemplate } from './imported-site-templates';
 import type { ZipEntry } from '@/lib/studio/zip-export';
@@ -11,6 +12,7 @@ export type SiteDraft = {
   instagram: string;
   facebook: string;
   pages: Record<string, Record<string, string>>;
+  extraSections?: Record<string, CustomSiteBlock[]>;
 };
 export type SiteEditorBrand = { scope: string; name: string; color?: string; logo?: string };
 export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean; slot?: string };
@@ -50,9 +52,11 @@ export function readSiteDraft(id: string, brand?: SiteEditorBrand): SiteDraft {
         else if (/^i\d+$/.test(key) && validRaster(text)) pages[page][key] = text;
       }
     }
+    const extraSections:NonNullable<SiteDraft['extraSections']>={};
+    for(const page of modelPages(id)){const parsed=customSiteBlocksSchema.safeParse(value.extraSections?.[page]);if(parsed.success)extraSections[page]=parsed.data;}
     return { name:str('name',120), color:colorPattern.test(value.color) ? value.color : '',
       font:SITE_FONTS.includes(value.font) ? value.font : 'Original', logo: typeof value.logo === 'string' && validLogo(value.logo) ? value.logo : '',
-      whatsapp:str('whatsapp',25), instagram:str('instagram',200), facebook:str('facebook',200), pages };
+      whatsapp:str('whatsapp',25), instagram:str('instagram',200), facebook:str('facebook',200), pages, ...(Object.keys(extraSections).length?{extraSections}:{}) };
   } catch { return initial; }
 }
 export async function fetchModelFile(id: string, path: string): Promise<Response> {
@@ -167,6 +171,25 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     --bs-primary-border:light-dark(color-mix(in oklab,var(--brand),white 56%),color-mix(in oklab,var(--brand),black 28%));
     --bs-primary-focus-ring:color-mix(in oklab,var(--brand),transparent 70%);
   }`);
+  }
+  // Add only validated plain-text blocks, after collecting the original model's editable fields.
+  // This function also runs in the published page and ZIP; keep dependencies self-contained.
+  const blocks=draft.extraSections?.[page]??[];
+  if(blocks.some(b=>b.enabled)){
+    const extra=doc.createElement('div');extra.className='cl-custom-sections';
+    const appendText=(parent:Element,tag:string,value:string)=>{if(!value.trim())return;const el=doc.createElement(tag);el.textContent=value;parent.append(el);};
+    for(const b of blocks.filter(b=>b.enabled)){
+      const section=doc.createElement('section');section.className='cl-custom-section';section.id='cl-section-'+b.id;
+      const inner=doc.createElement('div');inner.className='cl-custom-inner';section.append(inner);
+      appendText(inner,'h2',b.title);appendText(inner,'p',b.body);
+      const items=(b.items??[]).filter(i=>i.title.trim()||i.description.trim());
+      if(items.length){const grid=doc.createElement('div');grid.className='cl-custom-grid';for(const i of items){const card=doc.createElement('article');appendText(card,'h3',i.title);appendText(card,'p',i.description);grid.append(card);}inner.append(grid);}
+      for(const f of (b.faqs??[]).filter(f=>f.question.trim()&&f.answer.trim())){const details=doc.createElement('details');appendText(details,'summary',f.question);appendText(details,'p',f.answer);inner.append(details);}
+      extra.append(section);
+    }
+    const footer=doc.querySelector('body > footer, body > * > footer');
+    if(footer)footer.before(extra);else (doc.querySelector('main')??doc.body).append(extra);
+    css.push('.cl-custom-section{padding:clamp(2.5rem,6vw,5rem) 1.25rem;border-top:1px solid currentColor;background:var(--bs-body-bg,inherit);color:inherit;overflow-wrap:anywhere}.cl-custom-inner{max-width:1120px;margin:auto}.cl-custom-section h2{font-size:clamp(1.5rem,3.5vw,2.5rem);margin:0 0 1rem}.cl-custom-section p{white-space:pre-wrap;line-height:1.65}.cl-custom-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem;margin-top:1.5rem}.cl-custom-grid article,.cl-custom-section details{padding:1.25rem;border:1px solid currentColor;border-radius:12px}.cl-custom-section details{margin-top:.75rem}.cl-custom-section summary{cursor:pointer;font-weight:600}');
   }
   if (draft.font !== 'Original' && fonts.includes(draft.font)) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
   if (css.length) {const style = doc.createElement('style');style.textContent=css.join('\n');doc.head.append(style);}

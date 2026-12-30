@@ -1,3 +1,4 @@
+import { canvasEditableStateSchema,type CanvasEditableState } from '@/lib/brand-launch/canvas-editable-state';
 import type { BrandArtwork } from '@/lib/branding/brand-artwork-history';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -26,7 +27,7 @@ import {
   Undo2,
   X,
 } from 'lucide-react';
-import { saveEditedCanvasAssetFn } from '@/lib/brand-launch/brand-launch.functions';
+import { loadEditedCanvasStateFn,saveEditedCanvasAssetFn } from '@/lib/brand-launch/brand-launch.functions';
 import {
   MAX_IMAGE_VARIATIONS,
   TRIAL_LOGO_DOWNLOAD_LOCKED_MESSAGE,
@@ -167,7 +168,7 @@ function loadImg(src: string): Promise<HTMLImageElement> {
     const img = new Image();
     img.crossOrigin = 'anonymous';
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error(`Falha ao carregar imagem: ${src.slice(0, 60)}`));
+    img.onerror = () => reject(new Error('Não foi possível carregar uma imagem da peça. Tente novamente.'));
     img.src = src;
   });
 }
@@ -194,6 +195,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     onApprovalChange,
   } = props;
   const saveAsset = useServerFn(saveEditedCanvasAssetFn);
+  const loadEditable=useServerFn(loadEditedCanvasStateFn);
   const authorizeDownload = useServerFn(authorizeBrandingDownloadFn);
 
   const ratio = props.aspectRatio ?? '3:2';
@@ -206,6 +208,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   const [past, setPast] = useState<CanvasLayer[][]>([]);
   const [future, setFuture] = useState<CanvasLayer[][]>([]);
   const [saving, setSaving] = useState(false);
+  const [restoring,setRestoring]=useState(false);
   const [regenerating, setRegenerating] = useState(false);
   const [comparing, setComparing] = useState(false);
   const [ctaText, setCtaText] = useState(props.initialCta || 'Saiba mais');
@@ -225,11 +228,14 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   const bgFileInputRef = useRef<HTMLInputElement>(null);
   const regenLockRef = useRef(false);
   const saveLockRef=useRef(false);
+  const restoreLock=useRef(false);
+  const canvasSession=useRef(0);
 
   const usedVariations = Math.max(0, Math.min(MAX_IMAGE_VARIATIONS, props.variationCount ?? 0));
   const variationLimitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
 
   useEffect(() => {
+    canvasSession.current++;
     if (!open) return;
     const init = makeInitialLayers(props);
     if (props.initialCta && !props.preserveFinishedArtwork) {
@@ -262,7 +268,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     setApproval(props.approvalStatus ?? 'pending');
     setSavedNotice('');
     setError('');
-  }, [open, props.initialBackgroundUrl, props.mockupId, props.title, props.initialCta, props.approvalStatus]);
+  }, [open, props.initialBackgroundUrl, props.mockupId, props.artworkId, props.campaignAssetId, props.title, props.initialCta, props.approvalStatus]);
 
   const commitLayers = useCallback((next: CanvasLayer[]) => {
     setLayers((prev) => {
@@ -479,7 +485,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
         const dh = bgImg.height * scale;
         ctx.drawImage(bgImg, (dim.w - dw) / 2, (dim.h - dh) / 2, dw, dh);
       } catch {
-        // Keep solid bg color if CORS prevents reading external URL
+        throw new Error('A imagem de fundo não carregou. Nenhuma versão incompleta foi salva.');
       }
     }
 
@@ -513,7 +519,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
           const dh = img.height * scale;
           ctx.drawImage(img, -dw / 2, -dh / 2, dw, dh);
         } catch {
-          // Skip broken image gracefully
+          throw new Error('Uma camada de imagem não carregou. Nenhuma versão incompleta foi salva.');
         }
       } else if (layer.kind === 'text' && layer.text) {
         const scaledSize = Math.round(((layer.fontSize ?? 40) / 960) * dim.w);
@@ -599,7 +605,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
   };
 
   const handleRegenerateSelectedOnly = async () => {
-    if (!onRegenerateArt || regenLockRef.current) return;
+    if (!onRegenerateArt || regenLockRef.current||saveLockRef.current||restoreLock.current) return;
     if (variationLimitReached) {
       setError(VARIATION_LIMIT_REACHED_MESSAGE);
       return;
@@ -622,19 +628,59 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
     }
   };
 
+  // Store actual raster sources, not expiring signed URLs or blob URLs.
+  const freezeImage=async(src:string):Promise<string>=>{
+    if(!src)return '';
+    if(src.length<=3_500_000&&/^data:image\/(?:png|jpeg|webp);base64,[a-z0-9+/]+={0,2}$/i.test(src))return src;
+    const img=await loadImg(src);
+    const scale=Math.min(1,2048/Math.max(img.naturalWidth||img.width,img.naturalHeight||img.height));
+    const c=document.createElement('canvas');
+    c.width=Math.max(1,Math.round((img.naturalWidth||img.width)*scale));c.height=Math.max(1,Math.round((img.naturalHeight||img.height)*scale));
+    const ctx=c.getContext('2d');if(!ctx)throw new Error('Não foi possível preservar as camadas.');
+    ctx.drawImage(img,0,0,c.width,c.height);
+    const png=c.toDataURL('image/png');
+    return png.length<=3_500_000?png:c.toDataURL('image/webp',0.95);
+  };
+  const captureEditable=async():Promise<CanvasEditableState>=>{
+    const background=await freezeImage(bgUrl);
+    const preserved:CanvasLayer[]=[];
+    for(const layer of layers){preserved.push(layer.kind==='image'?{...layer,src:await freezeImage(layer.src||'')}:layer);}
+    const state=canvasEditableStateSchema.safeParse({version:1,ratio,background,backgroundColor:bgColor,layers:preserved});
+    if(!state.success)throw new Error('A edição ultrapassou o limite de camadas ou imagens. Reduza a quantidade ou o tamanho das imagens.');
+    return state.data;
+  };
+  const restoreEditable=async()=>{
+    if(restoreLock.current||saveLockRef.current||regenLockRef.current)return;
+    restoreLock.current=true;setRestoring(true);setError('');setSavedNotice('');
+    const session=canvasSession.current;
+    try{
+      const result=await loadEditable({data:{projectId,mockupId,artworkId,campaignAssetId:props.campaignAssetId}});
+      if(session!==canvasSession.current)return;
+      if(!result.state){setSavedNotice('Esta versão não possui camadas salvas. Você ainda pode editar a imagem original.');return;}
+      if(result.state.ratio!==ratio){setError('O formato salvo é diferente do formato atual. A imagem original não foi alterada.');return;}
+      if(!window.confirm('Reabrir as camadas salvas? As alterações ainda não salvas nesta edição serão substituídas.'))return;
+      setBgUrl(result.state.background);setBgColor(result.state.backgroundColor);setLayers(result.state.layers);setSelectedId(result.state.layers[0]?.id??null);setPast([]);setFuture([]);setComparing(false);setSavedNotice('Camadas restauradas. Edite textos, formas e imagens separadamente.');
+    }catch(e){if(session===canvasSession.current)setError(e instanceof Error?e.message:'Não foi possível reabrir as camadas.');}
+    finally{restoreLock.current=false;setRestoring(false);}
+  };
+
   const handleSaveToProject = async () => {
-    if(saveLockRef.current||regenLockRef.current)return;
+    if(saveLockRef.current||regenLockRef.current||restoreLock.current)return;
     saveLockRef.current=true;
     setSaving(true);
     setError('');
     setSavedNotice('');
     try {
       const dataUrl = await renderToDataUrl('image/png');
+      const hasTarget=Boolean(mockupId||artworkId||props.campaignAssetId);
+      const editableState=hasTarget?await captureEditable():undefined;
+      if(editableState&&dataUrl.length+JSON.stringify(editableState).length>11_000_000)throw new Error('A versão é muito grande para salvar com todas as camadas. Reduza as imagens e tente novamente.');
       const res = await saveAsset({
-        data: { projectId, mockupId, artworkId, campaignAssetId:props.campaignAssetId, dataUrl, label: title.slice(0,120) },
+        data: { projectId, mockupId, artworkId, campaignAssetId:props.campaignAssetId, dataUrl, label: title.slice(0,120),editableState },
       });
+      if(hasTarget&&res.editableSaved===false)window.alert('A imagem foi salva no projeto, mas não foi possível armazenar as camadas editáveis desta versão.');
       await onSaved?.(res.url,res.assetId);
-      setSavedNotice('Alterações salvas no projeto!');
+      setSavedNotice(res.editableSaved?'Versão e camadas salvas no projeto!':'Imagem salva no projeto.');
       if (res.artwork) props.onArtworkSaved?.(res.artwork);
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Erro ao salvar edição no projeto.');
@@ -704,7 +750,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             {onRegenerateArt && (
               <button
                 type="button"
-                disabled={regenerating || variationLimitReached}
+                disabled={regenerating || variationLimitReached||saving||restoring}
                 onClick={() => void handleRegenerateSelectedOnly()}
                 className="inline-flex items-center gap-1 rounded-full bg-[#E5484D] px-3 py-1.5 text-xs font-semibold text-white hover:bg-[#d13b40] disabled:opacity-45"
               >
@@ -759,6 +805,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
                 </button>
               </>
             )}
+            {(mockupId||artworkId||props.campaignAssetId)&&<button type="button" disabled={restoring||saving||regenerating} onClick={()=>void restoreEditable()} className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-3 py-1.5 text-xs font-medium text-white ring-1 ring-white/10 disabled:opacity-40">{restoring?<Loader2 size={12} className="animate-spin"/>:<Layers size={12}/>} Reabrir camadas</button>}
             <button
               type="button"
               onClick={() => void handleExport('png')}
@@ -775,7 +822,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             </button>
             <button
               type="button"
-              disabled={saving}
+              disabled={saving||restoring||regenerating}
               onClick={() => void handleSaveToProject()}
               className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-1.5 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
             >
@@ -784,7 +831,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
             </button>
             <button
               type="button"
-              disabled={saving||regenerating}
+              disabled={saving||regenerating||restoring}
               onClick={onClose}
               className="inline-flex h-8 w-8 items-center justify-center rounded-full bg-white/[0.06] text-white/70 hover:bg-white/15 hover:text-white"
               aria-label="Fechar editor"

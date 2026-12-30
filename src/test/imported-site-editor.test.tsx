@@ -362,3 +362,27 @@ describe('edição pelo chat',()=>{
     await waitFor(()=>expect(readSiteDraft(template.id).pages['index.html']?.[title.key]).toBeUndefined());
   });
 });
+
+describe('novos blocos no editor HTML',()=>{
+  it('adiciona, edita, salva, reabre e exporta blocos sem modificar o template original',async()=>{
+    mockFiles();
+    render(<ImportedSiteEditor template={template} autoSave/>);
+    await screen.findByTitle('Prévia personalizada '+template.name);
+    fireEvent.click(screen.getByRole('button',{name:'Blocos'}));
+    fireEvent.change(screen.getByLabelText('Novo bloco'),{target:{value:'faq'}});
+    fireEvent.click(screen.getByRole('button',{name:'Adicionar bloco'}));
+    fireEvent.change(screen.getByLabelText('Título',{exact:true}),{target:{value:'Perguntas sobre encomendas'}});
+    fireEvent.change(screen.getByLabelText('Pergunta 1'),{target:{value:'Quando posso retirar?'}});
+    fireEvent.change(screen.getByLabelText('Resposta 1'),{target:{value:'Consulte nossa equipe.'}});
+    fireEvent.click(screen.getByRole('button',{name:'Salvar seção'}));
+    await waitFor(()=>expect(readSiteDraft(template.id).extraSections?.['index.html']?.[0]?.title).toBe('Perguntas sobre encomendas'));
+    const restored=readSiteDraft(template.id);
+    const zip=await buildImportedSiteZip(template,restored);
+    const html=new TextDecoder().decode(zip.find(e=>e.filename==='index.html')!.data);
+    const document=parse(html);
+    expect(document.querySelector('.cl-custom-section summary')?.textContent).toBe('Quando posso retirar?');
+    expect(document.querySelector('.cl-custom-section details p')?.textContent).toBe('Consulte nossa equipe.');
+    expect(document.querySelector('footer')).not.toBeNull();
+    expect(parse(source(template.id,'index.html')).querySelector('.cl-custom-section')).toBeNull();
+  });
+});

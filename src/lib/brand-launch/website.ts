@@ -62,7 +62,8 @@ export type WebsiteBlockKind =
   | 'testimonials'
   | 'faq'
   | 'contact'
-  | 'footer';
+  | 'footer'
+  | 'custom';
 
 export type WebsiteItem = { title: string; description: string };
 export type WebsiteFaqItem = { question: string; answer: string };
@@ -918,6 +919,12 @@ export function exportWebsiteHtml(
             </div>
           </div>
         </section>`;
+      }
+
+      if (b.kind === 'custom') {
+        const items=(b.items??[]).filter(it=>it.title.trim()||it.description.trim()).map(it=>`<article class="feature-card"><h3>${escapeXml(it.title)}</h3><p>${escapeXml(it.description)}</p></article>`).join('');
+        const faqs=(b.faqs??[]).filter(f=>f.question.trim()&&f.answer.trim()).map(f=>`<details class="faq-item"><summary>${escapeXml(f.question)}</summary><p>${escapeXml(f.answer)}</p></details>`).join('');
+        return `<section id="sec-${escapeXml(b.id)}" class="section section-alt"><div class="container"><div class="sec-head"><h2>${t}</h2>${b.body?`<p class="sec-sub" style="white-space:pre-wrap">${escapeXml(b.body)}</p>`:''}</div>${items?`<div class="custom-block-grid" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));gap:20px">${items}</div>`:''}${faqs?`<div class="faq-list">${faqs}</div>`:''}</div></section>`;
       }
 
       if (b.kind === 'footer') {

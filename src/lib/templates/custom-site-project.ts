@@ -74,3 +74,17 @@ export async function createCustomSiteProject(raw:string,brand?:SiteEditorBrand)
     throw new Error('Não foi possível salvar o novo projeto neste navegador. Libere espaço ou habilite o armazenamento.');
   }
 }
+
+
+// Restoring a selected cloud revision never replaces a different local custom project.
+export function restoreCloudCustomSiteProject(meta:{id:string;brief:string},templateId:string,draft:SiteDraft,ownerScope:string):CustomSiteProject {
+  const model=customSiteTemplate(templateId);
+  if(!model)throw new Error('Modelo personalizado inválido.');
+  const existing=readCustomSiteProject(meta.id);
+  const id=existing&&existing.ownerScope!==ownerScope?crypto.randomUUID():meta.id;
+  const project:CustomSiteProject={id,templateId:model.id,brief:meta.brief,name:draft.name||'Minha marca',ownerScope};
+  const prior=listCustomSiteProjects(ownerScope).map(p=>p.id).filter(id=>id!==project.id);
+  // The explicit restore is allowed to replace this project's local draft; keep the source version immutable.
+  try{localStorage.setItem(siteDraftKey(templateId,customDraftScope(id)),JSON.stringify(draft));localStorage.setItem(metaKey(id),JSON.stringify(project));localStorage.setItem(listKey(ownerScope),JSON.stringify([id,...prior]));}catch{/* cloud source remains available; editor can still open in memory */}
+  return project;
+}

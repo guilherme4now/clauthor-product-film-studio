@@ -1,5 +1,6 @@
 import type { BasicHostingBinding } from '@/lib/billing/site-hosting-offer';
 import { z } from 'zod';
+import { customSiteBlocksSchema } from './custom-site-block';
 import { IMPORTED_SITE_TEMPLATES } from './imported-site-templates';
 import { modelPages, SITE_FONTS, type SiteDraft } from './imported-site-editor';
 
@@ -18,6 +19,7 @@ export const siteDraftSchema = z.object({
   instagram:z.string().max(200),
   facebook:z.string().max(200),
   pages:z.record(z.record(z.string().max(1_500_000))),
+  extraSections:z.record(customSiteBlocksSchema).optional(),
 });
 export const importedPublishSchema = z.object({
   templateId:z.string().max(40),
@@ -27,6 +29,7 @@ export const importedPublishSchema = z.object({
   if(!IMPORTED_SITE_TEMPLATES.some(t=>t.id===v.templateId))ctx.addIssue({code:'custom',message:'Modelo inválido.'});
   const pages=modelPages(v.templateId);
   if(JSON.stringify(v.draft).length>3_000_000)ctx.addIssue({code:'custom',message:'Site muito grande. Reduza o tamanho das imagens para publicar.'});
+  for(const page of Object.keys(v.draft.extraSections??{}))if(!pages.includes(page))ctx.addIssue({code:'custom',message:'Página de blocos inválida.'});
   for(const [page,edits] of Object.entries(v.draft.pages)){
     if(!pages.includes(page)||Object.keys(edits).length>2000){ctx.addIssue({code:'custom',message:'Página ou edição inválida.'});continue;}
     for(const [key,value] of Object.entries(edits)){

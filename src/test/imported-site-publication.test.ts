@@ -105,3 +105,16 @@ describe('sites HTML publicáveis',()=>{
     expect(renderPublishedImportedSite({templateId:'tavola',draft},'marca-a','../secret','https://clauthor.com')).toBeNull();
   },30000);
 });
+
+it('renders custom sections on the intended published page and keeps all text inert',()=>{
+  const block={id:'custom-abc',kind:'custom' as const,label:'Texto',enabled:true,title:'<script>window.bad=true</script>',body:'Texto de teste',items:[{title:'Serviço',description:'Descrição'}]};
+  const content={...draft,extraSections:{'index.html':[block,{...block,id:'custom-hidden',title:'Oculto',enabled:false}]}};
+  expect(importedPublishSchema.safeParse({templateId:'tavola',draft:content}).success).toBe(true);
+  const rendered=renderPublishedImportedSite({templateId:'tavola',draft:content},'marca-a','index.html','https://clauthor.com')!;
+  const dom=new JSDOM(rendered.html,{runScripts:'outside-only'});
+  dom.window.eval(Array.from(dom.window.document.scripts as HTMLCollectionOf<HTMLScriptElement>).at(-1)!.textContent!);
+  expect(dom.window.document.querySelector('.cl-custom-section h2')?.textContent).toBe(block.title);
+  expect(dom.window.document.querySelectorAll('.cl-custom-section')).toHaveLength(1);
+  expect(dom.window.bad).toBeUndefined();
+  expect(dom.window.document.querySelector('.cl-custom-grid article')?.textContent).toBe('ServiçoDescrição');
+});

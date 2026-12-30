@@ -46,6 +46,8 @@ import {
 } from '@/lib/branding/segment-intelligence';
 import { BrandSegmentTemplatesSection } from './brand-segment-templates';
 import { WebsiteBlockEditor } from './website-block-editor';
+import { AddSiteBlock } from './add-site-block';
+import { insertCustomSiteBlock } from '@/lib/templates/custom-site-block';
 
 const card = 'rounded-2xl border border-white/10 bg-white/[0.04]';
 const btnPrimary =
@@ -318,7 +320,7 @@ export function WebsiteTab({
   if (!website) {
     return (
       <div className="space-y-4">
-        <ImportedSiteGallery segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
+        <ImportedSiteGallery key={run.userId+':'+run.projectId} ownerId={run.userId} cloudScope={run.projectId} segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
         <NativeSiteTemplateGallery brandName={dna.name} segmentContext={brandSegmentContext} onApply={handleApplyNative}/>
         <div className={`${card} space-y-4 p-6`}>
           <div className="text-center">
@@ -615,9 +617,11 @@ export function WebsiteTab({
           <label className="block space-y-1 text-xs text-white/70">Seção do site
             <select className={field} aria-label="Seção do site" value={editBlockId??''} onChange={e=>setEditBlockId(e.target.value||null)}>
               <option value="">Selecione uma seção</option>
-              {draftBlocks.map(b=><option key={b.id} value={b.id}>{b.label}{b.enabled?'':' · Oculta'}</option>)}
+              {draftBlocks.map(b=><option key={b.id} value={b.id}>{b.kind==='custom'?(b.title||b.label):b.label}{b.enabled?'':' · Oculta'}</option>)}
             </select>
           </label>
+          <AddSiteBlock disabled={busy!==null||draftBlocks.length>=20} onAdd={block=>{setDraftBlocks(current=>insertCustomSiteBlock(current,block));setEditBlockId(block.id);}}/>
+          {draftBlocks.some(b=>b.id===editBlockId&&b.kind==='custom')&&<button type="button" disabled={busy!==null} className="rounded-lg border border-red-400/30 px-3 py-2 text-xs text-red-300" onClick={()=>{if(window.confirm('Excluir este bloco personalizado?')){setDraftBlocks(current=>current.filter(b=>b.id!==editBlockId));setEditBlockId(null);}}}>Excluir bloco</button>}
           {draftBlocks.filter(b=>b.id===editBlockId).map(b=><WebsiteBlockEditor key={b.id+':'+website.version} block={b} brandName={website.brandName} busy={busy!==null} onSave={async next=>{
             setDraftBlocks(current=>current.map(item=>item.id===next.id?next:item));setNotice('Seção atualizada no rascunho. Clique em Salvar alterações para guardar no projeto.');
           }} onClose={()=>setEditBlockId(null)}/>)}
@@ -669,7 +673,7 @@ export function WebsiteTab({
         </div>
       )}
 
-      <ImportedSiteGallery segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
+      <ImportedSiteGallery key={run.userId+':'+run.projectId} ownerId={run.userId} cloudScope={run.projectId} segmentContext={brandSegmentContext} editorBrand={importedEditorBrand} />
       <BrandSegmentTemplatesSection
         brandName={dna.name}
         segmentContext={brandSegmentContext}

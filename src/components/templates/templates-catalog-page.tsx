@@ -1,3 +1,4 @@
+import { useAuthGuard } from '@/lib/auth-guard';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
@@ -6,11 +7,12 @@ import { Footer } from '@/components/landing/footer';
  * Editable brand presets and ZIP archives remain available to their internal consumers.
  */
 export function TemplatesCatalogPage() {
+  const auth=useAuthGuard('optional');
   return (
     <div className="min-h-screen bg-[#09090B] text-white">
       <Navbar />
       <main className="mx-auto max-w-7xl px-4 pb-20 pt-24 sm:px-6 lg:px-8">
-        <ImportedSiteGallery pageHeading />
+        <ImportedSiteGallery key={auth.userId??'visitor'} pageHeading ownerId={auth.state==='authenticated'?auth.userId??undefined:undefined} />
       </main>
       <Footer />
     </div>

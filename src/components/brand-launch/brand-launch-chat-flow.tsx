@@ -96,6 +96,8 @@ import { openBrandBookPdfPrintWindow } from '@/lib/brand-launch/brand-book-pdf';
 import { riskBadgeClass, riskText } from './trademark-tab';
 import type { BrandCanvasEditorProps } from './brand-canvas-editor';
 import { WebsiteBlockEditor } from './website-block-editor';
+import { AddSiteBlock } from './add-site-block';
+import { insertCustomSiteBlock } from '@/lib/templates/custom-site-block';
 import type { BrandWorkspaceTab } from './brand-launch-workspace';
 import { EcosystemCrossSellCard } from './ecosystem-cross-sell-card';
 import { BRAND_ACTION_LABELS, activeLookupTarget, detectBrandChatActions, isLookupIntent, namedBrandTarget, isContextualEdit, isProjectHistoryCommand, isCancelCommand, isChatQuestion, isPriceQuestion, isBareNewBrandCommand, isBareNamingCommand, explicitNewBrandBrief, normalizeChatCommand, resolveLookupFollowUp, type BrandChatAction, type LookupIntent } from '@/lib/chat/universal-intent';
@@ -3318,10 +3320,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         <div className="flex flex-wrap items-center gap-2">
                           <label className="min-w-0 flex-1 space-y-1 text-xs text-white/70"><span>Escolha uma seção do site (inclusive ocultas)</span>
                             <select aria-label="Seção do site" value={selectedSiteBlockId??''} disabled={siteEditBusy||Boolean(busyLabel)} onChange={e=>setSelectedSiteBlockId(e.target.value||null)} className="w-full rounded-lg border border-white/15 bg-[#17171a] p-2 text-sm text-white">
-                              <option value="">Selecione ou clique na prévia</option>{site.blocks.map(b=><option key={b.id} value={b.id}>{b.label}{!b.enabled?' · Oculta':''}</option>)}
+                              <option value="">Selecione ou clique na prévia</option>{site.blocks.map(b=><option key={b.id} value={b.id}>{b.kind==='custom'?(b.title||b.label):b.label}{!b.enabled?' · Oculta':''}</option>)}
                             </select></label>
                           {active&&<div className="flex gap-2 pt-4"><button type="button" disabled={index<=0||siteEditBusy||Boolean(busyLabel)} className="rounded-lg border border-white/15 px-3 py-2 text-xs disabled:opacity-40" onClick={()=>move(-1)}>↑ Subir</button><button type="button" disabled={index>=site.blocks.length-1||siteEditBusy||Boolean(busyLabel)} className="rounded-lg border border-white/15 px-3 py-2 text-xs disabled:opacity-40" onClick={()=>move(1)}>↓ Descer</button></div>}
                         </div>
+                        <AddSiteBlock disabled={siteEditBusy||Boolean(busyLabel)||site.blocks.length>=20} onAdd={block=>void saveBlocks(insertCustomSiteBlock(site.blocks,block)).then(()=>setSelectedSiteBlockId(block.id)).catch(err=>setError(err instanceof Error?err.message:'Não foi possível adicionar o bloco.'))}/>
+                        {active?.kind==='custom'&&<button type="button" disabled={siteEditBusy||Boolean(busyLabel)} className="rounded-lg border border-red-400/30 px-3 py-2 text-xs text-red-300" onClick={()=>{if(window.confirm('Excluir este bloco personalizado?'))void saveBlocks(site.blocks.filter(b=>b.id!==active.id)).then(()=>setSelectedSiteBlockId(null)).catch(err=>setError(err instanceof Error?err.message:'Não foi possível excluir o bloco.'));}}>Excluir bloco</button>}
                         {active&&<WebsiteBlockEditor key={data.run.projectId+':'+active.id+':'+site.version+':'+site.updatedAt} block={active} brandName={site.brandName} busy={siteEditBusy||Boolean(busyLabel)} onSave={block=>saveBlocks(site.blocks.map(b=>b.id===block.id?block:b))} onClose={()=>setSelectedSiteBlockId(null)}/>}
                       </div>;
                     })()}

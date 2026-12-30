@@ -57,3 +57,15 @@ describe("edição localizada de blocos", () => {
     expect(applyWebsiteBlockProposal(testimonial, [{ key: "t0", value: "Inventado" }])).toBeNull();
   });
 });
+
+import { createCustomSiteBlock,insertCustomSiteBlock } from "@/lib/templates/custom-site-block";
+it("creates new blocks without changing existing blocks and allows editing their contents with IA",()=>{
+  const footer:WebsiteBlock={id:'footer',kind:'footer',label:'Rodapé',enabled:true};
+  const block=createCustomSiteBlock('cards','abc');
+  const original=[footer];
+  const result=insertCustomSiteBlock(original,block);
+  expect(result.map(b=>b.kind)).toEqual(['custom','footer']);
+  expect(original).toEqual([footer]);
+  expect(applyWebsiteBlockProposal(block,[{key:'t2',value:'Atendimento personalizado'}])?.items?.[0].title).toBe('Atendimento personalizado');
+  expect(insertCustomSiteBlock(result,block)).toEqual(result);
+});

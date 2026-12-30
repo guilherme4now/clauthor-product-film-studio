@@ -2613,7 +2613,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         </div>
                       )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
-                        <ChatSiteGallery inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
+                        <ChatSiteGallery key={auth.userId??'visitor'} ownerId={auth.state==='authenticated'?auth.userId??undefined:undefined} inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
                       </Suspense>
                     </>
                   )}

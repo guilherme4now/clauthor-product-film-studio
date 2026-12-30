@@ -1,3 +1,5 @@
+import { canvasEditableStateSchema } from './canvas-editable-state';
+import { loadCanvasSnapshot,saveCanvasSnapshot,type CanvasSnapshotTarget } from './canvas-editable-state.server';
 import { BRANDING_SEGMENT_PROFILES, detectSegmentFromFilenameOrText } from '@/lib/branding/segment-intelligence';
 import { NATIVE_SITE_PRESET_IDS } from './website-presets';
 import { createServerFn } from '@tanstack/react-start';
@@ -713,7 +715,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
 
 const websiteBlockInput=z.object({
   id:z.string().min(1).max(100).regex(/^[a-zA-Z0-9_-]+$/),
-  kind:z.enum(['hero','about','benefits','products','differentials','gallery','testimonials','faq','contact','footer']),
+  kind:z.enum(['hero','about','benefits','products','differentials','gallery','testimonials','faq','contact','footer','custom']),
   label:z.string().max(120),enabled:z.boolean(),
   eyebrow:z.string().max(800).optional(),title:z.string().max(800).optional(),
   subtitle:z.string().max(800).optional(),body:z.string().max(1600).optional(),
@@ -1371,6 +1373,7 @@ const saveCanvasSchema = z.object({
   campaignAssetId: z.string().max(100).optional(),
   dataUrl: z.string().min(40).max(8_000_000),
   label: z.string().max(120).optional(),
+  editableState: canvasEditableStateSchema.optional(),
 });
 
 /** Persists a rendered PNG from the interactive Brand Canvas Editor to Supabase CDN and updates the target mockup. */
@@ -1381,6 +1384,7 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
     const repo = getBrandRepository();
     const dna = await repo.getBrandDna(context.userId, data.projectId);
     if (!dna) throw new Error('Projeto de marca não encontrado.');
+    const saveLayers=(target:CanvasSnapshotTarget)=>saveCanvasSnapshot(context.userId,data.projectId,target,data.editableState).catch(()=>false);
     if (data.campaignAssetId) {
       if (data.artworkId || data.mockupId) throw new Error('Escolha somente uma peça para editar.');
       const { resolveReferenceAssetsServer, saveGeneratedResultAssetServer } = await import('@/lib/branding/reference-library.server');
@@ -1396,7 +1400,7 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
         consentForPlatformLibrary:false,approvalStatus:'pending',skipEmbedding:true,
       });
       if (!saved.storagePath || !saved.previewUrl?.startsWith('http')) throw new Error('A edição não foi armazenada. Sua arte original permanece salva.');
-      return {url:saved.previewUrl,assetId:saved.id,artwork:undefined};
+      return {url:saved.previewUrl,assetId:saved.id,artwork:undefined,editableSaved:await saveLayers({kind:'campaign',id:saved.id})};
     }
     if (data.artworkId) {
       if (data.mockupId) throw new Error('Escolha apenas uma arte para editar.');
@@ -1404,7 +1408,7 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
       const artwork = await editBrandArtworkServer(context.userId, data.projectId, data.artworkId, data.dataUrl);
       await repo.audit(context.userId, 'brand.canvas.saved', data.projectId, { artworkId: artwork.id, sourceId: data.artworkId })
         .catch(err => console.warn('[brand.canvas] audit unavailable', err instanceof Error ? err.message : 'unknown'));
-      return { url: artwork.url ?? data.dataUrl, artwork, assetId:undefined };
+      return { url: artwork.url ?? data.dataUrl, artwork, assetId:undefined,editableSaved:await saveLayers({kind:'artwork',id:artwork.id}) };
     }
     const target = data.mockupId ? (await repo.listMockups(context.userId, data.projectId)).find(m=>m.id===data.mockupId) : null;
     if (data.mockupId&&!target) throw new Error('Mockup não encontrado neste projeto.');
@@ -1426,7 +1430,35 @@ export const saveEditedCanvasAssetFn = createServerFn({ method: 'POST' })
       label: data.label,
     });
 
-    return { url: cdnUrl, artwork:undefined, assetId:undefined };
+    return { url: cdnUrl, artwork:undefined, assetId:undefined,editableSaved:target?await saveLayers({kind:'mockup',id:target.id,renderedUrl:cdnUrl}):false };
   });
 
 
+
+
+// Retrieve only the snapshot of the selected, owned saved version, never a raw storage path.
+export const loadEditedCanvasStateFn=createServerFn({method:'POST'})
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>saveCanvasSchema.pick({projectId:true,mockupId:true,artworkId:true,campaignAssetId:true}).parse(input))
+  .handler(async({data,context})=>{
+    const owner=context.userId,repo=getBrandRepository();
+    if(!(await repo.getBrandDna(owner,data.projectId)))throw new Error('Projeto de marca não encontrado.');
+    if([data.mockupId,data.artworkId,data.campaignAssetId].filter(Boolean).length!==1)throw new Error('Selecione uma peça salva.');
+    let target:CanvasSnapshotTarget;
+    if(data.campaignAssetId){
+      const {resolveReferenceAssetsServer}=await import('@/lib/branding/reference-library.server');
+      const [asset]=await resolveReferenceAssetsServer({userId:owner,projectId:data.projectId,isAdmin:false},[data.campaignAssetId]);
+      if(!asset||asset.clientUserId!==owner||asset.projectId!==data.projectId||!['social_post','reel_cover'].includes(asset.type))throw new Error('Arte não encontrada neste projeto.');
+      target={kind:'campaign',id:asset.id};
+    }else if(data.artworkId){
+      const {loadBrandArtworkServer}=await import('@/lib/branding/brand-artwork-history.server');
+      const artwork=await loadBrandArtworkServer(owner,data.projectId,data.artworkId);
+      target={kind:'artwork',id:artwork.id};
+    }else{
+      const mockup=(await repo.listMockups(owner,data.projectId)).find(m=>m.id===data.mockupId);
+      if(!mockup)throw new Error('Mockup não encontrado neste projeto.');
+      if(!mockup.aiImageUrl)return {state:null};
+      target={kind:'mockup',id:mockup.id,renderedUrl:mockup.aiImageUrl};
+    }
+    return {state:await loadCanvasSnapshot(owner,data.projectId,target)};
+  });

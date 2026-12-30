@@ -1,19 +1,23 @@
+import { SiteDraftVaultPanel } from './site-draft-vault-panel';
+import type { SiteDraftVaultRecord } from '@/lib/templates/site-draft-vault';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
-import type { SiteEditorBrand } from '@/lib/templates/imported-site-editor';
+import type { SiteDraft,SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
 import type { SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, Sparkles, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { matchSiteCatalog } from '@/lib/templates/site-catalog-match';
 import { cleanSiteBrief } from '@/lib/templates/site-brief';
-import { createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
-import { siteDraftKey } from '@/lib/templates/imported-site-editor';
+import { createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, restoreCloudCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
+import { readSiteDraft,siteDraftKey } from '@/lib/templates/imported-site-editor';
 import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
 type SiteGalleryProps = {
   segmentContext?: string;
   pageHeading?: boolean;
   editorBrand?: SiteEditorBrand;
+  ownerId?:string;
+  cloudScope?:string;
   /** In-chat mode renders the very same preview/editor inline rather than a modal. */
   inChat?: boolean;
   searchRequest?: { id: number; query: string };
@@ -22,7 +26,10 @@ type SiteGalleryProps = {
   onSelectedName?: (name: string) => void;
 };
 const CHAT_BATCH = 6;
-export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand, inChat = false, searchRequest, editRequest, onEditReply, onSelectedName }: SiteGalleryProps) {
+export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand: providedBrand, ownerId, cloudScope='account', inChat = false, searchRequest, editRequest, onEditReply, onSelectedName }: SiteGalleryProps) {
+  const editorBrand=providedBrand??(ownerId?{scope:'account:'+ownerId,name:''}:undefined);
+  const [cloudDraft,setCloudDraft]=useState<SiteDraft|undefined>();
+  const [showLegacy,setShowLegacy]=useState(false);
   const [selected, setSelected] = useState<ImportedSiteTemplate | null>(null);
   const [mobile, setMobile] = useState(false);
   const [editing, setEditing] = useState(false);
@@ -45,9 +52,15 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     if(!model)return;
     if('custom' in model){
       const project=readCustomSiteProject(params.get('projeto')||'');
-      if(!project||project.templateId!==model.id){setCustomError('Não encontrei o projeto salvo neste navegador. Crie outro site ou abra um rascunho existente.');return;}
-      setCustomProject(project);
+      if(!project||project.templateId!==model.id||(project.ownerScope!=='public'&&project.ownerScope!==editorBrand?.scope)){setCustomError('Não encontrei o projeto salvo neste navegador. Crie outro site ou abra um rascunho existente.');return;}
+      if(ownerId&&project.ownerScope==='public'){
+        // An explicit URL resume may reference an older guest draft. Copy it only with consent.
+        if(!window.confirm('Importar este rascunho antigo do navegador para sua conta?'))return;
+        const prior=readSiteDraft(model.id,{scope:customDraftScope(project.id),name:project.name});
+        setCustomProject(restoreCloudCustomSiteProject({id:project.id,brief:project.brief},model.id,prior,editorBrand!.scope));setCloudDraft(prior);
+      }else setCustomProject(project);
     }
+    try{if(ownerId&&!('custom' in model)&&!localStorage.getItem(siteDraftKey(model.id,editorBrand?.scope))&&localStorage.getItem(siteDraftKey(model.id))&&window.confirm('Importar seu rascunho antigo deste navegador para esta conta?'))setCloudDraft(readSiteDraft(model.id));}catch{/* Storage unavailable; the template can still open. */}
     const resumeAi=params.get('etapa')==='ia';
     if(resumeAi){setStartAi(true);try{setResumeAiBrief(sessionStorage.getItem('clauthor:site-ai-brief:'+model.id)||'');sessionStorage.removeItem('clauthor:site-ai-brief:'+model.id);}catch{/* use template label */}}
     setSelected(model);setEditing(true);setStartPublish(!resumeAi);
@@ -74,6 +87,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     if (!inChat || !searchRequest) return;
     customNavigation.current++;
     setSelected(null);
+    setCloudDraft(undefined);
     setCustomProject(null);
     setStartAi(false);
     setEditing(false);
@@ -119,6 +133,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const brief=cleanSiteBrief(query.trim()||segmentContext||'');
   const open = (template: ImportedSiteTemplate, startEditing = false, withAi=false) => {
     customNavigation.current++;
+    setCloudDraft(undefined);
     setCustomProject(null);
     setStartAi(withAi);
     setResumeAiBrief('');
@@ -130,10 +145,22 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   };
   const openCustom=(project:CustomSiteProject)=>{
     customNavigation.current++;
+    setCloudDraft(undefined);
     const model=customSiteTemplate(project.templateId);
     if(!model)return;
     setMobile(false);setStartAi(false);setStartPublish(false);setRevision(0);
     setCustomProject(project);setSelected(model);setEditing(true);
+  };
+  const restoreVersion=(record:SiteDraftVaultRecord)=>{
+    if(!mounted.current)return;
+    const model=IMPORTED_SITE_TEMPLATES.find(t=>t.id===record.templateId);
+    if(!model)return;
+    if(!window.confirm('Retomar esta versão? Ela substituirá o rascunho local do mesmo site, mas não apagará versões na nuvem.'))return;
+    if(record.customProject){
+      const project=restoreCloudCustomSiteProject(record.customProject,model.id,record.draft,editorBrand?.scope||'public');
+      openCustom(project);
+    }else open(model,true);
+    setCloudDraft(record.draft);
   };
   const createCustom=async()=>{
     if(customLock.current)return;
@@ -152,6 +179,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     customNavigation.current++;
     if (editRequest) onEditReply?.(editRequest.id, 'Edição interrompida ao voltar aos modelos.');
     setSelected(null);
+    setCloudDraft(undefined);
     setCustomProject(null);
     setStartAi(false);
     setEditing(false);
@@ -188,7 +216,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         </div>
       </div>
       {adaptationTarget && <p role="note" className="border-b border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-300">Base para {adaptationTarget.toLowerCase()}. Personalize os textos, imagens, ofertas e contatos antes de publicar.</p>}
-      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={customProject?.id||selected.id} template={selected} brand={selectedBrand} adaptationTarget={adaptationTarget} personalizationBrief={customProject?.brief||(startAi?(resumeAiBrief||brief||selected.label):undefined)} startAi={startAi} customProjectId={customProject?.id} startPublish={startPublish} autoSave={inChat} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
+      {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={customProject?.id||selected.id} template={selected} brand={selectedBrand} ownerId={ownerId} cloudScope={cloudScope} initialCloudDraft={cloudDraft} adaptationTarget={adaptationTarget} personalizationBrief={customProject?.brief||(startAi?(resumeAiBrief||brief||selected.label):undefined)} startAi={startAi} customProjectId={customProject?.id} startPublish={startPublish} autoSave={inChat} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
         <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
       </div>}
     </>
@@ -226,6 +254,15 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         <button type="button" disabled={customBusy} onClick={()=>void createCustom()} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"><Sparkles size={16}/>{customBusy?'Criando site…':'Criar site personalizado'}</button>
       </div>
       {customError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{customError}</p>}
+      {ownerId&&cloudScope==='account'&&<div className="rounded-lg border border-white/10 p-3">
+        <button type="button" className="text-xs font-medium text-zinc-300 underline underline-offset-4" onClick={()=>{if(showLegacy){setShowLegacy(false);return;}if(window.confirm('Mostrar rascunhos locais antigos deste navegador? Confirme que pertencem a você antes de importar.'))setShowLegacy(true);}}>{showLegacy?'Ocultar rascunhos antigos':'Importar rascunhos antigos deste navegador'}</button>
+        {showLegacy&&<div className="mt-2 space-y-1">
+          {VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>{try{return Boolean(localStorage.getItem(siteDraftKey(t.id)));}catch{return false;}}).map(t=><button type="button" key={t.id} className="block min-h-10 w-full rounded-md px-2 text-left text-xs text-white hover:bg-white/10" onClick={()=>restoreVersion({templateId:t.id,draft:readSiteDraft(t.id) as SiteDraftVaultRecord['draft']})}>Importar · {t.name}</button>)}
+          {listCustomSiteProjects().map(p=><button type="button" key={p.id} className="block min-h-10 w-full rounded-md px-2 text-left text-xs text-white hover:bg-white/10" onClick={()=>restoreVersion({templateId:p.templateId,draft:readSiteDraft(p.templateId,{scope:customDraftScope(p.id),name:p.name}) as SiteDraftVaultRecord['draft'],customProject:{id:p.id,brief:p.brief}})}>Importar · {p.name}</button>)}
+          <p className="text-xs text-zinc-400">A importação não apaga o original. Depois, use Salvar na nuvem.</p>
+        </div>}
+      </div>}
+      {ownerId&&<SiteDraftVaultPanel key={ownerId+':'+cloudScope} owner={ownerId} scope={cloudScope} onRestore={restoreVersion}/>}
       {!!customProjects.length&&<details className="rounded-xl border border-white/10 p-3"><summary className="min-h-9 cursor-pointer text-sm font-semibold text-white">Meus rascunhos personalizados ({customProjects.length})</summary><div className="space-y-1">{customProjects.map(project=><button type="button" key={project.id} onClick={()=>openCustom(project)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-zinc-200 hover:bg-white/10"><span className="min-w-0"><span className="block truncate font-semibold">{project.name}</span><span className="block truncate text-xs text-zinc-400">{project.brief}</span></span><ArrowRight size={15} className="shrink-0"/></button>)}</div></details>}
       {inChat && savedModel && <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-semibold text-white hover:border-red-400" onClick={() => { open(savedModel); setEditing(true); }}>Retomar rascunho · {savedModel.name}<Pencil size={16} className="shrink-0 text-red-300"/></button>}
       {activeMatch.kind==='adaptation' && ordered.some(template => activeMatch.templates.includes(template)) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-300"><strong className="text-white">Bases para {activeMatch.target?.toLowerCase()}</strong> · Use a estrutura dos modelos compatíveis e personalize o conteúdo do seu negócio.</p>}
