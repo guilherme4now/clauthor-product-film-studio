@@ -1,6 +1,6 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest';
 import { emptyDraft } from '@/lib/influencer-draft';
-import { applyOfficialInfluencer, brandIdentityPlanFields, brandInfluencerIdentitySchema, isAllowedInfluencerReferenceSource, isIdentityReferenceForUser, isOfficialInfluencerReference, matchesOfficialInfluencer, newBrandInfluencerCampaign, validateOfficialInfluencer } from '@/lib/branding/brand-influencer-identity';
+import { applyOfficialInfluencer, brandIdentityPlanFields, brandInfluencerIdentitySchema, isAllowedInfluencerReferenceSource, isIdentityReferenceForUser, isOfficialInfluencerReference, matchesOfficialInfluencer, newBrandInfluencerCampaign, prefillNewCampaignProduct, validateOfficialInfluencer } from '@/lib/branding/brand-influencer-identity';
 import { buildInfluencerVideoPrompt } from '@/lib/influencer-photorealism-prompt';
 
 const context = {projectId:'project-a',brandName:'Aurora',audience:'adultos',tone:'premium',visualDirection:'editorial',palette:['#ffffff']};
@@ -23,6 +23,16 @@ describe('Identidade oficial da influencer',()=>{
     expect(matchesOfficialInfluencer(next,identity)).toBe(true);
     expect(matchesOfficialInfluencer({...next,influencer:{...profile,speechStyle:'outra voz'}},identity)).toBe(false);
     expect(()=>applyOfficialInfluencer(emptyDraft({...context,projectId:'other'}),identity)).toThrow();
+  });
+  it('prefills only a new campaign with the current project photo, without changing an existing draft or confirming the product', () => {
+    const path = `owner/brand-media/project-a/product/${revision}.png`;
+    const media = {product:{id:revision,title:'Produto',storagePath:path,createdAt:'2026-01-01',previewUrl:null}};
+    const next = newBrandInfluencerCampaign(context,identity);
+    expect(prefillNewCampaignProduct(next,media)).toMatchObject({productImagePath:path, product:{confirmed:false,name:''}});
+    const prior = {...next,id:'existing',productImagePath:'owner/influencer/product-old.jpg'};
+    expect(prefillNewCampaignProduct(prior,media)).toBe(prior);
+    expect(prefillNewCampaignProduct({...next,brandProjectId:'project-b'},media).productImagePath).toBeNull();
+    expect(prefillNewCampaignProduct({...next,productImagePath:'custom.jpg'},media).productImagePath).toBe('custom.jpg');
   });
   it('enforces photo path ownership and exact project, with no traversal or mutation of old official versions',()=>{
     expect(isAllowedInfluencerReferenceSource('owner','project-a','owner/influencer/reference-123.jpg')).toBe(true);

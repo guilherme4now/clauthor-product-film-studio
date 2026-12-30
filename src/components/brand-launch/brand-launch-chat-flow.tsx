@@ -4,7 +4,7 @@ import { latestBrandMaterialUrls, type BrandArtwork } from '@/lib/branding/brand
 import { BrandVideoExample } from './brand-video-example';
 import { SavedBrandPicker } from './saved-brand-picker';
 import { BrandToolNavigation, type BrandStudioCategory } from './brand-tool-navigation';
-import type { BrandProjectMedia } from '@/lib/branding/brand-project-media';
+import { BRAND_PROJECT_MEDIA_SLOTS, type BrandProjectMedia, type BrandProjectMediaSlot } from '@/lib/branding/brand-project-media';
 import { BRAND_ENTRY_TOOLS, BRAND_ENTRY_LABELS, parseBrandEntryTool, brandEntryCategory, brandComposerContext, clearBrandEntryResume, type BrandComposerContext, type BrandComposerTool, type BrandEntryTool } from '@/lib/brand-launch/entry-intent';
 import { BrandingSegmentOptions, matchingBrandingSegmentGroups } from './branding-segment-options';
 import { BusinessSpecialtyFields } from './business-specialty-fields';
@@ -330,6 +330,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   }, []);
   const [entryTool, setEntryTool] = useState<BrandEntryTool>(() => parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool));
   const [mediaPanelOpen, setMediaPanelOpen] = useState(false);
+  const [mediaFocus, setMediaFocus] = useState<BrandProjectMediaSlot>();
   const brandMediaPanelRef = useRef<HTMLDivElement>(null);
   const [brandMedia, setBrandMedia] = useState<{ projectId: string; media: BrandProjectMedia } | null>(null);
   const [logoOnly, setLogoOnly] = useState((initialDirectBrief?.purpose ?? requestedTool) === 'logo');
@@ -452,6 +453,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setCanvasTarget(null);
       setPublishModalOpen(false);
       setMediaPanelOpen(false);
+      setMediaFocus(undefined);
       setShowOriginalBoard({});
       setInpiModalTarget(null);
     }
@@ -468,6 +470,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     runId: item.run.id, name: item.approvedName, segment: item.run.brief.segment || item.project.title,
   }] : []), [projects]);
   const currentMedia = brandMedia?.projectId === data?.project?.id ? brandMedia?.media : undefined;
+  const mediaCount = currentMedia ? BRAND_PROJECT_MEDIA_SLOTS.filter(slot => Boolean(currentMedia[slot])).length : undefined;
   const officialLogo = currentMedia?.logo;
   const officialLogoUrl = officialLogo?.previewUrl ?? undefined;
   const [campaignActivity, setCampaignActivity] = useState<'idle' | 'single' | 'batch'>('idle');
@@ -503,7 +506,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
-  const generationActive = Boolean(busyLabel || artBusy);
+  const generationActive = Boolean(busyLabel || artBusy || boardBatchProgress || applyingBoardId || generatingMaterial3DId || siteEditBusy || applyingTemplateId || regenMockupId);
   useEffect(() => {
     if (!generationActive) { setElapsedSeconds(0); return; }
     const started = Date.now();
@@ -670,11 +673,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   // Anchor cleanly at the TOP of the Brand Creation Center when a brand is ready — never jump to the bottom of the chat
   const approvedIdForScroll = data?.names.find((n) => n.approved)?.id ?? null;
+  const lastScrolledBrand = useRef<string | null>(null);
   useEffect(() => {
-    if (approvedIdForScroll && !busyLabel) {
-      studioTopRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
+    if (!approvedIdForScroll) { lastScrolledBrand.current = null; return; }
+    const scope = `${runId}:${approvedIdForScroll}`;
+    if (!busyLabel && lastScrolledBrand.current !== scope && studioTopRef.current) {
+      lastScrolledBrand.current = scope;
+      studioTopRef.current.scrollIntoView?.({ behavior: 'smooth', block: 'start' });
     }
-  }, [approvedIdForScroll, busyLabel]);
+  }, [runId, approvedIdForScroll, busyLabel]);
 
   const openSavedBrand = useCallback(async (id: string) => {
     if (projectSelectLock.current || busyLabel || artBusy || generatingMaterial3DId || siteEditBusy || applyingTemplateId || applyingBoardId || regenMockupId) return;
@@ -685,7 +692,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setRunId(id);
     setDirectName('');
     setDirectSegment('');
-    if (entryTool !== 'complete') setStudioCategory(brandEntryCategory(entryTool));
+    if (!data && entryTool !== 'complete') setStudioCategory(brandEntryCategory(entryTool));
     setData(null);
     setHistoryOpen(false);
     setBusyLabel('Carregando sua marca…');
@@ -706,7 +713,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       projectSelectLock.current = false;
       if (activeRunRef.current === id) setBusyLabel(null);
     }
-  }, [busyLabel, artBusy, generatingMaterial3DId, siteEditBusy, applyingTemplateId, applyingBoardId, regenMockupId, entryTool, refreshRun, setRunId]);
+  }, [busyLabel, artBusy, generatingMaterial3DId, siteEditBusy, applyingTemplateId, applyingBoardId, regenMockupId, entryTool, data, refreshRun, setRunId]);
 
   /** Prepare identity only; downstream assets require separate user actions. */
   const buildAllAssetsForRun = useCallback(
@@ -1479,8 +1486,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           {(projects.length > 0 || historyStatus === 'error') && (
             <button
               type="button"
+              aria-expanded={historyOpen}
               onClick={() => setHistoryOpen((v) => !v)}
-              className={`inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
+              className={`inline-flex min-h-11 items-center gap-1.5 rounded-full px-3 py-1.5 text-xs font-medium transition active:scale-[0.98] ${
                 historyOpen
                   ? 'bg-white text-[#0A0A0C]'
                   : 'bg-white/[0.05] text-white/75 ring-1 ring-white/[0.08] hover:bg-white/[0.1] hover:text-white'
@@ -1492,7 +1500,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           )}
           {runId && (
             <button
-              disabled={Boolean(busyLabel)}
+              disabled={generationActive}
               type="button"
               onClick={() => {
                 clearBrandEntryResume(ownerId);
@@ -2186,7 +2194,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           <Sparkles size={11} /> Editor Visual
                         </button>
                       )}
-                      {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => setMediaPanelOpen(open => !open)} className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10">Minha marca</button>}
+                      {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => { setMediaFocus(undefined); setMediaPanelOpen(open => !open); }} className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10" >Minha marca{mediaCount !== undefined && <span className="ml-1.5 text-white/60">· {mediaCount}/3 arquivos</span>}</button>}
                       <button
                         type="button"
                         onClick={() => openWorkspace('overview', 'list')}
@@ -2212,7 +2220,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
                 {data.project && <div ref={brandMediaPanelRef} hidden={!mediaPanelOpen}>
                   <Suspense fallback={<BrandToolLoading />}>
-                    <BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} />
+                    <BrandProjectMediaPanel key={data.project.id} projectId={data.project.id} focusSlot={mediaFocus} onMediaChange={media => setBrandMedia({ projectId: data.project!.id, media })} />
                   </Suspense>
                 </div>}
 
@@ -2920,7 +2928,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   <section className="min-w-0 space-y-3" aria-label="Estúdio de vídeo publicitário">
                     <BrandVideoExample kind="commercial" />
                     <Suspense fallback={<BrandToolLoading />}>
-                      <BrandCommercialStudio key={data.project.id} embedded brandContext={{ projectId: data.project.id, productPreviewUrl: currentMedia?.product?.previewUrl ?? undefined, onManageMedia: () => { setMediaPanelOpen(true); requestAnimationFrame(() => brandMediaPanelRef.current?.scrollIntoView({ block: 'start' })); } }} externalPrompt={commercialDirection} />
+                      <BrandCommercialStudio key={data.project.id} embedded brandContext={{ projectId: data.project.id, productPreviewUrl: currentMedia?.product?.previewUrl ?? undefined, onManageMedia: () => { setMediaFocus('product'); setMediaPanelOpen(true); requestAnimationFrame(() => brandMediaPanelRef.current?.scrollIntoView({ block: 'start' })); } }} externalPrompt={commercialDirection} />
                     </Suspense>
                   </section>
                 )}
@@ -3573,10 +3581,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 )}
 
                 {/* Connected Ecosystem Cross-Sell & Affordable Upgrades */}
-                <EcosystemCrossSellCard
-                  brandName={data.brandDna?.name || approved.name}
-                  subdomain={data.website?.subdomain}
-                />
+                <details className="rounded-xl border border-white/10 px-3">
+                  <summary className="min-h-11 cursor-pointer py-3 text-sm font-medium text-white/70">Próximos módulos do ecossistema</summary>
+                  <EcosystemCrossSellCard brandName={data.brandDna?.name || approved.name} subdomain={data.website?.subdomain} />
+                </details>
 
                 {canvasTarget && (
                   <Suspense fallback={<BrandToolLoading />}>
@@ -3657,7 +3665,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           busyLabel ??
           (boardBatchProgress
             ? `Aplicando sua marca nas pranchas 3D (${boardBatchProgress.done + 1}/${boardBatchProgress.total})…`
-            : generatingMaterial3DId
+            : applyingBoardId
+              ? 'Personalizando prancha de mockup…'
+              : generatingMaterial3DId
               ? 'Gerando material gráfico 3D com a sua marca…'
               : artBusy
                 ? 'Gerando arte digital com a identidade da sua marca…'

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { isProjectMediaPath, type BrandProjectMedia } from './brand-project-media';
 import type { BrandInfluencerContext, InfluencerAnswers, InfluencerDraft } from '@/lib/influencer-draft';
 
 export const brandProjectIdSchema = z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/);
@@ -58,6 +59,16 @@ export function newBrandInfluencerCampaign(context: BrandInfluencerContext, iden
     product: { name:'', description:'', price:'', targetAudience:context.audience, differentiators:'', provableBenefits:'', salesLink:'', callToAction:'', confirmed:false },
     influencer: { ...identity.profile }, productImagePath: null, referenceImagePath: identity.referencePath,
   };
+}
+
+/** Attach the current authorized brand photo to a new campaign only.
+ * Existing drafts and videos keep their exact saved reference. */
+export function prefillNewCampaignProduct(draft: InfluencerDraft, media: BrandProjectMedia): InfluencerDraft {
+  const path = media.product?.storagePath;
+  if (draft.id || draft.currentStep !== 1 || draft.productImagePath || !draft.brandProjectId || !path) return draft;
+  const owner = path.split('/')[0];
+  if (!isProjectMediaPath(owner, draft.brandProjectId, 'product', path)) return draft;
+  return { ...draft, productImagePath: path };
 }
 
 export function isOfficialInfluencerReference(path: string): boolean {
