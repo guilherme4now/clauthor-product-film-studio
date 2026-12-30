@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
+import { VideoQualityReview } from '@/components/shared/video-quality-review';
 import {
   AlertTriangle,
   BookOpen,
@@ -132,6 +133,7 @@ export function AdVideoStudio({
   const runCreatePreset = useServerFn(createCustomAdPreset);
 
   const imageInputRef = useRef<HTMLInputElement | null>(null);
+  const completedVideoRef = useRef<HTMLVideoElement | null>(null);
   const lastExternalPromptId = useRef<number>(0);
   const lastExternalImageBatchId = useRef<number>(0);
 
@@ -1001,6 +1003,7 @@ export function AdVideoStudio({
               {hasCompletedVideo && activeProject.videoJob.videoSignedUrl ? (
                 <>
                   <video
+                    ref={completedVideoRef}
                     src={activeProject.videoJob.videoSignedUrl}
                     controls
                     playsInline
@@ -1008,7 +1011,7 @@ export function AdVideoStudio({
                   />
                   <div className="vc-theater-bar">
                     <span className="vc-theater-meta">
-                      <CheckCircle2 size={13} /> Vídeo pronto
+                      <CheckCircle2 size={13} /> Vídeo renderizado
                     </span>
                     <a
                       href={activeProject.videoJob.videoSignedUrl}
@@ -1018,6 +1021,9 @@ export function AdVideoStudio({
                       <Download size={13} /> Baixar MP4
                     </a>
                   </div>
+                  {simpleCommercial && <div className="p-3">
+                    <VideoQualityReview key={activeProject.videoJob.jobId ?? activeProject.id} source={activeProject.videoJob.videoSignedUrl} player={completedVideoRef} expectedSeconds={8} expectedRatio={9 / 16} />
+                  </div>}
                 </>
               ) : isRendering ? (
                 <div className="vc-theater-rendering">
@@ -1214,7 +1220,7 @@ export function AdVideoStudio({
                   aria-expanded={detailsOpen}
                 >
                   <span>
-                    Detalhes técnicos · QA {editBriefing.quality.score}%
+                    Detalhes técnicos · Revisão do briefing {editBriefing.quality.score}%
                     {activeProject.sourcesUsed.length > 0 ? ` · ${activeProject.sourcesUsed.length} fonte(s)` : ''}
                   </span>
                   <ChevronDown size={12} className={detailsOpen ? 'is-rotated' : ''} />
