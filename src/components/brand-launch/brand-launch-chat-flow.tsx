@@ -258,11 +258,12 @@ type BrandLaunchChatFlowProps = {
   requestedTool?: string | null;
   pickExistingBrand?: boolean;
   onExistingBrandPicked?: () => void;
-  externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' };
+  externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' | 'commercial'; scopeRunId?: string };
   onClose?: () => void;
   onChatReply?: (message: string) => void;
   onPromptConsumed?: (id: number) => void;
   onComposerContextChange?: (context: BrandComposerContext) => void;
+  onActiveBusinessChange?: (business: { projectId: string; runId: string; name: string } | null) => void;
   influencerEnabled?: boolean;
   onCreditsChange?: (credits: number) => void;
   initialDirectBrief?: { name: string; segment: string; purpose: string } | null;
@@ -274,7 +275,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, onActiveBusinessChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -503,6 +504,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     onComposerContextChange?.(composerContext);
   }, [onComposerContextChange, composerContext]);
 
+
+  const activeBusinessName = projectScope && data?.names.find(name => name.approved)?.name;
+  const activeBusinessId = activeBusinessName ? projectScope : undefined;
+  useEffect(() => {
+    onActiveBusinessChange?.(activeBusinessId && runId && activeBusinessName
+      ? { projectId: activeBusinessId, runId, name: activeBusinessName } : null);
+  }, [onActiveBusinessChange, activeBusinessId, runId, activeBusinessName]);
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
@@ -1110,6 +1118,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       const brief = same ? data?.run.brief.brief : undefined;
       const result = await researchBrand({ data: {
         webSearch: true,
+        brandProjectId: same && data?.project ? data.project.id : undefined,
+        expectedOwnerId: ownerId,
         message: ('Pesquise concorrentes reais na internet. Considere somente o negócio solicitado e o contexto abaixo; não confunda com outra marca ou kit salvo. Identifique fontes e links verificados, deixe claras lacunas de segmento/localização e não invente resultados. Não faça afirmações sobre registro de marca ou domínio.\nMarca: ' + (target || activeName || 'não informada') + '\nBriefing: ' + (brief || 'não informado') + '\nPedido: ' + text).slice(0, 6000),
       } });
       if (result.ok && result.usedWebSearch && result.sources?.length) reply(result.reply);
@@ -1120,7 +1130,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       chatLock.current = false;
       setChatBusy(false);
     }
-  }, [busyLabel, data, researchBrand, reply]);
+  }, [busyLabel, data, researchBrand, reply, ownerId]);
 
   const submitPromptText = useCallback(
     async (rawText: string, mode?: 'logo' | 'influencer') => {
@@ -1231,16 +1241,34 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     [busyLabel, lookupPending, data, runId, studioCategory, advancedMode, entryTool, startMode, directName, directSegment, lookupBrand, reply, openBrandAction, prepareNamingFromChat],
   );
 
+  const scopedPromptAttempt = useRef<number | null>(null);
   useEffect(() => {
     if (!draftReady || !externalPrompt || externalPrompt.id <= lastExternalPromptId.current || !externalPrompt.text.trim() || busyLabel || chatBusy) return;
+    if (externalPrompt.scopeRunId && data?.run.id !== externalPrompt.scopeRunId) {
+      if (scopedPromptAttempt.current !== externalPrompt.id) {
+        scopedPromptAttempt.current = externalPrompt.id;
+        void openSavedBrand(externalPrompt.scopeRunId);
+        return;
+      }
+      lastExternalPromptId.current = externalPrompt.id;
+      onPromptConsumed?.(externalPrompt.id);
+      reply('Não foi possível recuperar a marca selecionada. Nenhuma criação foi iniciada.');
+      return;
+    }
     lastExternalPromptId.current = externalPrompt.id;
     onPromptConsumed?.(externalPrompt.id);
+    if (externalPrompt.mode === 'commercial' && data?.project) {
+      setAdvancedMode(false);
+      selectStudioCategory('commercial');
+      setCommercialDirection({ id: externalPrompt.id, text: externalPrompt.text });
+      return;
+    }
     if (studioCategory === 'commercial' && data?.project && !advancedMode) {
       setCommercialDirection({ id: externalPrompt.id, text: externalPrompt.text });
       return;
     }
-    void submitPromptText(externalPrompt.text, externalPrompt.mode);
-  }, [draftReady, externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy, studioCategory, data?.project, advancedMode]);
+    void submitPromptText(externalPrompt.text, externalPrompt.mode === 'commercial' ? undefined : externalPrompt.mode);
+  }, [draftReady, externalPrompt, submitPromptText, onPromptConsumed, busyLabel, chatBusy, studioCategory, data?.project, data?.run.id, advancedMode, openSavedBrand, reply, selectStudioCategory]);
 
   const chatCommandPanel = (chatPlan || chatBusy || chatReply || lookupPending) && (
     <div className="space-y-3 rounded-2xl border border-white/10 bg-white/[0.04] p-3 text-sm" aria-label="Assistente da marca">

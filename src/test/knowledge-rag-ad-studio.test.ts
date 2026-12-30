@@ -111,6 +111,33 @@ describe('Biblioteca de Conhecimento — RAG Engine', () => {
     expect(canAccessDocument(agentDoc, { userId: 'user-a', agentId: 'squad-juridico' })).toBe(false);
   });
 
+  it('fails closed when brand, project or agent scope is missing', () => {
+    expect(canAccessDocument(makeDoc({ permissions: { visibility: 'brand', brandId: 'brand-a' } }), { userId: 'user-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc({ permissions: { visibility: 'project', projectId: 'project-a' } }), { userId: 'user-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc({ permissions: { visibility: 'agents', allowedAgents: ['general-chat'] } }), { userId: 'user-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc({ permissions: { visibility: 'brand' } }), { userId: 'user-a', brandId: 'brand-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc({ brandId: 'brand-b' }), { userId: 'user-a', strictScope: true, brandId: 'brand-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc({ projectId: 'project-b' }), { userId: 'user-a', strictScope: true, projectId: 'project-a' })).toBe(false);
+    expect(canAccessDocument(makeDoc(), { userId: 'user-a', strictScope: true, projectId: 'project-a' })).toBe(true);
+  });
+
+  it('retrieves only the selected project and shared unscoped documents in strict chat mode', () => {
+    const documents = [
+      makeDoc({id:'a', title:'Café próprio', projectId:'a', extractedText:'Café preço oito reais'}),
+      makeDoc({id:'b', title:'Café outra empresa', projectId:'b', extractedText:'Café preço vinte reais'}),
+      makeDoc({id:'shared', title:'Manual geral', extractedText:'Café sempre fresco'}),
+    ];
+    const chunks = documents.flatMap(doc => chunkDocumentText({
+      documentId:doc.id, documentTitle:doc.title, categoryId:doc.categoryId, projectId:doc.projectId,
+      text:doc.extractedText, updatedAt:doc.updatedAt,
+    }));
+    const store: KnowledgeStore = {version:1,customCategories:[],documents,chunks,products:[],brands:[],history:[]};
+    const result = retrieveKnowledgeFromStore(store,{userId:'user-a',query:'Café preço',projectId:'a',strictScope:true});
+    expect(result.sources.map(source=>source.documentId)).toContain('a');
+    expect(result.sources.map(source=>source.documentId)).not.toContain('b');
+    expect(result.compiledContext).not.toContain('vinte reais');
+  });
+
   it('returns anti-hallucination message when no matching knowledge exists', () => {
     const emptyStore: KnowledgeStore = {
       version: 1,

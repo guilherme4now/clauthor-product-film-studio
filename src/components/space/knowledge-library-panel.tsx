@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
+import { listBrandProjectsFn } from '@/lib/brand-launch/brand-launch.functions';
 import {
   Archive,
   BookOpen,
@@ -113,6 +114,7 @@ export function KnowledgeLibraryPanel({
   const runSaveProduct = useServerFn(saveKnowledgeProduct);
   const runDeleteProduct = useServerFn(deleteKnowledgeProduct);
   const runSaveBrand = useServerFn(saveKnowledgeBrand);
+  const listBrandProjects = useServerFn(listBrandProjectsFn);
   const runDeleteBrand = useServerFn(deleteKnowledgeBrand);
   const runAddCategory = useServerFn(addCustomKnowledgeCategory);
   const runRagQuery = useServerFn(queryKnowledgeBase);
@@ -190,6 +192,16 @@ export function KnowledgeLibraryPanel({
   // Brand form (essential fields first; advanced fields collapsed)
   const [editingBrandId, setEditingBrandId] = useState<string | null>(null);
   const [brandName, setBrandName] = useState('');
+  const [brandProjectId, setBrandProjectId] = useState('');
+  const [brandProjects, setBrandProjects] = useState<Array<{ id: string; name: string }>>([]);
+  const [brandProjectsError, setBrandProjectsError] = useState(false);
+  useEffect(() => {
+    let active = true;
+    void listBrandProjects().then(result => {
+      if (active) setBrandProjects(result.items.flatMap(({ project, approvedName }) => approvedName ? [{ id: project.id, name: approvedName }] : []));
+    }).catch(() => { if (active) setBrandProjectsError(true); });
+    return () => { active = false; };
+  }, [listBrandProjects]);
   const [brandSlogan, setBrandSlogan] = useState('');
   const [brandPositioning, setBrandPositioning] = useState('');
   const [brandTone, setBrandTone] = useState('');
@@ -443,6 +455,7 @@ export function KnowledgeLibraryPanel({
   const resetBrandForm = () => {
     setEditingBrandId(null);
     setBrandName('');
+    setBrandProjectId('');
     setBrandSlogan('');
     setBrandPositioning('');
     setBrandTone('');
@@ -464,6 +477,7 @@ export function KnowledgeLibraryPanel({
   const startEditBrand = (b: KnowledgeBrand) => {
     setEditingBrandId(b.id);
     setBrandName(b.name);
+    setBrandProjectId(b.brandProjectId ?? '');
     setBrandSlogan(b.slogan);
     setBrandPositioning(b.positioning);
     setBrandTone(b.toneOfVoice);
@@ -633,6 +647,7 @@ export function KnowledgeLibraryPanel({
         data: {
           id: editingBrandId ?? undefined,
           name: brandName.trim(),
+          brandProjectId: brandProjectId || null,
           slogan: brandSlogan.trim(),
           positioning: brandPositioning.trim(),
           toneOfVoice: brandTone.trim(),
@@ -1597,6 +1612,15 @@ export function KnowledgeLibraryPanel({
                     <input value={brandSlogan} onChange={(e) => setBrandSlogan(e.target.value)} />
                   </label>
                 </div>
+                <label className="adv-field">
+                  <span>Vincular ao Brand Studio</span>
+                  <select value={brandProjectId} onChange={event => setBrandProjectId(event.target.value)}>
+                    <option value="">Sem vínculo</option>
+                    {brandProjects.map(project => <option key={project.id} value={project.id}>{project.name}</option>)}
+                    {brandProjectId && !brandProjects.some(project => project.id === brandProjectId) && <option value={brandProjectId}>Projeto vinculado</option>}
+                  </select>
+                  <small>{brandProjectsError ? 'Não foi possível carregar projetos agora; o vínculo atual foi mantido.' : 'Documentos e produtos desta marca ficam disponíveis no chat quando o projeto correspondente está selecionado.'}</small>
+                </label>
                 <div className="adv-input-row">
                   <label className="adv-field">
                     <span>Tom de voz</span>

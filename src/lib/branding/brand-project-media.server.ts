@@ -23,6 +23,11 @@ async function readSlot(user:string,project:string,slot:BrandProjectMediaSlot) {
   if(!isProjectMediaPath(user,project,slot,item.storagePath)) throw new Error('Arquivo da marca inválido.');
   return item;
 }
+/** Availability only: do not create signed URLs or download binary assets for text chat. */
+export async function listBrandProjectMediaSlots(user:string,project:string): Promise<BrandProjectMediaSlot[]> {
+  const entries = await Promise.all(BRAND_PROJECT_MEDIA_SLOTS.map(async slot => (await readSlot(user,project,slot)) ? slot : null));
+  return entries.filter((slot): slot is BrandProjectMediaSlot => slot !== null);
+}
 export async function loadBrandProjectMediaServer(user:string,project:string): Promise<BrandProjectMedia> {
   const entries=await Promise.all(BRAND_PROJECT_MEDIA_SLOTS.map(async slot=>{
     const item=await readSlot(user,project,slot);

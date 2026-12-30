@@ -724,6 +724,14 @@ export class ClauThorKnowledgeService {
     const now = nowIso();
     const existing = input.id ? store.brands.find((b) => b.id === input.id && b.userId === userId) : null;
     const id = existing?.id ?? crypto.randomUUID();
+    const brandProjectId = input.brandProjectId === undefined ? existing?.brandProjectId ?? null : input.brandProjectId;
+    if (brandProjectId) {
+      const { getServerBrandRepository } = await import('@/lib/brand-launch/supabase-repository.server');
+      const project = await getServerBrandRepository().getProject(userId, brandProjectId);
+      if (!project || project.userId !== userId) throw new Error('Projeto do Brand Studio não encontrado.');
+      if (store.brands.some(b => b.userId === userId && b.id !== id && b.brandProjectId === brandProjectId))
+        throw new Error('Este projeto já está vinculado a outra marca na Biblioteca.');
+    }
 
     let logoPath = input.logoPath ?? existing?.logoPath ?? null;
     if (input.logoUpload?.base64) {
@@ -738,6 +746,7 @@ export class ClauThorKnowledgeService {
     const brand: KnowledgeBrand = {
       id,
       userId,
+      brandProjectId,
       name: input.name.trim(),
       logoPath,
       logoUrl: input.logoUrl ?? existing?.logoUrl ?? null,
@@ -816,28 +825,36 @@ export class ClauThorKnowledgeService {
       agentId?: string | null;
       topK?: number;
       recordUsage?: boolean;
+      strictScope?: boolean;
+      useEmbeddings?: boolean;
     },
   ): Promise<KnowledgeRetrievalResult> {
     const store = await this.loadStore(userId);
     let queryEmbedding: number[] | undefined;
 
-    if (params.query.trim() && store.chunks.some((c) => c.embedding && c.embedding.length > 0)) {
+    if (params.useEmbeddings !== false && params.query.trim() && store.chunks.some((c) => c.embedding && c.embedding.length > 0)) {
       const emb = await embeddingProvider.embedTexts([params.query.trim()]);
       if (emb.ok && emb.vectors[0]?.length) {
         queryEmbedding = emb.vectors[0];
       }
     }
 
+    // A Brand Studio project links to a library record only by an explicit saved association.
+    const linked = params.projectId && params.strictScope
+      ? store.brands.filter(b => b.userId === userId && b.brandProjectId === params.projectId)
+      : [];
+    const effectiveBrandId = params.brandId ?? (linked.length === 1 ? linked[0].id : undefined);
     const result = retrieveKnowledgeFromStore(store, {
       userId,
       query: params.query,
       queryEmbedding,
-      brandId: params.brandId,
+      brandId: effectiveBrandId,
       productId: params.productId,
       projectId: params.projectId,
       categoryId: params.categoryId,
       agentId: params.agentId,
       topK: params.topK ?? 6,
+      strictScope: params.strictScope,
     });
 
     if (params.recordUsage !== false) {

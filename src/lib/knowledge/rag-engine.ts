@@ -137,6 +137,7 @@ export function canAccessDocument(
     agentId?: string | null;
     categoryId?: KnowledgeCategoryId | null;
     includeArchived?: boolean;
+    strictScope?: boolean;
   },
 ): boolean {
   if (doc.userId !== scope.userId) return false;
@@ -144,21 +145,14 @@ export function canAccessDocument(
   if (scope.categoryId && doc.categoryId !== scope.categoryId) return false;
 
   const perm = doc.permissions;
-  if (perm.visibility === 'brand' && perm.brandId && scope.brandId && perm.brandId !== scope.brandId) {
-    return false;
-  }
-  if (perm.visibility === 'project' && perm.projectId && scope.projectId && perm.projectId !== scope.projectId) {
-    return false;
-  }
-  if (
-    perm.visibility === 'agents' &&
-    perm.allowedAgents &&
-    perm.allowedAgents.length > 0 &&
-    scope.agentId &&
-    !perm.allowedAgents.includes(scope.agentId)
-  ) {
-    return false;
-  }
+  // Restrictions fail closed when the caller has not established the required scope.
+  if (perm.visibility === 'brand' && (!perm.brandId || perm.brandId !== scope.brandId)) return false;
+  if (perm.visibility === 'project' && (!perm.projectId || perm.projectId !== scope.projectId)) return false;
+  if (perm.visibility === 'agents' && (!scope.agentId || !perm.allowedAgents?.includes(scope.agentId))) return false;
+  // In a brand-aware workflow, association itself also limits retrieval: a document
+  // assigned to a different business cannot become context merely by matching text.
+  if (doc.brandId && (scope.strictScope || scope.brandId) && doc.brandId !== scope.brandId) return false;
+  if (doc.projectId && (scope.strictScope || scope.projectId) && doc.projectId !== scope.projectId) return false;
   return true;
 }
 
@@ -197,21 +191,27 @@ export function retrieveKnowledgeFromStore(
     categoryId?: KnowledgeCategoryId | null;
     agentId?: string | null;
     topK?: number;
+    strictScope?: boolean;
   },
 ): KnowledgeRetrievalResult {
   const topK = params.topK ?? 6;
   const queryNorm = normalizeText(params.query);
   const queryTerms = extractKeywords(params.query, 18);
 
-  const matchedBrand: KnowledgeBrand | null =
-    (params.brandId ? store.brands.find((b) => b.id === params.brandId && b.userId === params.userId) : null) ??
-    store.brands.find((b) => b.userId === params.userId && queryNorm.includes(normalizeText(b.name))) ??
-    (store.brands.length === 1 && store.brands[0].userId === params.userId ? store.brands[0] : null);
+  const ownBrands = store.brands.filter(b => b.userId === params.userId);
+  const matchedBrand: KnowledgeBrand | null = params.brandId
+    ? ownBrands.find(b => b.id === params.brandId) ?? null
+    : params.strictScope ? null
+      : ownBrands.find(b => Boolean(normalizeText(b.name)) && queryNorm.includes(normalizeText(b.name)))
+        ?? (ownBrands.length === 1 ? ownBrands[0] : null);
 
-  const matchedProduct: KnowledgeProduct | null =
-    (params.productId ? store.products.find((p) => p.id === params.productId && p.userId === params.userId) : null) ??
-    store.products.find((p) => p.userId === params.userId && queryNorm.includes(normalizeText(p.name))) ??
-    null;
+  const effectiveBrandId = params.brandId ?? matchedBrand?.id ?? null;
+  const ownProducts = store.products.filter(p => p.userId === params.userId &&
+    (params.strictScope && params.projectId ? Boolean(effectiveBrandId && p.brandId === effectiveBrandId) :
+      (!p.brandId || (!(params.strictScope || effectiveBrandId)) || p.brandId === effectiveBrandId)));
+  const matchedProduct: KnowledgeProduct | null = params.productId
+    ? ownProducts.find(p => p.id === params.productId) ?? null
+    : ownProducts.find(p => Boolean(normalizeText(p.name)) && queryNorm.includes(normalizeText(p.name))) ?? null;
 
   const accessibleDocs = new Map<string, KnowledgeDocument>();
   for (const doc of store.documents) {
@@ -222,6 +222,7 @@ export function retrieveKnowledgeFromStore(
         projectId: params.projectId ?? null,
         agentId: params.agentId ?? null,
         categoryId: params.categoryId ?? null,
+        strictScope: params.strictScope,
       })
     ) {
       accessibleDocs.set(doc.id, doc);

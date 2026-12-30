@@ -81,6 +81,25 @@ describe("Clauthor Unified Onboarding & Conversion Flows", () => {
     expect(hydrateOnboardingFromCloud({ clauthor_continuity: old }).conversation).toEqual([]);
   });
 
+  it("keeps the active conversation scoped to its authenticated owner", () => {
+    hydrateOnboardingFromCloud({}, "alice");
+    syncUnifiedConversation([{id:"alice-message",role:"user",text:"Private Alice"}], "alice");
+    const remote = {...buildCloudContinuityPayload(), conversation:[{id:"bob-message",role:"user" as const,text:"Private Bob"}]};
+    const switched = hydrateOnboardingFromCloud({clauthor_continuity:remote}, "bob");
+    expect(switched.conversation.map(m=>m.text)).toEqual(["Private Bob"]);
+    expect(loadOnboardingSession().conversationOwnerId).toBe("bob");
+    expect(hydrateOnboardingFromCloud({}, "charlie").conversation).toEqual([]);
+  });
+
+  it("backs up unverified legacy chats without exposing them to the signed-in account", () => {
+    appendUnifiedConversation("user", "Legacy transcript");
+    const session = hydrateOnboardingFromCloud({}, "new-account");
+    expect(session.conversation).toEqual([]);
+    const key = Object.keys(localStorage).find(k=>k.startsWith("clauthor:chat:legacy-unassigned:"));
+    expect(key).toBeDefined();
+    expect(localStorage.getItem(key!)).toContain("Legacy transcript");
+  });
+
   it("Flow A: preserves selected plan and auto-starts guided tour only on first site visit", () => {
     saveSitePlanSelection({ planId: "scale", billing: "annual", planName: "Profissional" });
     const session = loadOnboardingSession();

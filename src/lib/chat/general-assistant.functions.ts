@@ -3,12 +3,14 @@ import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { generalChatRequestSchema } from './general-assistant';
 import { runGeneralChatAssistantServer } from './general-assistant.server';
+import { resolveBusinessChatMemory } from './business-context.server';
 
 /** Signed-in only: executes universal ChatGPT/Manus deliverables with atomic token quota & per-user rate guard. */
 export const runGeneralChatAssistant = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => generalChatRequestSchema.parse(input))
   .handler(async ({ data, context }) => {
+    if (data.expectedOwnerId && data.expectedOwnerId !== context.userId) return { ok: false as const, error: 'A conta mudou. Abra a conversa novamente.' };
     const quota = await acquireAiQuota(context.userId, 'general_chat');
     if (!quota.ok) return { ok: false as const, error: quota.message };
     try {
@@ -29,18 +31,8 @@ export const runGeneralChatAssistant = createServerFn({ method: 'POST' })
         for (let i = 0; i < bytes.length; i += 8192) binary += String.fromCharCode(...bytes.subarray(i, i + 8192));
         images.push({ mimeType, data: btoa(binary) });
       }
-      const { data: savedKit } = await context.supabase.from('reels_brand_kits')
-        .select('brand_name, instagram_handle, default_cta, colors')
-        .eq('user_id', context.userId).maybeSingle();
-      const colors = savedKit?.colors;
-      const primary = colors && typeof colors === 'object' && !Array.isArray(colors) ? colors.primary : undefined;
-      const brandContext = savedKit ? {
-        brandName: savedKit.brand_name || undefined,
-        instagramHandle: savedKit.instagram_handle || undefined,
-        defaultCta: savedKit.default_cta || undefined,
-        primaryColor: typeof primary === 'string' && /^#[0-9a-fA-F]{6}$/.test(primary) ? primary : undefined,
-      } : undefined;
-      const res = await runGeneralChatAssistantServer({ ...data, brandContext }, images);
+      const memory = await resolveBusinessChatMemory(context.userId, data.message, data.brandProjectId);
+      const res = await runGeneralChatAssistantServer({ ...data, brandContext: memory.brandContext }, images, memory);
       if (res.ok) {
         const estimatedTokens = Math.ceil((data.message.length + res.reply.length) / 3.5);
         await settleAiQuota(quota.reservation, estimatedTokens);

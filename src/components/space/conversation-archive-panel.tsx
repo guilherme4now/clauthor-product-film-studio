@@ -2,7 +2,8 @@ import { ArrowRight, MessageSquare, Clock } from 'lucide-react';
 import { conversationTitle, sameConversation, type ArchivedConversation } from '@/lib/chat/conversation-archive';
 import type { WorkspaceConversationMessage } from '@/lib/workspace-conversation';
 
-export function ConversationArchivePanel({ active, archives, search, onResume, onContinue }: {
+export function ConversationArchivePanel({ active, archives, search, onResume, onContinue, cloudStatus }: {
+  cloudStatus?: 'loading' | 'ready' | 'error';
   active: WorkspaceConversationMessage[];
   archives: ArchivedConversation[];
   search: string;
@@ -16,7 +17,7 @@ export function ConversationArchivePanel({ active, archives, search, onResume, o
   return <section className="mb-5 space-y-3 rounded-2xl border p-4 sm:p-5" aria-label="Suas conversas no chat">
     <div>
       <h2 className="text-base font-semibold">Suas conversas no chat</h2>
-      <p className="mt-1 text-xs text-muted-foreground">Até 30 conversas recentes neste dispositivo, com as últimas 40 mensagens de cada conversa.</p>
+      <p className="mt-1 text-xs text-muted-foreground">{cloudStatus === 'ready' ? 'Histórico recente sincronizado com a nuvem, com até 40 mensagens por conversa.' : cloudStatus === 'loading' ? 'Sincronizando conversas com a nuvem…' : cloudStatus === 'error' ? 'Não foi possível sincronizar agora. As conversas salvas neste dispositivo continuam disponíveis.' : 'Até 30 conversas recentes neste dispositivo, com as últimas 40 mensagens de cada conversa.'}</p>
     </div>
     {showActive && <button type="button" onClick={onContinue} className="flex min-h-12 w-full items-center gap-3 rounded-xl border p-3 text-left hover:bg-muted/40">
       <MessageSquare size={18} className="shrink-0" aria-hidden="true" />

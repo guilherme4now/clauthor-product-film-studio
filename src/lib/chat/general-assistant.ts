@@ -13,6 +13,8 @@ export const generalChatAttachmentSchema = z.object({
 export const generalChatRequestSchema = z.object({
   message: z.string().min(1).max(6000),
   history: z.array(generalChatHistoryItemSchema).max(16).optional(),
+  brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  expectedOwnerId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   brandContext: z
     .object({
       brandName: z.string().max(120).optional(),

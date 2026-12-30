@@ -161,6 +161,8 @@ export type KnowledgeProduct = {
 
 export type KnowledgeBrand = {
   id: string;
+  /** Explicit owner-verified link to the Brand Studio project, not a name match. */
+  brandProjectId?: string | null;
   userId: string;
   name: string;
   logoPath?: string | null;

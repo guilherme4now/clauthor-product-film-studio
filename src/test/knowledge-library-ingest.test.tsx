@@ -4,6 +4,7 @@ import { KnowledgeLibraryPanel } from '@/components/space/knowledge-library-pane
 import { DEFAULT_KNOWLEDGE_CATEGORIES } from '@/lib/knowledge/types';
 const mocks = vi.hoisted(() => ({ workspace: vi.fn(), ingest: vi.fn(), unused: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
+vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({ listBrandProjectsFn: async () => ({ items: [] }) }));
 vi.mock('@/lib/knowledge/knowledge.functions', () => ({
   getKnowledgeWorkspace: mocks.workspace, ingestKnowledgeDocument: mocks.ingest,
   addCustomKnowledgeCategory: mocks.unused, deleteKnowledgeBrand: mocks.unused, deleteKnowledgeDocument: mocks.unused,

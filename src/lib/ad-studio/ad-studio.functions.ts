@@ -65,8 +65,22 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       .parse(input),
   )
   .handler(async ({ context, data }) => {
+    let brandProjectContext: string | undefined;
     if (data.brandProjectId) {
-      if (!await getServerBrandRepository().getProject(context.userId, data.brandProjectId)) throw new Error('Projeto de marca não encontrado.');
+      const repo = getServerBrandRepository();
+      const project = await repo.getProject(context.userId, data.brandProjectId);
+      if (!project || project.userId !== context.userId) throw new Error('Projeto de marca não encontrado.');
+      const dna = await repo.getBrandDna(context.userId, data.brandProjectId);
+      if (dna) brandProjectContext = JSON.stringify({
+        marca: dna.brandName || dna.name,
+        segmento: dna.segment || dna.category,
+        publico: dna.audience,
+        tom: dna.toneOfVoice,
+        posicionamento: dna.positioning,
+        direcaoVisual: dna.visualDirection,
+        paleta: dna.colorPalette.map(color => color.hex),
+        regras: dna.usageRules,
+      }).slice(0, 3500);
       const media = await loadBrandProjectMediaData(context.userId, data.brandProjectId, ['product']);
       if (!media.product) throw new Error('Cadastre a foto do produto em Minha marca antes de criar seu vídeo.');
       const mimeType = media.product.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
@@ -94,7 +108,7 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       throw new Error(quota.message);
     }
     try {
-      const result = await clauthorAdCreativeService.generateBriefing(context.userId, data);
+      const result = await clauthorAdCreativeService.generateBriefing(context.userId, { ...data, brandProjectContext });
       await settleAiQuota(quota.reservation, 2200);
       return result;
     } catch (err) {

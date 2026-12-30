@@ -20,8 +20,9 @@ import {
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
 import { appendConversationMessage } from '@/lib/workspace-conversation';
-import { archiveConversation, readConversationArchive, sameConversation, type ArchivedConversation } from '@/lib/chat/conversation-archive';
+import { archiveConversation, readConversationArchive, sameConversation, mergeConversationArchives, type ArchivedConversation } from '@/lib/chat/conversation-archive';
 import { ConversationArchivePanel } from '@/components/space/conversation-archive-panel';
+import { listCloudConversationArchive, saveCloudConversationArchive } from '@/lib/chat/cloud-conversation-archive.functions';
 import { parseConversationalEdit } from '@/lib/reels/reels-commands';
 import { REELS_AGENTS } from '@/lib/reels/reels-types';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
@@ -122,13 +123,13 @@ import {
 } from '@/lib/studio/album-selection-store';
 import { GoogleMcpPanel } from '@/components/connectors/google-mcp-panel';
 import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
-import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup, type LookupKind } from '@/lib/chat/universal-intent';
+import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, isContextualEdit, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup, type LookupKind } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
 import { runGeneralChatAssistant } from '@/lib/chat/general-assistant.functions';
 import { extractAttachmentText } from '@/lib/chat/attachment-extract';
 import { suggestChatActions, type ChatActionTarget } from '@/lib/chat/chat-action-suggestions';
 import { evaluateUserCreditStatus } from '@/lib/alerts/credit-alerts';
-import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
+import { listBrandProjectsFn } from '@/lib/brand-launch/brand-launch.functions';
 import { startAdaptivePoll } from '@/lib/utils/adaptive-poll';
 import { getWorkspaceAccess } from '@/lib/auth/tester-access.functions';
 import type { WorkspaceCapabilities } from '@/lib/auth/tester-access.server';
@@ -506,7 +507,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [postAlbumOfferOpen, setPostAlbumOfferOpen] = useState(false);
   const [albumCheckoutContext, setAlbumCheckoutContext] = useState<{ albumId: string; sessionId: string; title: string } | null>(null);
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>(
-    () => onboardingSession.conversation,
+    () => auth.userId && onboardingSession.conversationOwnerId === auth.userId ? onboardingSession.conversation : [],
   );
   const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const [influencerStep, setInfluencerStep] = useState(0);
@@ -523,7 +524,35 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (view !== 'site-studio') { setSiteEditRequest(null); setSiteComposerName(''); }
   }, [view]);
   const [brandContext, setBrandContext] = useState<BrandComposerContext | null>(null);
-  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' }>({ id: 0, text: '' });
+  type ChatBusiness = { projectId: string; runId: string; name: string };
+  const listChatBusinesses = useServerFn(listBrandProjectsFn);
+  const [businessOptions, setBusinessOptions] = useState<{ owner: string; items: ChatBusiness[] } | null>(null);
+  const [selectedBusiness, setSelectedBusiness] = useState<{ owner: string; business: ChatBusiness | null; boundary: string | null } | null>(null);
+  const activeBusiness = selectedBusiness?.owner === auth.userId ? selectedBusiness?.business ?? null : null;
+  const currentChatOwner = useRef(auth.userId);
+  currentChatOwner.current = auth.userId;
+  const messageRef = useRef(conversationMessages);
+  messageRef.current = conversationMessages;
+  const selectBusiness = useCallback((business: ChatBusiness | null) => {
+    if (!auth.userId) return;
+    setSelectedBusiness(current => current?.owner === auth.userId && current.business?.projectId === business?.projectId
+      ? current : { owner: auth.userId!, business, boundary: messageRef.current.at(-1)?.id ?? null });
+  }, [auth.userId]);
+  useEffect(() => {
+    if (view !== 'home' || !auth.userId) return;
+    let active = true;
+    const owner = auth.userId;
+    void listChatBusinesses().then(result => {
+      if (!active) return;
+      const items = result.items.flatMap(item => item.run && item.approvedName
+        ? [{ projectId: item.project.id, runId: item.run.id, name: item.approvedName }] : []);
+      setBusinessOptions({ owner, items });
+    }).catch(() => { if (active) setBusinessOptions(null); });
+    return () => { active = false; };
+  }, [view, auth.userId, listChatBusinesses]);
+  const availableBusinesses = businessOptions && businessOptions.owner === auth.userId ? businessOptions.items : [];
+
+  const [brandLaunchPrompt, setBrandLaunchPrompt] = useState<{ id: number; text: string; mode?: 'logo' | 'influencer' | 'commercial'; scopeRunId?: string }>({ id: 0, text: '' });
   useEffect(() => {
     if (view !== 'brand-launch') setBrandContext(null);
   }, [view]);
@@ -542,37 +571,80 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   // Hydrate cross-device continuity before writing a snapshot back to the cloud.
   const [continuityHydratedFor, setContinuityHydratedFor] = useState<string | null>(null);
   const localChatEdited = useRef(false);
+  const listCloudArchives = useServerFn(listCloudConversationArchive);
+  const saveCloudArchive = useServerFn(saveCloudConversationArchive);
+  const [remoteArchives, setRemoteArchives] = useState<{ owner: string; entries: ArchivedConversation[]; status: 'loading' | 'ready' | 'error' } | null>(null);
+  const syncLatestArchive = useCallback((owner: string) => {
+    const entry = readConversationArchive(owner)[0];
+    if (entry) void saveCloudArchive({ data: { owner, entry } }).catch(() => {
+      // Keep the local copy; the history screen retries migration/sync.
+    });
+  }, [saveCloudArchive]);
+  useEffect(() => {
+    if (view !== 'history' || !auth.userId) return;
+    let active = true;
+    const owner = auth.userId;
+    setRemoteArchives(current => ({ owner, entries: current?.owner === owner ? current.entries : [], status: 'loading' }));
+    void (async () => {
+      try {
+        const { entries } = await listCloudArchives({ data: { owner } });
+        const local = readConversationArchive(owner);
+        if (active) setRemoteArchives({ owner, entries: mergeConversationArchives(entries, local), status: 'loading' });
+        const pending = local.filter(entry => !entries.some(remote => remote.id === entry.id && remote.endedAt === entry.endedAt));
+        for (let i = 0; i < pending.length && active; i += 3) {
+          await Promise.all(pending.slice(i, i + 3).map(entry => saveCloudArchive({ data: { owner, entry } })));
+        }
+        if (active) setRemoteArchives({ owner, entries: mergeConversationArchives(entries, local), status: 'ready' });
+      } catch {
+        if (active) setRemoteArchives(current => ({ owner, entries: current?.owner === owner ? current.entries : [], status: 'error' }));
+      }
+    })();
+    return () => { active = false; };
+  }, [view, auth.userId, listCloudArchives, saveCloudArchive]);
+
   // Hydrate cross-device continuity from Supabase user_metadata (mobile -> desktop)
   useEffect(() => {
+    setContinuityHydratedFor(null);
+    localChatEdited.current = false;
+    setConversationMessages([]);
     if (!auth.userId) return;
+    const owner = auth.userId;
     let active = true;
     supabase.auth.getUser().then(({ data }) => {
-      if (!active || !data.user?.user_metadata) return;
-      const merged = hydrateOnboardingFromCloud(data.user.user_metadata as Record<string, unknown>);
+      if (!active) return;
+      if (data.user?.id !== owner) throw new Error('Conta não confirmada');
+      const merged = hydrateOnboardingFromCloud(data.user.user_metadata as Record<string, unknown>, owner);
       setOnboardingSession(merged);
-      setConversationMessages((curr) => localChatEdited.current ? curr : merged.conversation);
+      setConversationMessages(merged.conversation);
       if (merged.albumDraft?.albumId) {
         setActiveStudioAlbumId((curr) => curr ?? merged.albumDraft?.albumId ?? null);
       }
-    }).catch(() => {}).finally(() => {
-      if (active) setContinuityHydratedFor(auth.userId ?? null);
+      setContinuityHydratedFor(owner);
+    }).catch(() => {
+      if (!active) return;
+      const local = loadOnboardingSession();
+      if (local.conversationOwnerId === owner) {
+        setConversationMessages(local.conversation);
+        setContinuityHydratedFor(owner);
+      } else {
+        setError('Não foi possível recuperar a conversa desta conta. Atualize a página para tentar novamente.');
+      }
     });
-    return () => {
-      active = false;
-    };
+    return () => { active = false; };
   }, [auth.userId]);
 
   useEffect(() => {
-    if (auth.userId && continuityHydratedFor !== auth.userId && !localChatEdited.current) return;
-    if (conversationMessages.length > 0) syncUnifiedConversation(conversationMessages);
+    if (!auth.userId || continuityHydratedFor !== auth.userId) return;
+    if (conversationMessages.length > 0) syncUnifiedConversation(conversationMessages, auth.userId);
     const session = loadOnboardingSession();
     // Empty initial sessions do not replace an existing cloud conversation.
     // Explicitly reset sessions must, even if the user has not sent a new message.
     if (auth.userId && continuityHydratedFor === auth.userId && (conversationMessages.length > 0 || session.conversationResetAt)) {
       const timer = window.setTimeout(() => {
-        void supabase.auth
-          .updateUser({ data: { clauthor_continuity: buildCloudContinuityPayload() } })
-          .catch(() => {});
+        void supabase.auth.getSession().then(({ data }) => {
+          if (data.session?.user.id !== auth.userId || loadOnboardingSession().conversationOwnerId !== auth.userId) return;
+          return supabase.auth.updateUser({ data: { clauthor_continuity: buildCloudContinuityPayload() } });
+        }).catch(() => {});
       }, 1200);
       return () => window.clearTimeout(timer);
     }
@@ -859,11 +931,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setError('Não foi possível salvar esta conversa agora. Ela foi mantida; tente novamente.');
       return;
     }
+    if (auth.userId && conversationMessages.length) syncLatestArchive(auth.userId);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     localChatEdited.current = true;
     startNewUnifiedConversation(conversationMessages);
     setConversationMessages([]);
+    setSelectedBusiness(current => current ? { ...current, boundary: null } : null);
     setFreeText('');
     setHomeAttachments([]);
     setHomeUploadError('');
@@ -881,7 +955,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setError('');
     setViewState('home');
     router.replace('/space?view=home');
-  }, [router, conversationMessages, auth.userId, continuityHydratedFor, routing, sending, homeUploading]);
+  }, [router, conversationMessages, auth.userId, continuityHydratedFor, routing, sending, homeUploading, syncLatestArchive]);
 
   const resumeArchivedConversation = (entry: ArchivedConversation) => {
     if (routing || sending || homeUploading || homeUploadLock.current) {
@@ -896,9 +970,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setError('Não foi possível salvar a conversa atual. Tente novamente.');
       return;
     }
+    if (conversationMessages.length && !sameConversation(conversationMessages, entry.messages)) syncLatestArchive(auth.userId);
+    selectBusiness(null);
     localChatEdited.current = true;
     startNewUnifiedConversation(conversationMessages);
-    syncUnifiedConversation(entry.messages);
+    syncUnifiedConversation(entry.messages, auth.userId);
     setConversationMessages(entry.messages);
     setPendingLookup(null);
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
@@ -1347,6 +1423,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setQuickAuthOpen(true);
       return;
     }
+    if (auth.userId && continuityHydratedFor !== auth.userId) { setError('Aguarde a recuperação da conversa desta conta. Seu texto foi mantido.'); return; }
     if (homeAttachments.filter(a => a.kind === 'image').length > 3) { setHomeUploadError('Envie até 3 imagens por mensagem para análise visual.'); return; }
     if (homeAttachments.filter(a => a.kind === 'image').reduce((sum, a) => sum + a.size, 0) > 10 * 1024 * 1024) { setHomeUploadError('As imagens devem somar até 10 MB.'); return; }
     const submittedText =
@@ -1386,7 +1463,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       // changes its search; brand-bound website work stays in Brand Studio.
       const siteActions = detectBrandChatActions(submittedText);
       const siteQuery = extractSiteCatalogQuery(submittedText);
-      if (view === 'home' && siteActions.length === 1 && siteActions[0] === 'website' && !hasBrandContext(submittedText)) {
+      if (view === 'home' && siteActions.length === 1 && siteActions[0] === 'website' && !activeBusiness && !hasBrandContext(submittedText)) {
         setPendingLookup(null);
         if (!isVisible('site-studio')) { addConversationMessage('assistant', 'Esta funcionalidade não está disponível no momento.'); return; }
         openSiteStudio(siteQuery ?? '');
@@ -1432,7 +1509,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         if (brandActions.length === 1 && (brandActions[0] === 'posts' || brandActions[0] === 'monthly')) router.replace(brandEntryHref('posts'));
         else setView('brand-launch');
       }
-      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText }));
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, scopeRunId: view === 'home' && !brandActions.includes('new_brand') && !brandActions.includes('names') ? activeBusiness?.runId : undefined }));
       return;
     }
     if (isLookupIntent(intent)) {
@@ -1454,16 +1531,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       addConversationMessage('assistant', 'Brand Studio aberto. Escolha uma marca existente ou conte sua ideia para criar uma nova.');
       return;
     }
-    if (!explicitWeb && view === 'brand-launch' && detectInfluencerIntent(submittedText)) {
+    if (!explicitWeb && (view === 'brand-launch' || (view === 'home' && activeBusiness)) && detectInfluencerIntent(submittedText)) {
       if (!isVisible('brand-launch') || !configuredVisibility.influencer) { unavailable(); return; }
-      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'influencer' }));
+      if (view !== 'brand-launch') setView('brand-launch');
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'influencer', scopeRunId: view === 'home' ? activeBusiness?.runId : undefined }));
       return;
     }
     if (intent.kind === 'logo') {
       if (!isVisible('brand-launch')) { unavailable(); return; }
       setActiveChatTeamId('');
       if (view !== 'brand-launch') setView('brand-launch');
-      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'logo' }));
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'logo', scopeRunId: view === 'home' ? activeBusiness?.runId : undefined }));
       return;
     }
     if (intent.kind === 'album') {
@@ -1509,7 +1587,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       /\b(abrir|ver|acessar|usar|ir\s+para)?\s*(meu\s+)?(crm|funil\s+de\s+vendas|erp|financeiro)\b/i.test(submittedText);
 
     // Conversational commands inside active Criar Marca (Brand Launch) — unless user explicitly asks for another module
-    if (!explicitWeb && ((view === 'brand-launch' && !wantsOtherStudio) || wantsBrandOrNames)) {
+    if (!explicitWeb && ((view === 'brand-launch' && !wantsOtherStudio && (!activeBusiness || isContextualEdit(submittedText) || activeComposerContext?.label === '15 postagens')) || wantsBrandOrNames)) {
       if (!isVisible('brand-launch')) { unavailable(); return; }
       if (view !== 'brand-launch') {
         setActiveChatTeamId('');
@@ -1582,6 +1660,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
           mode: 'influencer',
         }),
       );
+      return;
+    }
+
+    // A selected business uses its own commercial studio and saved product, not an
+    // unrelated quick-video workspace. Opening it is not approval to generate.
+    if (!explicitWeb && activeBusiness && (view === 'home' || view === 'brand-launch') && detectAdvertisingIntent(submittedText)) {
+      if (!isVisible('brand-launch') || !isVisible('ad-video')) { unavailable(); return; }
+      setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+      setCreationWindowMinimized(false);
+      if (view !== 'brand-launch') setView('brand-launch');
+      setBrandLaunchPrompt(current => ({ id: current.id + 1, text: submittedText, mode: 'commercial', scopeRunId: activeBusiness.runId }));
       return;
     }
 
@@ -1677,12 +1766,16 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
     // 6. Universal ChatGPT / Manus Executive Assistant — handles proposals, presentations,
     // pitch decks, plans, emails, copy, strategies, and any general request directly in the chat!
+    const responseOwner = auth.userId;
     setRouting(true);
     setDisambiguation(null);
     setError('');
     try {
-      const brandKit = loadGlobalBrandKit();
-      const historyPayload = conversationMessages.slice(-10).map((m) => ({
+      const boundary = selectedBusiness?.owner === auth.userId ? selectedBusiness.boundary : null;
+      const boundaryIndex = boundary ? conversationMessages.findIndex(message => message.id === boundary) : -1;
+      // A newly selected business must not inherit another business's messages.
+      const scopedHistory = boundary ? (boundaryIndex >= 0 ? conversationMessages.slice(boundaryIndex + 1) : []) : conversationMessages;
+      const historyPayload = scopedHistory.slice(-10).map((m) => ({
         role: m.role,
         text: m.text,
       }));
@@ -1691,11 +1784,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
           message: submittedText,
           webSearch: explicitWeb && !/https?:\/\//i.test(submittedText) || undefined,
           history: historyPayload,
-          brandContext: {
-            brandName: brandKit.brandName || profile?.company_name || undefined,
-            instagramHandle: brandKit.handle || undefined,
-            defaultCta: brandKit.defaultCta || undefined,
-          },
+          brandProjectId: activeBusiness?.projectId,
+          expectedOwnerId: responseOwner ?? undefined,
           attachmentNames: homeAttachments.map((a) => a.name),
           imagePaths: homeAttachments.filter(a => a.kind === 'image').map(a => a.path),
           attachments: homeAttachments
@@ -1703,6 +1793,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             .map((a) => ({ name: a.name, content: a.extractedText! })),
         },
       });
+      if (currentChatOwner.current !== responseOwner) return;
       if (res.ok && res.reply) {
         setHomeAttachments((prev) => prev.filter((a) => !homeAttachments.some((sent) => sent.path === a.path)));
         homeAttachments.forEach((a) => { if (a.preview) URL.revokeObjectURL(a.preview); });
@@ -1714,6 +1805,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setFreeText((current) => current || rawTrimmed);
       addConversationMessage('assistant', `Não consegui concluir agora: ${errMsg}`);
     } catch (err) {
+      if (currentChatOwner.current !== responseOwner) return;
       const message = err instanceof Error ? err.message : 'Não foi possível processar sua solicitação agora.';
       setError(message);
       setFreeText((current) => current || rawTrimmed);
@@ -2244,7 +2336,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             <div className={cn('ms-chat-home', !isWelcomeChat && 'has-conversation')}>
               {!isWelcomeChat && (
                 <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
-                  {conversationMessages.map((message, idx) => {
+                  {(auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : []).map((message, idx) => {
                     const isLatestAssistant =
                       message.role === 'assistant' &&
                       idx === conversationMessages.length - 1 &&
@@ -2541,6 +2633,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
                           onComposerContextChange={setBrandContext}
+                          onActiveBusinessChange={selectBusiness}
                           onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
                           influencerEnabled={configuredVisibility.influencer}
                           onCreditsChange={(credits) => setProfile(current => current ? { ...current, credits } : current)}
@@ -2566,10 +2659,22 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onDragLeave={() => setHomeDragOver(false)}
                   onDrop={(e) => { e.preventDefault(); setHomeDragOver(false); handleHomeFileUpload(e.dataTransfer.files); }}
                 >
+                  {view === 'home' && auth.userId && (availableBusinesses.length > 0 || activeBusiness) && (
+                    <label className="flex items-center gap-2 px-3 pt-2 text-xs text-muted-foreground">
+                      <span className="shrink-0">Marca do chat</span>
+                      <select aria-label="Marca do chat" className="min-w-0 max-w-full flex-1 rounded-md border border-border bg-background px-2 py-1 text-sm text-foreground" value={activeBusiness?.projectId ?? ''}
+                        disabled={routing || sending || homeUploading}
+                        onChange={event => selectBusiness(availableBusinesses.find(b => b.projectId === event.target.value) ?? null)}>
+                        <option value="">Sem marca selecionada</option>
+                        {availableBusinesses.map(b => <option key={b.projectId} value={b.projectId}>{b.name}</option>)}
+                        {activeBusiness && !availableBusinesses.some(b => b.projectId === activeBusiness.projectId) && <option value={activeBusiness.projectId}>{activeBusiness.name}</option>}
+                      </select>
+                    </label>
+                  )}
                   {activeComposerContext && (
                     <div className="ms-v2-composer-context" aria-live="polite" aria-label="Ferramenta ativa">
                       <span className="ms-v2-context-dot" aria-hidden="true" />
-                      {activeComposerContext.label}
+                      {activeComposerContext.label}{activeBusiness && view === 'brand-launch' ? ' · ' + activeBusiness.name : ''}
                     </div>
                   )}
                   {(homeAttachments.length > 0 || homeUploading) && (
@@ -3272,7 +3377,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               ) : (
                 <>
                 {error && <p role="alert" className="mb-3 text-sm text-destructive">{error}</p>}
-                <ConversationArchivePanel active={auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : []} archives={readConversationArchive(auth.userId)} search={historySearch} onResume={resumeArchivedConversation} onContinue={() => setView('home')} />
+                <ConversationArchivePanel active={auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : []} archives={mergeConversationArchives(readConversationArchive(auth.userId), remoteArchives?.owner === auth.userId ? remoteArchives?.entries ?? [] : [])} cloudStatus={remoteArchives?.owner === auth.userId ? remoteArchives?.status : undefined} search={historySearch} onResume={resumeArchivedConversation} onContinue={() => setView('home')} />
                 <h2 className="mb-3 text-base font-semibold">Execuções de agentes</h2>
                 <HistoryRunsView
                   runs={runs}

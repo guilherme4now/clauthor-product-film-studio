@@ -135,6 +135,7 @@ export const saveKnowledgeBrand = createServerFn({ method: 'POST' })
     z
       .object({
         id: z.string().optional(),
+        brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).nullable().optional(),
         name: z.string().min(1).max(160),
         logoPath: z.string().nullable().optional(),
         logoUrl: z.string().nullable().optional(),

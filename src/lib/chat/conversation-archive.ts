@@ -55,3 +55,13 @@ export function conversationTitle(messages: WorkspaceConversationMessage[]) {
   const compact = text.replace(/\s+/g, ' ').trim();
   return compact.length > 76 ? compact.slice(0, 73) + '…' : compact;
 }
+
+/** Prefer the newest complete revision, deduplicate by conversation ID or shared
+ * message identity across devices. Never collapse unrelated conversations by title. */
+export function mergeConversationArchives(...groups: ArchivedConversation[][]): ArchivedConversation[] {
+  const merged: ArchivedConversation[] = [];
+  for (const entry of groups.flat().sort((a,b) => Date.parse(b.endedAt) - Date.parse(a.endedAt))) {
+    if (!merged.some(current => current.id === entry.id || sameConversation(current.messages, entry.messages))) merged.push(entry);
+  }
+  return merged;
+}

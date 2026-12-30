@@ -1,6 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { archiveConversation, readConversationArchive } from '@/lib/chat/conversation-archive';
+import { archiveConversation, readConversationArchive, mergeConversationArchives } from '@/lib/chat/conversation-archive';
 import { ConversationArchivePanel } from '@/components/space/conversation-archive-panel';
 import type { WorkspaceConversationMessage } from '@/lib/workspace-conversation';
 
@@ -17,6 +17,12 @@ describe('Historic chat conversations', () => {
     expect(archiveConversation('owner-a', [message('1','Restaurante árabe'),message('3','Logo')])).toBe(true);
     expect(readConversationArchive('owner-a')).toHaveLength(2);
     expect(readConversationArchive('owner-a')[0].messages).toHaveLength(2);
+  });
+  it('merges local and cloud revisions without duplicate conversations or unrelated title matches', () => {
+    const first = {id:'first',endedAt:'2026-12-30T10:00:00Z',messages:[message('a','Café')]};
+    const next = {id:'first',endedAt:'2026-12-30T11:00:00Z',messages:[message('a','Café'),message('b','Logo')]};
+    const unrelated = {id:'second',endedAt:'2026-12-30T10:30:00Z',messages:[message('c','Café')]};
+    expect(mergeConversationArchives([first], [next, unrelated])).toEqual([next, unrelated]);
   });
   it('reports failed persistence instead of pretending the transcript was saved', () => {
     vi.spyOn(Storage.prototype,'setItem').mockImplementation(()=>{throw new Error('quota')});

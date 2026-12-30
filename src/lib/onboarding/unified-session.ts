@@ -1,6 +1,7 @@
 import type { GlobalPlanId } from "@/lib/billing/pricing-catalog";
 import { NATAL_ALBUM_ID, PET_ALBUM_ID } from "@/lib/studio/albums-catalog";
 import type { WorkspaceConversationMessage } from "@/lib/workspace-conversation";
+import { archiveConversation, sameConversation } from "@/lib/chat/conversation-archive";
 
 export type OnboardingEntrySource = "site" | "album";
 export type PostAlbumOfferState = "pending" | "dismissed" | "chose_plan" | "chose_album";
@@ -42,6 +43,7 @@ export interface UnifiedOnboardingSession {
   selectedPlan: SelectedPlanDraft | null;
   albumDraft: StudioAlbumDraftSnapshot | null;
   conversation: WorkspaceConversationMessage[];
+  conversationOwnerId?: string;
   conversationResetAt?: string;
   previousConversation?: { messages: WorkspaceConversationMessage[]; endedAt: string };
   offerState: PostAlbumOfferState;
@@ -81,6 +83,7 @@ export function loadOnboardingSession(): UnifiedOnboardingSession {
       conversation: Array.isArray(parsed.conversation)
         ? parsed.conversation.slice(-MAX_CONVERSATION_ITEMS)
         : [],
+      conversationOwnerId: typeof parsed.conversationOwnerId === "string" ? parsed.conversationOwnerId : undefined,
       conversationResetAt: typeof parsed.conversationResetAt === "string" ? parsed.conversationResetAt : undefined,
       previousConversation: parsed.previousConversation && Array.isArray(parsed.previousConversation.messages)
         ? { messages: parsed.previousConversation.messages.slice(-MAX_CONVERSATION_ITEMS), endedAt: parsed.previousConversation.endedAt }
@@ -223,10 +226,11 @@ export function startNewUnifiedConversation(messages?: WorkspaceConversationMess
   });
 }
 
-export function syncUnifiedConversation(messages: WorkspaceConversationMessage[]): void {
+export function syncUnifiedConversation(messages: WorkspaceConversationMessage[], ownerId?: string): void {
   if (messages.length === 0) return;
   patchOnboardingSession(() => ({
     conversation: messages.slice(-MAX_CONVERSATION_ITEMS),
+    ...(ownerId ? { conversationOwnerId: ownerId } : {}),
   }));
 }
 
@@ -389,9 +393,31 @@ export function buildCloudContinuityPayload(
  */
 export function hydrateOnboardingFromCloud(
   userMetadata: Record<string, unknown> | null | undefined,
+  ownerId?: string,
 ): UnifiedOnboardingSession {
-  const local = loadOnboardingSession();
+  let local = loadOnboardingSession();
   const raw = userMetadata?.clauthor_continuity as Partial<CloudContinuitySnapshot> | undefined;
+  if (ownerId && local.conversationOwnerId !== ownerId) {
+    const cloudMessages = Array.isArray(raw?.conversation) ? raw.conversation : [];
+    const verifiedLegacy = !local.conversationOwnerId && sameConversation(local.conversation, cloudMessages);
+    if (!verifiedLegacy) {
+      // Preserve known-owner history in that owner's local archive instead of
+      // assigning it to whoever signs in next. Unknown legacy transcripts may
+      // not be shown to another account.
+      if (local.conversation.length) {
+        if (local.conversationOwnerId) {
+          if (!archiveConversation(local.conversationOwnerId, local.conversation)) throw new Error("Não foi possível preservar a conversa da conta anterior.");
+        } else {
+          // Keep the legacy copy recoverable without assigning it to an unverified account.
+          window.localStorage.setItem("clauthor:chat:legacy-unassigned:" + crypto.randomUUID(),
+            JSON.stringify({ messages: local.conversation, previous: local.previousConversation }));
+        }
+      }
+      local = { ...local, conversation: [], previousConversation: undefined, conversationResetAt: undefined };
+    }
+    local = { ...local, conversationOwnerId: ownerId };
+    saveOnboardingSession(local);
+  }
   if (!raw || typeof raw !== "object") return local;
 
   const localTs = Date.parse(local.updatedAt || "") || 0;
@@ -402,7 +428,7 @@ export function hydrateOnboardingFromCloud(
   const cloudReset = Date.parse(raw.conversationResetAt || "") || 0;
   // An explicit new chat is not an uninitialized empty session. Never revive an
   // older cloud transcript simply because the fresh conversation has no messages.
-  if ((!localEmpty || localReset > cloudReset) && localTs >= cloudTs && cloudReset <= localReset) {
+  if ((!localEmpty || localReset > cloudReset) && localTs >= cloudTs && cloudReset <= localReset && (!ownerId || local.conversation.length > 0 || localReset > 0)) {
     return local;
   }
   const preferCloudConversation = cloudReset > localReset ||
@@ -416,6 +442,7 @@ export function hydrateOnboardingFromCloud(
     selectedPlan: local.selectedPlan ?? raw.selectedPlan ?? null,
     albumDraft: local.albumDraft ?? (raw.albumDraft ? { ...raw.albumDraft } : null),
     conversation: preferCloudConversation ? cloudConversation : local.conversation,
+    conversationOwnerId: ownerId ?? local.conversationOwnerId,
     conversationResetAt: cloudReset > localReset ? raw.conversationResetAt : local.conversationResetAt,
     previousConversation: cloudReset > localReset && local.conversation.length
       ? { messages: local.conversation, endedAt: raw.conversationResetAt! }
