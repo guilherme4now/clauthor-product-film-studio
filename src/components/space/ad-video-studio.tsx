@@ -102,6 +102,15 @@ const QUICK_DIRECTIONS = [
   },
 ];
 
+export function RecentCommercial({ project, onResume }: { project: Pick<AdProject, 'briefing' | 'videoJob'>; onResume: () => void }) {
+  const status = project.videoJob.status;
+  const label = status === 'completed' ? 'Vídeo salvo' : status === 'queued' || status === 'processing' ? 'Vídeo em andamento' : status === 'failed' ? 'Geração interrompida' : 'Roteiro salvo';
+  return <section aria-label="Retomar último vídeo publicitário" className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/15 bg-white/[0.035] p-3">
+    <div className="min-w-0 flex-1"><p className="text-xs text-white/65">{label}</p><p className="break-words text-sm font-semibold text-white">{project.briefing.adName}</p></div>
+    <button type="button" className="vc-pill-btn !min-h-11" onClick={onResume}>{status === 'completed' ? 'Ver vídeo' : 'Retomar'}</button>
+  </section>;
+}
+
 export function AdVideoStudio({
   embedded = false,
   initialProductId = null,
@@ -139,6 +148,7 @@ export function AdVideoStudio({
   const lastExternalImageBatchId = useRef<number>(0);
 
   const [loading, setLoading] = useState(true);
+  const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
   const [busy, setBusy] = useState(false);
   const [busyPhase, setBusyPhase] = useState<number>(0);
   const [busyLabel, setBusyLabel] = useState('');
@@ -180,14 +190,18 @@ export function AdVideoStudio({
 
   // Active storyboard / video
   const [activeProject, setActiveProject] = useState<AdProject | null>(null);
+  const activeProjectId = useRef<string | null>(null);
+  const [generatedPreview, setGeneratedPreview] = useState<{ projectId: string; url: string } | null>(null);
   const [editBriefing, setEditBriefing] = useState<AdBriefing | null>(null);
   const [isEditing, setIsEditing] = useState(false);
   const [generateVoiceover, setGenerateVoiceover] = useState(true);
   const [pollingVideo, setPollingVideo] = useState(false);
   const [detailsOpen, setDetailsOpen] = useState(false);
+  const [videoPlaybackFailed, setVideoPlaybackFailed] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
     setLoading(true);
+    setWorkspaceLoadFailed(false);
     try {
       const data = await fetchWorkspace();
       setPresets(data.presets);
@@ -196,6 +210,7 @@ export function AdVideoStudio({
       setBrands(data.brands);
       setSignedMediaUrls(data.signedMediaUrls);
     } catch (err) {
+      setWorkspaceLoadFailed(true);
       setErrorText(err instanceof Error ? err.message : 'Não foi possível carregar o estúdio.');
     } finally {
       setLoading(false);
@@ -275,22 +290,11 @@ export function AdVideoStudio({
       setBusy(true);
       setErrorText('');
       setBusyPhase(0);
-      setBusyLabel('Analisando produto e conceito…');
+      setBusyLabel('Preparando roteiro e direção criativa…');
       setHistoryOpen(false);
       setStylesOpen(false);
       setTuneOpen(false);
       onActivityChange?.({ state: 'working', activeStep: 0, request: effectivePrompt || 'Novo vídeo publicitário' });
-
-      const t1 = window.setTimeout(() => {
-        setBusyPhase(1);
-        setBusyLabel('Criando direção criativa e roteiro…');
-        onActivityChange?.({ state: 'working', activeStep: 3, request: effectivePrompt || 'Direção criativa' });
-      }, 1900);
-      const t2 = window.setTimeout(() => {
-        setBusyPhase(2);
-        setBusyLabel('Montando storyboard cena a cena…');
-        onActivityChange?.({ state: 'working', activeStep: 6, request: effectivePrompt || 'Storyboard' });
-      }, 4200);
 
       try {
         const res = await runGenerateBriefing({
@@ -326,7 +330,10 @@ export function AdVideoStudio({
         }
 
         const project = res.project;
+        activeProjectId.current = project.id;
+        setGeneratedPreview(!brandContext && productImages[0]?.previewUrl ? { projectId: project.id, url: productImages[0].previewUrl } : null);
         setActiveProject(project);
+        setVideoPlaybackFailed(false);
         setEditBriefing(project.briefing);
         setIsEditing(false);
         setStage('storyboard');
@@ -342,8 +349,6 @@ export function AdVideoStudio({
         setErrorText(err instanceof Error ? err.message : 'Erro ao montar o roteiro.');
         onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
       } finally {
-        window.clearTimeout(t1);
-        window.clearTimeout(t2);
         setBusy(false);
         setBusyLabel('');
       }
@@ -430,11 +435,14 @@ export function AdVideoStudio({
             note: 'Aprovado para renderização',
           },
         });
-        if (saved.ok && saved.project) {
-          setActiveProject(saved.project);
-          setEditBriefing(saved.project.briefing);
-          setIsEditing(false);
+        if (!saved.ok || !saved.project) {
+          setErrorText('Não foi possível salvar o roteiro. O vídeo não foi iniciado.');
+          onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
+          return;
         }
+        setActiveProject(saved.project);
+        setEditBriefing(saved.project.briefing);
+        setIsEditing(false);
       }
 
       const res = await runApproveVideo({
@@ -468,13 +476,15 @@ export function AdVideoStudio({
       try {
         const res = await runPollVideo({ data: { projectId } });
         if (!res.ok) {
-          setErrorText(res.error || 'Erro ao verificar o vídeo.');
+          if (activeProjectId.current === projectId) setErrorText(res.error || 'Erro ao verificar o vídeo.');
           return;
         }
         if (res.project) {
           const updated = res.project;
-          setActiveProject(updated);
           setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
+          if (activeProjectId.current !== projectId || updated.id !== projectId) return;
+          setActiveProject(updated);
+          if (updated.videoJob.status === 'completed') setVideoPlaybackFailed(!updated.videoJob.videoSignedUrl);
           if (updated.videoJob.status === 'completed') {
             setErrorText('');
             onActivityChange?.({ state: 'done', activeStep: 7, request: updated.briefing.adName });
@@ -484,7 +494,7 @@ export function AdVideoStudio({
           }
         }
       } catch (err) {
-        setErrorText(err instanceof Error ? err.message : 'Falha temporária ao consultar o status do vídeo.');
+        if (activeProjectId.current === projectId) setErrorText(err instanceof Error ? err.message : 'Falha temporária ao consultar o status do vídeo.');
       } finally {
         setPollingVideo(false);
       }
@@ -538,12 +548,11 @@ export function AdVideoStudio({
   );
 
   const activeProductPreview = useMemo(() => {
-    if (productImages[0]?.previewUrl) return productImages[0].previewUrl;
-    if (activeProject?.productImagePath && signedMediaUrls[activeProject.productImagePath]) {
-      return signedMediaUrls[activeProject.productImagePath];
-    }
-    return null;
-  }, [productImages, activeProject, signedMediaUrls]);
+    if (!activeProject) return null;
+    if (activeProject.productImagePath && signedMediaUrls[activeProject.productImagePath]) return signedMediaUrls[activeProject.productImagePath];
+    // The current canvas upload might belong to a different project.
+    return generatedPreview?.projectId === activeProject.id ? generatedPreview.url : null;
+  }, [activeProject, signedMediaUrls, generatedPreview]);
 
   if (loading) {
     return (
@@ -554,10 +563,24 @@ export function AdVideoStudio({
     );
   }
 
+  const openSavedCommercial = (project: AdProject) => {
+    activeProjectId.current = project.id;
+    setActiveProject(project);
+    setEditBriefing(project.briefing);
+    setIsEditing(false);
+    setDetailsOpen(false);
+    setVideoPlaybackFailed(false);
+    setStage('storyboard');
+    setHistoryOpen(false);
+    setErrorText('');
+  };
+  const latestCommercial = simpleCommercial ? [...projects].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
+
   const isRendering =
     activeProject?.videoJob.status === 'processing' || activeProject?.videoJob.status === 'queued';
-  const hasCompletedVideo =
-    activeProject?.videoJob.status === 'completed' && Boolean(activeProject.videoJob.videoSignedUrl);
+  const completedVideo = activeProject?.videoJob.status === 'completed';
+  const hasCompletedVideo = completedVideo && Boolean(activeProject?.videoJob.videoSignedUrl) && !videoPlaybackFailed;
+  const completedButUnavailable = completedVideo && !hasCompletedVideo;
 
   return (
     <div className={`vc-studio ${embedded ? 'is-embedded' : ''}`}>
@@ -586,8 +609,12 @@ export function AdVideoStudio({
             <button
               type="button"
               className="vc-pill-btn"
+              disabled={busy}
               onClick={() => {
                 setStage('canvas');
+                activeProjectId.current = null;
+                setActiveProject(null);
+                setEditBriefing(null);
                 setIsEditing(false);
                 setHistoryOpen(false);
               }}
@@ -599,6 +626,8 @@ export function AdVideoStudio({
             <button
               type="button"
               className={`vc-pill-btn ${historyOpen ? 'is-active' : ''}`}
+              disabled={busy}
+              aria-expanded={historyOpen}
               onClick={() => setHistoryOpen((v) => !v)}
             >
               <History size={13} strokeWidth={1.7} />
@@ -628,13 +657,8 @@ export function AdVideoStudio({
                 key={proj.id}
                 type="button"
                 className={`vc-history-item ${activeProject?.id === proj.id ? 'is-active' : ''}`}
-                onClick={() => {
-                  setActiveProject(proj);
-                  setEditBriefing(proj.briefing);
-                  setIsEditing(false);
-                  setStage('storyboard');
-                  setHistoryOpen(false);
-                }}
+                disabled={busy}
+                onClick={() => openSavedCommercial(proj)}
               >
                 <strong>{proj.briefing.adName}</strong>
                 <span>
@@ -645,6 +669,14 @@ export function AdVideoStudio({
           </div>
         </div>
       )}
+
+      {workspaceLoadFailed && <div role="status" className="flex flex-wrap items-center gap-2 rounded-xl border border-white/15 p-3 text-sm text-white/75">
+        Não foi possível consultar os vídeos salvos.
+        <button type="button" className="vc-pill-btn !min-h-11" disabled={busy} onClick={() => { setErrorText(''); void loadWorkspace(); }}>Tentar novamente</button>
+      </div>}
+
+      {simpleCommercial && stage === 'canvas' && !busy && !historyOpen && !workspaceLoadFailed && latestCommercial &&
+        <RecentCommercial project={latestCommercial} onResume={() => openSavedCommercial(latestCommercial)} />}
 
       {/* Quiet inline error */}
       {errorText && (
@@ -685,7 +717,7 @@ export function AdVideoStudio({
             <div><h2 className="text-xl font-semibold tracking-tight text-white">Seu produto, em cena.</h2><p className="mt-1 text-sm text-white/70">Vídeo publicitário vertical · 8 segundos</p></div>
             {(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) && !photoBroken ? <div className="flex items-center gap-3 rounded-xl border border-white/15 p-3">
               <img src={brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl} onError={() => setPhotoBroken(true)} alt="Foto do produto" className="h-24 w-20 shrink-0 rounded-lg bg-black object-contain"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Foto adicionada</p><p className="mt-1 text-xs text-white/65">A IA usará esta referência visual.</p></div>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">{brandContext ? "Foto da marca reutilizada" : "Foto adicionada"}</p><p className="mt-1 text-xs text-white/65">A IA usará esta referência visual.</p></div>
               <button type="button" className="vc-pill-btn !min-h-11" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()}>Trocar</button>
             </div> : <button type="button" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/35 bg-white/[0.035] p-4 text-center hover:bg-white/[0.07]">
               {photoPreparing ? <LoaderCircle size={24} className="ms-spinner"/> : <ImagePlus size={24} className="text-white/85"/>}
@@ -1006,7 +1038,7 @@ export function AdVideoStudio({
       {stage === 'storyboard' && activeProject && editBriefing && !busy && (
         <div className="vc-result">
           {/* Theater Video Frame (Rendering or Completed) */}
-          {(isRendering || hasCompletedVideo || activeProject.videoJob.status === 'failed') && (
+          {(isRendering || completedVideo || activeProject.videoJob.status === 'failed') && (
             <div className="vc-theater">
               {hasCompletedVideo && activeProject.videoJob.videoSignedUrl ? (
                 <>
@@ -1015,6 +1047,7 @@ export function AdVideoStudio({
                     src={activeProject.videoJob.videoSignedUrl}
                     controls
                     playsInline
+                    onError={() => setVideoPlaybackFailed(true)}
                     className="vc-video"
                   />
                   <div className="vc-theater-bar">
@@ -1033,6 +1066,11 @@ export function AdVideoStudio({
                     <VideoQualityReview key={activeProject.videoJob.jobId ?? activeProject.id} source={activeProject.videoJob.videoSignedUrl} player={completedVideoRef} expectedSeconds={8} expectedRatio={9 / 16} />
                   </div>}
                 </>
+              ) : completedButUnavailable ? (
+                <div className="vc-theater-error flex flex-wrap items-center gap-2">
+                  <AlertTriangle size={16}/><span>O vídeo está salvo, mas não abriu. Recupere o acesso antes de gerar outro.</span>
+                  <button type="button" className="vc-pill-btn !min-h-11" disabled={pollingVideo} onClick={() => void pollCurrentVideo(activeProject.id)}>Recuperar vídeo salvo</button>
+                </div>
               ) : isRendering ? (
                 <div className="vc-theater-rendering">
                   <div className="vc-orb-pulse" />
@@ -1066,7 +1104,7 @@ export function AdVideoStudio({
           )}
 
           {/* Clean Editorial Header + Single Luminous Approve Button */}
-          {simpleCommercial && <div className="flex flex-wrap items-center gap-2 px-1 pb-3 text-xs text-white/65"><span className="text-emerald-300">Foto pronta</span><span>→</span><span className="font-semibold text-white">Revisar roteiro</span><span>→</span><span>Gerar vídeo</span></div>}
+          {simpleCommercial && <div className="flex flex-wrap items-center gap-2 px-1 pb-3 text-xs text-white/65"><span className="text-white/75">{activeProject.productImagePath ? "Referência vinculada" : "Referência"}</span><span>→</span><span className="font-semibold text-white">Revisar roteiro</span><span>→</span><span>Gerar vídeo</span></div>}
           <div className="vc-story-head">
             <div className="vc-story-title">
               {activeProductPreview && (
@@ -1086,7 +1124,7 @@ export function AdVideoStudio({
             </div>
 
             <div className="vc-story-cta-row">
-              {!isRendering && (
+              {!isRendering && !completedButUnavailable && (
                 <button
                   type="button"
                   className="vc-primary-cta"
@@ -1109,7 +1147,7 @@ export function AdVideoStudio({
               <button
                 type="button"
                 className={`vc-pill-btn ${isEditing ? 'is-active' : ''}`}
-                onClick={() => setIsEditing((v) => !v)}
+                onClick={() => { if (isEditing) setEditBriefing(activeProject.briefing); setIsEditing(v => !v); }}
               >
                 <Edit3 size={12} />
                 <span>{isEditing ? 'Fechar' : 'Editar'}</span>
@@ -1180,7 +1218,7 @@ export function AdVideoStudio({
                 />
               </label>
               <div className="vc-editor-actions">
-                <button type="button" className="vc-pill-btn" onClick={() => setIsEditing(false)}>
+                <button type="button" className="vc-pill-btn" onClick={() => { setEditBriefing(activeProject.briefing); setIsEditing(false); }}>
                   Cancelar
                 </button>
                 <button type="button" className="vc-primary-cta is-sm" onClick={() => void handleSaveEdits()}>

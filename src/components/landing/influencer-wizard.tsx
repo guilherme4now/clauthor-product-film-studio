@@ -1,10 +1,11 @@
+import { isSharedBrandProductPath } from '@/lib/branding/brand-project-media';
 import { loadBrandProjectMediaFn } from '@/lib/branding/brand-project-media.functions';
 import '@/styles/workspace.css';
 import '@/styles/influencer-studio.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { loadBrandInfluencerIdentityFn, saveBrandInfluencerIdentityFn } from '@/lib/branding/brand-influencer-identity.functions';
-import { applyOfficialInfluencer, brandInfluencerProfileSchema, matchesOfficialInfluencer, newBrandInfluencerCampaign, validateOfficialInfluencer, type BrandInfluencerIdentity } from '@/lib/branding/brand-influencer-identity';
+import { applyOfficialInfluencer, brandInfluencerProfileSchema, matchesOfficialInfluencer, newBrandInfluencerCampaign, prefillNewCampaignProduct, validateOfficialInfluencer, type BrandInfluencerIdentity } from '@/lib/branding/brand-influencer-identity';
 import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, UserCheck, X, Zap } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
@@ -242,7 +243,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         brandContext ? loadIdentity({ data: { projectId: brandContext.projectId } }) : Promise.resolve(null),
       ]);
       setOfficialIdentity(official);
-      const latestDraft = existing ?? (brandContext && official ? newBrandInfluencerCampaign(brandContext, official) : emptyDraft(brandContext));
+      let latestDraft = existing ?? (brandContext && official ? newBrandInfluencerCampaign(brandContext, official) : emptyDraft(brandContext));
+      if (brandContext && !existing) {
+        try { latestDraft = prefillNewCampaignProduct(latestDraft, await loadBrandMedia({ data: { projectId: brandContext.projectId } })); }
+        catch { /* optional asset: manual upload and explicit retry remain available */ }
+      }
       setDraft(latestDraft);
       if (!brandContext && existing) {
         setMode(existing.currentStep === 2 || (existing.currentStep === 3 && !existing.product.expressBrief) ? 'custom' : 'express');
@@ -360,10 +365,13 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (step < 3 && !window.confirm('Iniciar outro rascunho? O rascunho anterior não será apagado, mas as alterações ainda não salvas serão descartadas.')) return;
     identityAction.current = true;
     try {
-      const next = newBrandInfluencerCampaign(brandContext, officialIdentity);
+      let next = newBrandInfluencerCampaign(brandContext, officialIdentity);
+      setBusy(true);
+      try { next = prefillNewCampaignProduct(next, await loadBrandMedia({ data: { projectId: brandContext.projectId } })); }
+      catch { /* allow a new draft without a photo if the shared asset is unavailable */ }
       const saved = await persist(next);
       if (saved) { setErrors([]); setPrefillBrief(null); setMessage('Nova campanha · identidade oficial preservada.'); }
-    } finally { identityAction.current = false; }
+    } finally { identityAction.current = false; setBusy(false); }
   };
 
   const handleNext = async () => {
@@ -555,7 +563,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
         {mode === 'custom' && step < 3 && renderStepper()}
         {renderErrors()}
-        {brandContext && step === 1 && <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : 'Usar foto do produto da minha marca'}</button>}
+        {brandContext && step === 1 && <div className="flex flex-wrap items-center gap-2">
+          {draft.productImagePath && isSharedBrandProductPath(draft.productImagePath) && <span className="flex items-center gap-1.5 text-xs text-white/75"><CheckCircle2 size={15} className="text-emerald-400" /> Foto da marca vinculada</span>}
+          <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : draft.productImagePath && isSharedBrandProductPath(draft.productImagePath) ? 'Atualizar foto da marca' : 'Usar foto do produto da minha marca'}</button>
+        </div>}
 
         {step === 3 ? (
           <InfluencerPlanStep

@@ -739,6 +739,11 @@ describe('Mockups direct shortcut', () => {
     expect(await screen.findByAltText('Arte exclusiva Cedro')).toBeInTheDocument();
     expect(calls.digital).toHaveBeenCalledTimes(1);
     expect(calls.launch).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Site'}));
+    fireEvent.click(screen.getByRole('button',{name:/Marcas \(2\)/}));
+    fireEvent.click(screen.getByRole('button',{name:/Aurora/}));
+    expect(await screen.findByRole('heading',{name:'Montar site profissional de Aurora'})).toBeInTheDocument();
+    expect(calls.website).not.toHaveBeenCalled();
   });
 
   it('restores a saved artwork after unmount and retries an unsaved image without a new generation', async () => {
@@ -792,7 +797,7 @@ describe('Mockups direct shortcut', () => {
     const logo = await screen.findByRole('button', { name: 'Logo, Logo enviado' });
     fireEvent.click(logo);
     expect(await screen.findByRole('img', { name: 'Logo oficial enviado pela empresa' })).toHaveAttribute('src', previewUrl);
-    expect(screen.getByRole('button', { name: 'Minha marca' })).toHaveAttribute('aria-expanded','false');
+    expect(screen.getByRole('button', { name: /Minha marca.*1\/3 arquivos/ })).toHaveAttribute('aria-expanded','false');
     fireEvent.click(screen.getByRole('button', { name: '15 postagens' }));
     expect(await screen.findByRole('region', { name: 'Editor de campanha de 15 postagens' })).toHaveAttribute('data-brand-logo',previewUrl);
     expect(calls.media).toHaveBeenCalledTimes(1);

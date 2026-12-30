@@ -6,12 +6,12 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   url: vi.fn(), upload: vi.fn(), remove: vi.fn(), loadCampaign: vi.fn(), requestPlan: vi.fn(),
   validate:vi.fn(), loadVideos: vi.fn(), getCredits: vi.fn(), getPricing: vi.fn(),
-  loadDraft: vi.fn(), saveDraft: vi.fn(),
+  loadDraft: vi.fn(), saveDraft: vi.fn(), brandMedia:vi.fn(), identity:vi.fn(),
 }));
 vi.mock('@/lib/supabase', () => ({supabase:{auth:{getSession:async () => ({data:{session:{user:{id:'user-a'}}}})}}}));
-vi.mock('@tanstack/react-start', () => ({useServerFn:() => vi.fn()}));
-vi.mock('@/lib/branding/brand-project-media.functions', () => ({loadBrandProjectMediaFn:vi.fn()}));
-vi.mock('@/lib/branding/brand-influencer-identity.functions', () => ({loadBrandInfluencerIdentityFn:vi.fn(),saveBrandInfluencerIdentityFn:vi.fn()}));
+vi.mock('@tanstack/react-start', () => ({useServerFn:(fn:unknown) => fn===mocks.brandMedia || fn===mocks.identity ? fn : vi.fn()}));
+vi.mock('@/lib/branding/brand-project-media.functions', () => ({loadBrandProjectMediaFn:mocks.brandMedia}));
+vi.mock('@/lib/branding/brand-influencer-identity.functions', () => ({loadBrandInfluencerIdentityFn:mocks.identity,saveBrandInfluencerIdentityFn:vi.fn()}));
 vi.mock('@/components/landing/time-auth-modal', () => ({TimeAuthModal:() => null}));
 vi.mock('@/components/landing/influencer-profile-step', () => ({InfluencerProfileStep:() => null}));
 vi.mock('@/components/landing/influencer-video-progress', () => ({VideoProgressPanel:() => null}));
@@ -19,7 +19,7 @@ vi.mock('@/components/shared/agent-workspace-layout', () => ({AgentWorkspaceLayo
 vi.mock('@/lib/influencer-draft', async (importOriginal) => ({
   ...await importOriginal<typeof import('@/lib/influencer-draft')>(),
   getInfluencerImageUrl: mocks.url, uploadInfluencerImage: mocks.upload, removeInfluencerImage: mocks.remove,
-  loadLatestDraft: mocks.loadDraft, saveDraft: mocks.saveDraft,
+  loadLatestDraft: mocks.loadDraft, saveDraft: mocks.saveDraft, listBrandInfluencerDrafts:async()=>[],
 }));
 vi.mock('@/lib/influencer-campaign', () => ({
   CREDIT_COSTS: {8: 3}, STYLE_SUGGESTIONS: [], VIDEO_DURATIONS: [8],
@@ -55,6 +55,8 @@ beforeEach(() => {
   mocks.getPricing.mockResolvedValue({8:9});
   mocks.loadCampaign.mockResolvedValue(null);
   mocks.loadDraft.mockResolvedValue(null);
+  mocks.brandMedia.mockResolvedValue({});
+  mocks.identity.mockResolvedValue(null);
   mocks.saveDraft.mockImplementation(async (draft: InfluencerDraft) => ({...draft,id:'draft-a'}));
   mocks.requestPlan.mockResolvedValue({campaign:{id:'c', plan:{},brief}, demoMode:false});
   HTMLElement.prototype.scrollIntoView = vi.fn();
@@ -69,6 +71,17 @@ function existingProductDraft() {
 
 
 describe('Influencer studio: safe photo preview and explicit generation', () => {
+  it('automatically links a brand photo for a fresh UGC without generating or confirming the product', async () => {
+    const context={projectId:'brand-a',brandName:'Aurora',audience:'Clientes',tone:'Natural',visualDirection:'Editorial',palette:['#fff']};
+    const path='user-a/brand-media/brand-a/product/11111111-1111-4111-8111-111111111111.png';
+    mocks.brandMedia.mockResolvedValue({product:{storagePath:path}});
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded brandContext={context}/>);
+    await screen.findByText('Foto da marca vinculada');
+    expect(mocks.url).toHaveBeenCalledWith(path);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+  });
+
   it('offers the existing-brand route only on a blank standalone draft, without starting generation', async () => {
     const select=vi.fn();
     const { unmount }=render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded onUseSavedBrand={select} />);
