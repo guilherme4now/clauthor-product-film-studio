@@ -1,5 +1,5 @@
 export const MODULES = [
-  { id: 'influencer', label: 'Influencer IA' },
+  { id: 'influencer', label: 'UGC' },
   { id: 'propostas', label: 'Propostas & Contratos' },
   { id: 'brand-launch', label: 'Criar Marca / Branding' },
   { id: 'reels', label: 'Reels Studio' },

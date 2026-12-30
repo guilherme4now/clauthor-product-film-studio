@@ -30,7 +30,7 @@ describe('workspace navigation', () => {
       ['Site profissional', '/space?view=site-studio'],
       ['Logo', '/space?view=brand-launch&tool=logo'],
       ['Mockups', '/space?view=brand-launch&tool=mockups'],
-      ['Influencer IA', '/space?view=influencer'],
+      ['UGC', '/space?view=influencer'],
       ['Vídeo publicitário', '/space?view=ad-video&tool=commercial'],
     ]);
     expect(new Set(items.map(item => item.href)).size).toBe(items.length);
@@ -38,7 +38,7 @@ describe('workspace navigation', () => {
   it('gates every Brand shortcut on the same administrator flag, and influencer independently', () => {
     const flags = defaultModuleVisibility(false);
     flags.influencer = true;
-    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Influencer IA']);
+    expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['UGC']);
     flags['brand-launch'] = true;
     flags.influencer = false;
     expect(visibleCreationItems(chatModuleVisibility(flags)).map(i => i.label)).toEqual(['Marca completa', '15 postagens', 'Site profissional', 'Logo', 'Mockups']);

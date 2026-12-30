@@ -901,7 +901,7 @@ function SocialCampaign15StudioSession({
           <div className="flex flex-wrap gap-2">
             <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('mockups')}>Criar mockups</button>
             <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('website')}>Criar site</button>
-            {influencerEnabled && <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('influencer')}>Criar Influencer IA</button>}
+            {influencerEnabled && <button type="button" className={btnGhost + ' min-h-11'} onClick={() => onContinueTo('influencer')}>Criar UGC</button>}
           </div>
           <BrandCompleteOfferPreview />
         </section>}

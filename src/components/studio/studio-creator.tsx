@@ -765,7 +765,7 @@ export function StudioCreator() {
                 Assinatura Clauthor
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-zinc-300">
-                Salve seu álbum e desbloqueie agentes de IA, chat unificado, Influencer IA e novos
+                Salve seu álbum e desbloqueie agentes de IA, chat unificado, UGC e novos
                 álbuns todos os meses.
               </p>
               <ul className="mt-5 flex flex-1 flex-col gap-2.5 text-sm text-zinc-200">

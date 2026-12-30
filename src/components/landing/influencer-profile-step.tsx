@@ -328,7 +328,7 @@ export function InfluencerProfileStep({ value, referencePath, onChange, onRefere
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, marginTop: 4 }}>
             <img
               src={portraitPreview}
-              alt="Prévia hiper-realista da Influencer de IA"
+              alt="Prévia hiper-realista da apresentadora virtual"
               style={{ width: '100%', maxWidth: 280, borderRadius: 14, border: '1px solid var(--border)', objectFit: 'cover' }}
             />
             <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>

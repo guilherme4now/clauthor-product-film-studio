@@ -22,7 +22,7 @@ export const BRAND_COMPLETE_OFFER = {
     '15 artes para redes sociais com planejamento e legendas',
     'Mockups profissionais',
     'Criação de site de uma página em rascunho',
-    '1 vídeo Influencer IA de 8 segundos',
+    '1 vídeo UGC de 8 segundos',
     '1 vídeo publicitário de 8 segundos',
   ],
   exclusions: [

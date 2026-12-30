@@ -744,7 +744,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     let msg = '';
     if (influencerActivity.video?.state === 'completed') {
       key = 'video-done';
-      msg = 'Vídeo da Influencer IA pronto! Tela limpa (sem faixas ou textos sobre a imagem) — ative a marca d’água discreta se quiser e baixe o MP4 acima.';
+      msg = 'Vídeo UGC pronto! Tela limpa (sem faixas ou textos sobre a imagem) — ative a marca d’água discreta se quiser e baixe o MP4 acima.';
     } else if (influencerActivity.video?.state === 'generating') {
       key = 'video-generating';
       msg = 'Gerando o vídeo limpo da sua apresentadora segurando o produto real… O player aparecerá aqui automaticamente assim que finalizar.';
@@ -1570,14 +1570,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
 
-    // 2. Instant in-chat open for Influencer IA (foto ou vídeo de influencer)
+    // 2. Instant in-chat open for UGC (foto ou vídeo de influencer)
     if (!explicitWeb && detectInfluencerIntent(submittedText)) {
       if (!isVisible('influencer')) { unavailable(); return; }
       openInfluencerInChat();
       addConversationMessage(
         'assistant',
         buildTeamArrivalMessage({
-          name: 'Time de Influencer IA',
+          name: 'Estúdio UGC',
           specialty: 'Foto e vídeo com apresentador de IA',
           mode: 'influencer',
         }),
@@ -2055,7 +2055,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     library: 'Biblioteca de Conhecimento',
     studio: 'Estúdio de Álbuns',
     creatives: 'Carrossel & Artes IA',
-    influencer: 'Influencer IA',
+    influencer: 'UGC',
     reels: 'Reels 9:16',
     briefing: selectedNeed?.title ?? 'Briefing',
     preview: 'Revisar antes de começar',
@@ -2148,7 +2148,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     brand: isVisible('brand-launch'), influencer: isVisible('influencer'), commercial: isVisible('ad-video'), albums: isVisible('studio'),
     disabled: routing || homeUploading || creationWindowActive, onSelect: selectCreationTool,
   };
-  const creationWindowTitle = commercialChat ? 'Vídeo publicitário' : view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
+  const creationWindowTitle = commercialChat ? 'Vídeo publicitário' : view === 'site-studio' ? 'Site' : view === 'influencer' ? 'UGC' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
     if (commercialChat) { setAdVideoPrompt(current => ({ id: current.id, text: '' })); setAdVideoImageBatch(current => ({ id: current.id, files: [] })); }
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
@@ -2200,7 +2200,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       : view === 'creatives'
                         ? 'Estúdio Editorial IA'
                         : view === 'influencer'
-                          ? 'Influencer IA'
+                          ? 'UGC'
                           : 'Modo Automático'
               }
               headerLeft={
@@ -2497,7 +2497,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       {influencerStep < 3 && <div className="mx-auto w-full max-w-3xl px-4 pt-4">
                         <BrandVideoExample kind="influencer" />
                       </div>}
-                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
+                      <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando UGC…</p></div>}>
                         <InfluencerWizard
                           team={influencerTeam}
                           variant="workspace"
@@ -2985,8 +2985,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                             <button type="button" className="ms-mission-card" onClick={openInfluencerInChat}>
                               <span className="ms-mission-icon"><Film size={16} /></span>
                               <div>
-                                <strong>Influencer IA</strong>
-                                <span>Crie uma apresentadora virtual e vídeos com seu produto</span>
+                                <strong>UGC</strong>
+                                <span>Crie vídeos estilo UGC com IA e vídeos com seu produto</span>
                               </div>
                             </button>
                           )}

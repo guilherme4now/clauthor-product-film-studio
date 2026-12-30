@@ -188,7 +188,7 @@
     "welcomeMessage": "Olá! Sou o Planejador. Me diga seu objetivo e o time monta o calendário de conteúdo."
   },
   "squad-influencer-ia": {
-    "name": "Time de Influencer IA",
+    "name": "Estúdio UGC",
     "description": "Crie uma influencer virtual para sua marca e transforme seu produto em vídeos para TikTok e Instagram.",
     "agents": [
       { "name": "Analista de Produto", "role": "Informações e dados ausentes" },

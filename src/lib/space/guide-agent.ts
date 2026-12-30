@@ -17,7 +17,7 @@ export interface GuideAgentReply {
 export const GUIDE_QUICK_QUESTIONS = [
   "Como faço um vídeo de alta qualidade?",
   "Como gero e baixo as 15 fotos em ZIP?",
-  "Como crio uma Influencer IA?",
+  "Como crio um vídeo UGC?",
   "Quero fazer o tour guiado visual",
 ] as const;
 
@@ -39,30 +39,30 @@ export function resolveGuideAgentAnswer(question: string, currentView = "home"):
       steps: [
         "No Chat Central você descreve o que precisa ou escolhe uma solução",
         "No Estúdio de Álbuns você sobe 1 foto e gera 15 criativos únicos prontos",
-        "No Influencer IA e Reels Studio você cria vídeos comerciais em 9:16",
+        "No Estúdio UGC e no Reels Studio você cria vídeos comerciais em 9:16",
       ],
       actions: [
         { label: "Iniciar Tour Guiado (45s)", launchTour: true },
         { label: "Abrir Estúdio de Álbuns", targetView: "studio" },
-        { label: "Abrir Influencer IA", targetView: "influencer" },
+        { label: "Abrir UGC", targetView: "influencer" },
       ],
     };
   }
 
   if (
     /(vídeo|video|omni|animar|animação|animacao|comercial|filme|alta qualidade)/.test(q) &&
-    !/(reel|dualidade)/.test(q)
+    !/(reel|dualidade|ugc|influenc)/.test(q)
   ) {
     return {
       text: "Você pode gerar vídeos em alta definição (motor Omni Flash 1080p) de 3 formas super simples no Clauthor:",
       steps: [
         "Animar uma foto do álbum: abra o Estúdio de Álbuns, clique na foto pronta e use 'Transformar em vídeo animado'",
-        "Vídeo com Influencer IA: suba a foto do produto, aprove o roteiro e gere a apresentadora falando",
+        "Vídeo estilo UGC: suba a foto do produto, aprove o roteiro e gere a apresentadora falando",
         "Vídeo Publicitário no Chat: peça no chat principal para criar um comercial do seu produto",
       ],
       actions: [
         { label: "Animar foto no Estúdio", targetView: "studio" },
-        { label: "Criar vídeo com Influencer IA", targetView: "influencer" },
+        { label: "Criar vídeo UGC", targetView: "influencer" },
         {
           label: "Pedir vídeo no Chat",
           targetView: "home",
@@ -87,13 +87,13 @@ export function resolveGuideAgentAnswer(question: string, currentView = "home"):
 
   if (/(influenc|ugc|apresentadora|avatar|persona|rosto|realismo)/.test(q)) {
     return {
-      text: "Para criar uma Influencer IA ultra-realista apresentando o seu produto:",
+      text: "Para criar um vídeo estilo UGC com uma pessoa virtual apresentando seu produto:",
       steps: [
-        "Abra o time Influencer IA",
+        "Abra o estúdio UGC",
         "Suba uma foto nítida do seu produto (ou da pessoa de referência)",
         "Defina o perfil/fala, revise o roteiro e clique em aprovar para gerar o vídeo em alta definição",
       ],
-      actions: [{ label: "Abrir Influencer IA", targetView: "influencer" }],
+      actions: [{ label: "Abrir UGC", targetView: "influencer" }],
     };
   }
 
@@ -114,7 +114,7 @@ export function resolveGuideAgentAnswer(question: string, currentView = "home"):
       text: "Seus saldos funcionam assim — sem pegadinhas:",
       steps: [
         "Tokens: usados para fotos de álbum, textos, roteiros e conversas com os agentes",
-        "Créditos de Vídeo: usados para animar fotos do álbum (2 créditos) ou vídeos com Influencer IA (3 créditos)",
+        "Créditos de Vídeo: usados para animar fotos do álbum (2 créditos) ou vídeos UGC (3 créditos)",
         "Você pode trocar de plano ou recarregar créditos avulsos em 1 clique em Minha Conta",
       ],
       actions: [{ label: "Abrir Minha Conta & Créditos", targetView: "account" }],
@@ -126,7 +126,7 @@ export function resolveGuideAgentAnswer(question: string, currentView = "home"):
     needsLiveAi: true,
     actions: [
       { label: "Abrir Estúdio de Álbuns", targetView: "studio" },
-      { label: "Abrir Influencer IA", targetView: "influencer" },
+      { label: "Abrir UGC", targetView: "influencer" },
       { label: "Iniciar Tour Visual", launchTour: true },
     ],
   };

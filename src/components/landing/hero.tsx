@@ -69,7 +69,7 @@ const HERO_I18N: Record<Locale, HeroLocaleBundle> = {
     solutions: [
       { id: 'studio', icon: IconFrame, title: 'Álbum de Natal & Fotos HD', description: 'Suba 1 foto e gere cenários de estúdio em minutos' },
       { id: 'video', icon: IconOrbitalLaunch, title: 'Criar Reels em Lote (9:16)', description: 'Roteiro, visual e vídeo pronto para postar' },
-      { id: 'influencer', icon: IconSignalBeam, title: 'Vídeo Influencer IA', description: 'Apresentador realista vendendo seu produto' },
+      { id: 'influencer', icon: IconSignalBeam, title: 'Vídeo UGC', description: 'Apresentador realista vendendo seu produto' },
       { id: 'campaign', icon: IconCompassTarget, title: 'Campanha & Anúncios', description: 'Copy, criativos e oferta prontos para converter' },
       { id: 'commerce', icon: IconCommerceArc, title: 'Fechar Vendas no WhatsApp', description: 'Respostas humanas e contorno de objeções' },
       { id: 'content', icon: IconScriptLine, title: 'Carrossel Viral', description: '8 a 10 slides salváveis para Instagram e LinkedIn' },

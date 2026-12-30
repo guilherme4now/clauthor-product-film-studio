@@ -981,7 +981,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (busyLabel || chatLock.current) return;
     const activeName = data?.names.find(n => n.approved)?.name;
     if (action === 'influencer' && !influencerEnabled) {
-      setNotice('Influencer IA está temporariamente indisponível.');
+      setNotice('UGC está temporariamente indisponível.');
       return;
     }
     // A business described in a creation request is not necessarily the active brand.
@@ -1011,7 +1011,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         const requestedName = explicitTarget ?? (!runId ? target : undefined);
         if (runId || describesOwnBusiness || requestedName) setDirectName(requestedName ?? '');
         // A tool name alone is not the description of a business.
-        const bareCommand = /^(?:(?:quero|crie|criar|cria|faca|faz|fazer|gere|gerar|planeje|planejar|um|uma|meu|minha|o|a)\s+)*(?:15\s+)?(?:posts?|postagens?|artes?|logos?|logotipo|logomarca|mockups?|sites?|website|influencer(?: ia)?)(?:\s+mensais)?[.!]?$/i.test(normalizeChatCommand(text));
+        const bareCommand = /^(?:(?:quero|crie|criar|cria|faca|faz|fazer|gere|gerar|planeje|planejar|um|uma|meu|minha|o|a)\s+)*(?:15\s+)?(?:posts?|postagens?|artes?|logos?|logotipo|logomarca|mockups?|sites?|website|ugc|influencer(?: ia)?)(?:\s+mensais)?[.!]?$/i.test(normalizeChatCommand(text));
         if (!bareCommand) setDirectSegment(text.slice(0, 400));
         else if (runId) setDirectSegment('');
         setNotice(requestedSegment
@@ -1069,7 +1069,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       if (action === 'influencer' && data.brandDna && data.project) {
         setAdvancedMode(false);
         setStudioCategory('influencer');
-        setNotice('Influencer IA aberta nesta marca. Envie as referências e revise o roteiro antes de gerar.');
+        setNotice('Estúdio UGC aberto nesta marca. Envie as referências e revise o roteiro antes de gerar.');
         return;
       }
       if (action === 'posts' || action === 'monthly') {
@@ -2934,7 +2934,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     </Suspense>
                   ) : (
                     <div className="rounded-xl border border-white/10 bg-white/[0.04] p-4 text-sm text-white/70">
-                      Configure o DNA da marca antes de criar a Influencer IA.
+                      Configure o DNA da marca antes de criar o vídeo UGC.
                       <button type="button" className="ml-2 rounded-lg bg-white px-3 py-1 text-xs font-semibold text-black" onClick={() => openWorkspace('dna', 'list')}>Abrir DNA</button>
                     </div>
                   )

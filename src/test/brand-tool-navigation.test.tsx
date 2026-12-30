@@ -22,7 +22,7 @@ describe('Persistent brand solutions navigation', () => {
   it('does not show unavailable influencers or imply unsaved outputs', () => {
     render(<BrandToolNavigation {...props} influencerEnabled={false} mockupCount={0} officialLogo={false} identitySaved={false} siteStatus={undefined} />);
     const primary=within(screen.getByRole('group',{name:'Ferramentas da marca'}));
-    expect(primary.queryByRole('button',{name:'Influencer IA'})).not.toBeInTheDocument();
+    expect(primary.queryByRole('button',{name:'UGC'})).not.toBeInTheDocument();
     expect(primary.getByRole('button',{name:'Logo'})).toBeInTheDocument();
     expect(primary.getByRole('button',{name:'Site'})).toBeInTheDocument();
     expect(screen.queryByText('Publicado')).not.toBeInTheDocument();

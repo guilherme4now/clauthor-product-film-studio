@@ -209,7 +209,7 @@ export const integrationRegistry: IntegrationDef[] = [
     id: 'higgsfield_video',
     name: 'Higgsfield AI (Seedance / Kling)',
     category: 'ai',
-    description: 'Motor de vídeo cinematográfico com suporte a Seedance, Kling e Genjutsu para Influencer IA e Product Film.',
+    description: 'Motor de vídeo cinematográfico com suporte a Seedance, Kling e Genjutsu para UGC e Product Film.',
     icon: 'video',
     docsUrl: 'https://platform.higgsfield.ai',
     fields: [
@@ -227,7 +227,7 @@ export const integrationRegistry: IntegrationDef[] = [
           { value: 'genjutsu', label: 'Higgsfield Genjutsu (Ultra Realista)' },
           { value: 'veo-fallback', label: 'Manter Motor de Vídeo ClauThor como padrão' },
         ],
-        helpText: 'Modelo usado automaticamente pelo Time de Influencer IA quando a chave estiver ativa.',
+        helpText: 'Modelo usado automaticamente pelo Estúdio UGC quando a chave estiver ativa.',
       },
       { key: 'api_base_url', label: 'API Base URL', type: 'url', required: false, isSecret: false, placeholder: 'https://platform.higgsfield.ai', helpText: 'Opcional. Padrão: https://platform.higgsfield.ai' },
     ],

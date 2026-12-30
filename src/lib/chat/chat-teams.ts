@@ -116,7 +116,7 @@ export const CORE_CHAT_TEAMS: ChatTeamItem[] = [
   },
   {
     id: 'squad-influencer-ia',
-    name: 'Time de Influencer IA',
+    name: 'Estúdio UGC',
     specialty: 'Foto e vídeo com apresentador de IA',
     shortDescription: 'Cria apresentadora virtual realista demonstrando seu produto real.',
     category: 'Publicidade & Vídeo',
@@ -305,7 +305,7 @@ export function buildTeamArrivalMessage(
   }
   if (team.mode === 'influencer') {
     return [
-      '### Time de Influencer IA pronto',
+      '### Estúdio UGC pronto',
       'Vamos criar um vídeo limpo e natural do apresentador mostrando seu produto real.',
       '1. Envie a foto de referência do produto abaixo.',
       '2. Revise e aprove o roteiro de fala sugerido.',
@@ -440,6 +440,7 @@ export function detectInfluencerIntent(text: string): boolean {
     /\bfoto com (um |uma )?influencer\b/,
     /\bvideo de (um |uma )?influencer\b/,
     /\binfluencer ia\b/,
+    /\bugc\b/,
     /\bapresentadora (virtual|de ia|ia)\b/,
     /\b(criar|crie|cria|gerar|gere|fazer|faca|faz|quero|montar|monte) (um |uma )?influencer\b/,
   ];

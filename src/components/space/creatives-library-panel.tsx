@@ -31,7 +31,7 @@ const BRAND_COLOR_SWATCHES = ['#ff1a3a', '#e11d48', '#f97316', '#eab308', '#10b9
 
 const KIND_LABELS: Record<CreativeKind, string> = {
   reel: 'Reels 9:16',
-  influencer: 'Influencer IA',
+  influencer: 'UGC',
   carousel: 'Carrossel',
   quote: 'Frase',
   ad: 'Arte Ads',
@@ -124,7 +124,7 @@ export function CreativesLibraryPanel({
           id: `infl-${d.id}`,
           kind: 'influencer',
           title: `Comercial: ${product.name}`,
-          subtitle: product.description || 'Influencer IA 9:16',
+          subtitle: product.description || 'UGC 9:16',
           createdAt: d.updated_at || new Date().toISOString(),
         });
       }
@@ -280,7 +280,7 @@ export function CreativesLibraryPanel({
           {([
             { id: 'all', label: 'Todos' },
             { id: 'reel', label: 'Reels' },
-            { id: 'influencer', label: 'Influencer IA' },
+            { id: 'influencer', label: 'UGC' },
             { id: 'carousel', label: 'Carrosséis' },
             { id: 'ad', label: 'Artes Ads' },
             { id: 'quote', label: 'Frases' },
@@ -305,7 +305,7 @@ export function CreativesLibraryPanel({
             <div className="cl-creatives-empty-actions">
               <button type="button" className="btn-primary" onClick={onOpenStudio}>Criar Carrossel / Arte</button>
               <button type="button" className="btn-ghost" onClick={onOpenReels}>Abrir Reels Studio</button>
-              <button type="button" className="btn-ghost" onClick={onOpenInfluencer}>Abrir Influencer IA</button>
+              <button type="button" className="btn-ghost" onClick={onOpenInfluencer}>Abrir UGC</button>
             </div>
           </div>
         ) : (

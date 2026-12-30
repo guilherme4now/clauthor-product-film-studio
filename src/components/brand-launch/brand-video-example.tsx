@@ -6,7 +6,7 @@ export function BrandVideoExample({ kind }: { kind: 'commercial' | 'influencer' 
   const commercial = kind === 'commercial';
   const file = commercial ? 'comercial-clauthor' : 'influencer-clauthor';
   const [open, setOpen] = useState(false);
-  const title = commercial ? 'Vídeo publicitário' : 'Influencer IA';
+  const title = commercial ? 'Vídeo publicitário' : 'UGC';
   return <section aria-label={`Exemplo de ${title}`} className="min-w-0 space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3 sm:p-4">
     <button type="button" aria-expanded={open} onClick={() => setOpen(v => !v)} className="flex w-full min-w-0 items-center gap-3 text-left focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">
       <div className="relative h-24 w-16 shrink-0 overflow-hidden rounded-lg bg-black">
@@ -15,7 +15,7 @@ export function BrandVideoExample({ kind }: { kind: 'commercial' | 'influencer' 
       </div>
       <div className="min-w-0 flex-1 space-y-1">
         <h3 className="text-sm font-semibold text-white">{open ? 'Ocultar exemplo' : 'Assistir exemplo'} · {title}</h3>
-        <p className="text-xs leading-relaxed text-white/70">{commercial ? 'Direção cinematográfica para o seu produto.' : 'Apresentadora virtual demonstrando um produto.'}</p>
+        <p className="text-xs leading-relaxed text-white/70">{commercial ? 'Direção cinematográfica para o seu produto.' : 'Demonstração de produto em estilo UGC, criada com IA.'}</p>
         <span className="text-xs text-white/55">10 segundos · demonstração</span>
       </div>
       <ChevronDown size={17} className={`shrink-0 text-white/70 transition-transform ${open ? 'rotate-180' : ''}`} />

@@ -84,7 +84,7 @@ const creditPoints = [
 ];
 
 const faqItems = [
-  { q: 'O que está incluído na assinatura?', a: 'A assinatura de R$ 49,00/mês ativa o Time de Influencer IA e o assistente de criação. As gerações de vídeo consomem créditos Clauthor, vendidos à parte.' },
+  { q: 'O que está incluído na assinatura?', a: 'A assinatura de R$ 49,00/mês ativa o Estúdio UGC e o assistente de criação. As gerações de vídeo consomem créditos Clauthor, vendidos à parte.' },
   { q: 'Como compro créditos?', a: 'Os créditos Clauthor são comprados dentro do Clauthor. Se a compra de créditos ainda não estiver configurada, a página avisa até que esteja disponível.' },
   { q: 'A geração de vídeo desconta créditos?', a: 'Sim. Cada geração ou regeneração de vídeo mostra o custo em créditos e pede sua confirmação antes de começar. Se a geração falhar, a reserva de créditos é devolvida.' },
   { q: 'Posso escolher a aparência e a personalidade da influencer?', a: 'Sim. Você descreve aparência, cabelo, olhos, tom de pele, estilo, personalidade e jeito de falar, ou envia uma imagem de referência. A personagem é fictícia e gerada por IA.' },
@@ -155,8 +155,8 @@ export function InfluencerIaPage() {
           <span className="orb orb-3" />
         </div>
         <div className="infl-hero-copy">
-          <div className="infl-kicker"><Sparkles size={14} /> TIME DE INFLUENCER IA</div>
-          <h1>Sua influencer virtual, <span className="grad-text">pronta para gravar.</span></h1>
+          <div className="infl-kicker"><Sparkles size={14} /> UGC</div>
+          <h1>Vídeos estilo UGC, <span className="grad-text">criados com IA.</span></h1>
           <p>Crie uma personagem fictícia para sua marca e transforme seu produto em vídeos verticais para TikTok e Instagram — sem câmera, sem estúdio, sem edição manual.</p>
 
           <div className="infl-stats-row">
@@ -254,7 +254,7 @@ export function InfluencerIaPage() {
 
         <div className="infl-demo" key={replayKey}>
           <div className="infl-demo-top">
-            <span className="infl-live-dot" /> Time de Influencer IA
+            <span className="infl-live-dot" /> Estúdio UGC
             <span className="infl-demo-status">{completed ? 'Demonstração concluída' : demoStarted ? 'Demonstrando' : 'Aguardando início'}</span>
             {completed && <button className="infl-replay" onClick={replay} aria-label="Repetir demonstração"><RefreshCw size={13} /></button>}
           </div>
@@ -331,7 +331,7 @@ export function InfluencerIaPage() {
       <section className="infl-section infl-testimonials">
         <div className="infl-section-heading">
           <span className="section-eyebrow">Depoimentos</span>
-          <h2>Quem já criou com o Time de Influencer IA.</h2>
+          <h2>Quem já criou com o Estúdio UGC.</h2>
         </div>
         <div className="infl-testimonials-grid">
           {testimonials.map((item) => (
@@ -374,14 +374,14 @@ export function InfluencerIaPage() {
         <div className="infl-final-glow" aria-hidden="true" />
         <div className="infl-final-content">
           <span className="section-eyebrow">Pronto para começar?</span>
-          <h2>Crie sua influencer virtual e transforme seu produto em vídeos.</h2>
+          <h2>Transforme seu produto em vídeos estilo UGC com IA.</h2>
           <p>A partir de R$ 49,00/mês. Créditos para geração de vídeo comprados à parte, com confirmação de custo antes de cada geração.</p>
           <div className="infl-final-actions">
             <button className="btn-primary" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
             <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
           </div>
         </div>
-        <div className="infl-final-mark"><Clapperboard size={34} /><span>Clauthor<br />Influencer IA</span></div>
+        <div className="infl-final-mark"><Clapperboard size={34} /><span>Clauthor<br />UGC</span></div>
       </section>
 
       <footer className="infl-footer">

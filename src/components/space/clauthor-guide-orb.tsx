@@ -103,7 +103,7 @@ const VIEW_HELP: Record<string, { title: string; tip: string; steps: string[] }>
     ],
   },
   influencer: {
-    title: "Influencer IA · Vídeos comerciais",
+    title: "UGC · Vídeos comerciais",
     tip: "Suba a foto do seu produto, defina a persona da influenciadora e gere roteiro + vídeo real.",
     steps: [
       "Envie uma foto nítida do produto na etapa 1",
@@ -153,7 +153,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
   if (/influenc|anuncio|anúncio|venda|ugc|apresentad|comercial/.test(q)) {
     list.push({
       id: "influencer",
-      title: "Influencer IA",
+      title: "UGC",
       badge: "VÍDEO",
       reason: "Apresentadora virtual ultra-realista mostrando seu produto real.",
       icon: UserCheck,
@@ -178,7 +178,7 @@ function recommendSquads(contextText: string): SquadSuggestion[] {
       },
       {
         id: "influencer",
-        title: "Influencer IA",
+        title: "UGC",
         badge: "VÍDEO",
         reason: "Roteiro + vídeo comercial com influenciadora virtual e seu produto.",
         icon: UserCheck,

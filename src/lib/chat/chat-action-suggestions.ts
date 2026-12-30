@@ -53,7 +53,7 @@ const ACTION_RULES: Array<{
     pattern: /\b(influencer|influenciadora|ugc|apresentador|apresentadora|avatar|rosto realista)\b/,
     action: {
       target: "influencer",
-      label: "Abrir Influencer de IA",
+      label: "Abrir UGC",
       hint: "Gere foto hiper-realista 85mm ou vídeo com seu produto",
     },
   },
