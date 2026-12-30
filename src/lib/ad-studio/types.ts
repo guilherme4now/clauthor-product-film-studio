@@ -555,6 +555,7 @@ export type AdProject = {
   productId?: string | null;
   brandId?: string | null;
   brandProjectId?: string | null;
+  quickCommercial?: boolean;
   productImagePath?: string | null;
   productImageName?: string | null;
   referenceNotes: string[];

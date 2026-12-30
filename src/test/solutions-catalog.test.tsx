@@ -10,9 +10,9 @@ afterEach(cleanup);
 describe('outcome-first chat catalog', () => {
   const flags = chatModuleVisibility(defaultModuleVisibility(true));
   it('shows only live tools and strategy prompts', () => {
-    expect(getVisibleSolutions(flags).map(item => item.id)).toEqual(['website', 'complete', 'logo', 'mockups', 'posts', 'influencer', 'lookup', 'marketing', 'research']);
+    expect(getVisibleSolutions(flags).map(item => item.id)).toEqual(['website', 'complete', 'logo', 'mockups', 'posts', 'influencer', 'lookup', 'commercial', 'marketing', 'research']);
     expect(getVisibleSolutions(defaultModuleVisibility(false)).map(item => item.id)).toEqual(['marketing', 'research']);
-    expect(getVisibleSolutions({ ...flags, 'brand-launch': false }).map(item => item.id)).toEqual(['influencer', 'marketing', 'research']);
+    expect(getVisibleSolutions({ ...flags, 'brand-launch': false }).map(item => item.id)).toEqual(['influencer', 'commercial', 'marketing', 'research']);
   });
   it('selects the existing tool or prepares a prompt only on explicit click', () => {
     const select = vi.fn();

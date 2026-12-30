@@ -5,6 +5,32 @@ import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationS
 afterEach(cleanup);
 
 describe('Chat creation shortcuts', () => {
+  it('adds a sixth card and compact shortcut using the real commercial poster without replacing existing cards', () => {
+    const onSelect = vi.fn();
+    const props = {brand: true, influencer: true, commercial: true, albums: false, onSelect};
+    const {rerender} = render(<ChatCreationShowcase {...props}/>);
+    expect(screen.getAllByRole('button')).toHaveLength(6);
+    const card = screen.getByRole('button', {name: 'Vídeo publicitário'});
+    expect(card.querySelector('img')).toHaveAttribute('src', '/brand-references/comercial-clauthor.jpg');
+    expect(screen.getByRole('button', {name: 'Crie sua influencer'})).toBeInTheDocument();
+    expect(onSelect).not.toHaveBeenCalled();
+    fireEvent.click(card);
+    expect(onSelect).toHaveBeenLastCalledWith('commercial');
+    rerender(<ChatCreationDock {...props}/>);
+    fireEvent.click(screen.getByRole('button', {name: 'Vídeo publicitário'}));
+    expect(onSelect).toHaveBeenLastCalledWith('commercial');
+    rerender(<ChatCreationShowcase {...props} commercial={false}/>);
+    expect(screen.queryByRole('button', {name: 'Vídeo publicitário'})).not.toBeInTheDocument();
+  });
+  it('opens the video inside the existing creation window without generating a message or charging', () => {
+    const page = readFileSync('src/components/pages/space-page.tsx', 'utf8');
+    const open = page.slice(page.indexOf('const openCommercialInChat ='), page.indexOf('const selectCreationTool ='));
+    expect(open).toContain("/space?view=ad-video&tool=commercial");
+    expect(open).not.toContain('addConversationMessage');
+    expect(page).toContain('creationWindowActive = commercialChat');
+    expect(page).toContain('<BrandVideoExample kind="commercial"');
+    expect(page).toContain('embedded quickCommercial');
+  });
   it('shows five photo-led primary tools and routes only on explicit click', () => {
     const onSelect = vi.fn();
     render(<ChatCreationShowcase brand influencer albums={false} onSelect={onSelect} />);
