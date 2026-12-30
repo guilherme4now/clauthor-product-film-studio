@@ -1,13 +1,12 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Download, Eye, Loader2, Sparkles, Wand2, X } from 'lucide-react';
+import { BrandToolReferenceGallery } from './brand-tool-reference-gallery';
+import { Download, Eye, Loader2, Wand2, X } from 'lucide-react';
 import {
   GRAPHIC_MATERIALS_3D_SHOWCASE,
   GRAPHIC_MATERIAL_CATEGORY_LABELS,
-  LOGO_REFERENCE_SHOWCASE,
   type GraphicMaterialCategory,
   type GraphicMaterialShowcaseItem,
-  type LogoReferenceShowcaseItem,
 } from '@/lib/brand-launch/graphic-materials-showcase';
 
 export function GraphicMaterials3DShowcase({
@@ -203,67 +202,14 @@ export function GraphicMaterials3DShowcase({
   );
 }
 
-export function LogoReferencesShowcase({
-  onSelectDirection,
-  compact = false,
-}: {
-  onSelectDirection?: (item: LogoReferenceShowcaseItem) => void;
+export function LogoReferencesShowcase({ onSelectDirection, compact = false }: {
+  onSelectDirection?: () => void;
   compact?: boolean;
 }) {
   return (
-    <div className="space-y-3 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <div>
-          <p className="text-[11px] font-medium tracking-wide text-emerald-300/90">
-            Referências de Logos · Qualidade de Estúdio
-          </p>
-          <h3 className="mt-0.5 text-[15px] font-semibold tracking-[-0.015em] text-white">
-            Exemplos de Direção Visual para Logos (3D, Editorial & Minimalista)
-          </h3>
-        </div>
-        <span className="inline-flex items-center gap-1 rounded-full bg-white/[0.06] px-2.5 py-1 text-[10.5px] font-medium text-white/75 ring-1 ring-white/10">
-          <Sparkles size={11} className="text-emerald-300" />
-          Referência oficial Clauthor
-        </span>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-3">
-        {LOGO_REFERENCE_SHOWCASE.map((item) => (
-          <div
-            key={item.id}
-            className="group flex flex-col justify-between overflow-hidden rounded-[20px] bg-black/35 ring-1 ring-white/[0.08] transition hover:ring-white/[0.18]"
-          >
-            <div className={`relative w-full overflow-hidden bg-[#0E0F13] ${compact ? 'aspect-[4/3]' : 'aspect-square'}`}>
-              <span className="absolute left-2.5 top-2.5 z-10 rounded-full bg-black/65 px-2.5 py-0.5 text-[10px] font-medium text-white/90 backdrop-blur-md ring-1 ring-white/15">
-                {item.styleTag}
-              </span>
-              <img
-                src={item.imageUrl}
-                alt={item.title}
-                loading="lazy"
-                className="h-full w-full object-cover transition duration-300 group-hover:scale-[1.03]"
-              />
-            </div>
-            <div className="flex flex-1 flex-col justify-between gap-2 p-3.5">
-              <div>
-                <strong className="block text-[12.5px] font-semibold text-white">{item.title}</strong>
-                <p className="mt-0.5 text-[11px] leading-relaxed text-white/55">{item.subtitle}</p>
-                {!compact && <p className="mt-1.5 text-[10.5px] text-white/45">{item.notes}</p>}
-              </div>
-              {onSelectDirection && (
-                <button
-                  type="button"
-                  onClick={() => onSelectDirection(item)}
-                  className="mt-1 inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white/[0.08] px-3 py-1.5 text-[11px] font-medium text-white/90 ring-1 ring-white/12 transition hover:bg-white/[0.15]"
-                >
-                  <Sparkles size={11} />
-                  Explorar este estilo (Logo 2 Fases)
-                </button>
-              )}
-            </div>
-          </div>
-        ))}
-      </div>
+    <div className="space-y-3 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.08]">
+      <BrandToolReferenceGallery tool="logo" compact={compact} />
+      {onSelectDirection && <button type="button" onClick={onSelectDirection} className="min-h-11 rounded-xl border border-white/20 px-4 text-sm font-medium text-white hover:bg-white/10">Criar minha identidade</button>}
     </div>
   );
 }

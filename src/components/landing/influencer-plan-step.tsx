@@ -35,6 +35,7 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
   prefillBrief?: CampaignBrief | null;
   savedBrief?: CampaignBrief | null;
+  productRepairOnly?: boolean;
   onReplaceReference?: (kind: 'product' | 'reference', path: string) => Promise<boolean>;
   onRepairSetup?: (brief: CampaignBrief) => void;
 }
@@ -66,7 +67,7 @@ export function InfluencerPlanStep({
   onCreditsChange,
   prefillBrief = null,
   savedBrief = null,
-  onReplaceReference, onRepairSetup,
+  onReplaceReference, onRepairSetup, productRepairOnly = false,
 }: Props) {
   const [view, setView] = useState<View>('loading');
   const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
@@ -247,7 +248,7 @@ export function InfluencerPlanStep({
         <div className="infl-review-workspace">
         {!demoMode && reference.state === 'failed' && (reference.problem ? <InfluencerReferenceRepair key={reference.problem.code + referenceRevision}
           problem={reference.problem} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
-          onSave={onReplaceReference ? async (kind, path) => {
+          onSave={onReplaceReference && (!productRepairOnly || reference.problem.code === 'PRODUCT_IMAGE') ? async (kind, path) => {
             const saved = await onReplaceReference(kind, path);
             if (saved) { setReference({state:'checking'}); setReferenceRevision(value => value + 1); }
             return saved;

@@ -535,9 +535,9 @@ export const generateVisualIdentityFn = createServerFn({ method: 'POST' })
 /** Generates all 8 deterministic vector mockups from Brand DNA + Visual Identity. */
 export const generateMockupsFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
-  .inputValidator((input: unknown) => idSchema.parse(input))
+  .inputValidator((input: unknown) => idSchema.extend({ regenerate: z.boolean().optional() }).parse(input))
   .handler(async ({ data, context }) => {
-    return generateMockupsForRun(getBrandRepository(), context.userId, data.id);
+    return generateMockupsForRun(getBrandRepository(), context.userId, data.id, { regenerate: data.regenerate });
   });
 
 /** Regenerates only one mockup, cycling its visual composition without altering the others. */

@@ -56,7 +56,8 @@ import {
   type BrandRun,
 } from '@/lib/brand-launch/domain';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
-import type { BrandMockup } from '@/lib/brand-launch/mockups';
+import { MOCKUP_KINDS, type BrandMockup } from '@/lib/brand-launch/mockups';
+import { BrandToolReferenceGallery } from './brand-tool-reference-gallery';
 import { BRAND_MOCKUP_BOARDS, type BrandMockupBoardId } from '@/lib/brand-launch/mockup-boards';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
@@ -737,20 +738,22 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     const targetRunId = runId;
     setError('');
     try {
-      const snapshot = await refreshRun(targetRunId);
+      let snapshot = await refreshRun(targetRunId);
       if (activeRunRef.current !== targetRunId) return;
-      if (!snapshot.mockups.some(mockup => !mockup.boardId)) {
+      if (!MOCKUP_KINDS.every(kind => snapshot.mockups.some(mockup => !mockup.boardId && mockup.kind === kind))) {
         setBusyLabel('Pacote completo · criando mockups…');
         await genMockups({ data: { id: targetRunId } });
-        await refreshRun(targetRunId);
+        snapshot = await refreshRun(targetRunId);
       }
       if (activeRunRef.current !== targetRunId) return;
+      if (!MOCKUP_KINDS.every(kind => snapshot.mockups.some(mockup => !mockup.boardId && mockup.kind === kind))) throw new Error('Alguns mockups ainda não foram salvos. Retome o pacote para concluir.');
       if (!snapshot.website) {
         setBusyLabel('Pacote completo · montando site…');
         await genWebsite({ data: { id: targetRunId } });
-        await refreshRun(targetRunId);
+        snapshot = await refreshRun(targetRunId);
       }
       if (activeRunRef.current === targetRunId) {
+        if (!snapshot.website) throw new Error('O site ainda não foi salvo. Retome o pacote para concluir.');
         setStudioCategory('artes');
         setNotice('Mockups e site preparados. Planeje e gere as 15 artes no próximo passo. O vídeo exige a foto e o roteiro confirmados.');
         void loadHistory();
@@ -1895,14 +1898,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 <LogoReferencesShowcase compact />
 </Suspense></div>
             ) : entryTool === 'mockups' ? (
-              <section aria-label="Referências de mockups" className="mt-4 w-full max-w-xl space-y-2 text-left">
-                <h2 className="text-sm font-semibold text-white">Referências de mockups</h2>
-                <div className="grid grid-cols-3 gap-2">
-                  {BRAND_MOCKUP_BOARDS.slice(0, 3).map(board => (
-                    <img key={board.id} src={board.templateSrc} alt={board.title} loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-xl object-cover" />
-                  ))}
-                </div>
-              </section>
+              <div className="mt-4 w-full"><BrandToolReferenceGallery tool="mockups" /></div>
             ) : entryTool === 'complete' && !namingFocused ? (
               <div className="mt-4 w-full text-center">
                 <button type="button" aria-expanded={namingReferencesOpen} onClick={() => setNamingReferencesOpen(v => !v)} className="rounded-lg px-3 py-2 text-xs font-medium text-white/65 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">{namingReferencesOpen ? 'Ocultar' : 'Ver'} referências de marcas e logos</button>
@@ -2521,6 +2517,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         }}>Preparar marca</button>
                       </div>
                     )}
+                    {studioCategory === 'mockups' && data.brandDna && <BrandToolReferenceGallery tool="mockups" customOnly />}
                     {studioCategory === 'mockups' && data.brandDna && (
                       <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2791,11 +2788,14 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           onClick={async () => {
                             if (!runId) return;
                             setError('');
-                            setBusyLabel(`Gerando 8 mockups fotorrealistas de ${data.brandDna?.name || approved.name}…`);
+                            const regenerate = MOCKUP_KINDS.every(kind => data.mockups.some(m => !m.boardId && m.kind === kind));
+                            setBusyLabel(`${regenerate ? 'Regenerando' : 'Preparando'} mockups de ${data.brandDna?.name || approved.name}…`);
                             try {
-                              await genMockups({ data: { id: runId } });
-                              await refreshRun(runId);
-                              setNotice('Mockups atualizados com sucesso!');
+                              await genMockups({ data: { id: runId, regenerate } });
+                              const refreshed = await refreshRun(runId);
+                              const pieces = refreshed.mockups.filter(m => !m.boardId);
+                              const ready = pieces.filter(m => m.aiImageUrl).length;
+                              setNotice(`${pieces.length} peças salvas · ${ready} fotorrealistas com IA · ${pieces.length - ready} prévias vetoriais.`);
                             } catch (err) {
                               setError(err instanceof Error ? err.message : 'Erro ao gerar mockups.');
                             } finally {
@@ -2805,14 +2805,14 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                         >
                           <RefreshCw size={11} />
-                          {data.mockups.some((m) => !m.boardId) ? 'Regenerar peças com IA' : 'Gerar 8 peças agora'}
+                          {MOCKUP_KINDS.every(kind => data.mockups.some(m => !m.boardId && m.kind === kind)) ? 'Regenerar peças com IA' : data.mockups.some(m => !m.boardId) ? 'Completar peças restantes' : 'Gerar 8 peças agora'}
                         </button>
                       </div>
                     </div>
                     {data.mockups.filter((m) => !m.boardId).length === 0 ? (
                       <div className="rounded-[18px] bg-black/30 p-6 text-center ring-1 ring-white/[0.07]">
                         <p className="text-xs text-white/65">
-                          Os mockups individuais ainda não foram gerados para esta marca. Clique no botão acima para criar as 8 peças fotorrealistas agora.
+                          Os mockups individuais ainda não foram gerados para esta marca. Clique no botão acima para criar as 8 peças com sua identidade visual. A IA será usada quando disponível.
                         </p>
                       </div>
                     ) : (

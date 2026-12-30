@@ -295,6 +295,7 @@ export async function generateMockupsForRun(
   repo: BrandRepository,
   userId: string,
   runId: string,
+  options: { regenerate?: boolean } = {},
 ): Promise<BrandMockup[]> {
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
@@ -308,14 +309,15 @@ export async function generateMockupsForRun(
   try {
     const existingMockups = await repo.listMockups(userId, run.projectId);
     const preservedBoards = existingMockups.filter((m) => Boolean(m.boardId));
-    const baseGallery = generateMockupGallery(dna, identity);
-    const gallery = process.env.VITEST
+    const existingPieces = options.regenerate ? [] : existingMockups.filter(m => !m.boardId);
+    const baseGallery = generateMockupGallery(dna, identity).filter(m => !existingPieces.some(existing => existing.kind === m.kind));
+    const gallery = process.env.VITEST || !baseGallery.length
       ? baseGallery
       : await enhanceMockupsWithNanoBanana(dna, baseGallery, {
           activeLogoUrl: shared.logo ?? identity.aiLogoShowcaseUrl,
           userId,
         });
-    const combined = [...gallery, ...preservedBoards];
+    const combined = [...existingPieces, ...gallery, ...preservedBoards];
     const saved = await repo.saveMockups(userId, run.projectId, combined);
     const aiCount = saved.filter((m) => Boolean(m.aiImageUrl)).length;
     await repo.updateStep(userId, runId, 'mockups', {
