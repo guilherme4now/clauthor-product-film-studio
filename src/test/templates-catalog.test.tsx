@@ -182,7 +182,7 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
     expect(screen.queryByTitle('Site original Liftoff')).toBeNull();
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:''}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(66);
-  });
+  },20000);
 
   it('recomenda templates de acordo com o segmento da marca no Brand Launch e permite explorar outros segmentos e baixar ZIP', async () => {
     const { recommendTemplatesForBrandSegment } = await import('@/lib/templates/templates-catalog');

@@ -25,6 +25,8 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
   const [page,setPage]=useState('index.html');
   const [html,setHtml]=useState('');
   const [preview,setPreview]=useState('');
+  const loadedPage=useRef('');
+  const previewSource=useRef('');
   const [tab,setTab]=useState<Tab>(startPublish?'publish':'brand');
   const [publishOpened,setPublishOpened]=useState(startPublish);
   const [query,setQuery]=useState('');
@@ -135,19 +137,23 @@ export function ImportedSiteEditor({ template, brand, adaptationTarget, personal
 
   useEffect(()=>{
     let active=true;
+    loadedPage.current='';previewSource.current='';
     setHtml('');setPreview('');setError('');setSelected('');
     fetchModelFile(template.id,page).then(r=>r.text()).then(raw=>{
       if(!active)return;
-      getEditFields(raw);setHtml(raw);
+      getEditFields(raw);loadedPage.current=template.id+'/'+page;setHtml(raw);
     }).catch(e=>{if(active)setError(e instanceof Error?e.message:'Não foi possível carregar a página.');});
     return()=>{active=false;};
   },[template.id,page,retry]);
   useEffect(()=>{
-    if(!html)return;
-    const timer=window.setTimeout(()=>{
-      try {setPreview(renderImportedSite(html,template,page,draft,window.location.origin));}
+    const source=template.id+'/'+page;
+    if(!html||loadedPage.current!==source)return;
+    const render=()=>{
+      try {setPreview(renderImportedSite(html,template,page,draft,window.location.origin));previewSource.current=source;}
       catch {setError('Não foi possível atualizar a prévia.');}
-    },250);
+    };
+    if(previewSource.current!==source){render();return;}
+    const timer=window.setTimeout(render,250);
     return()=>window.clearTimeout(timer);
   },[html,template,page,draft]);
 

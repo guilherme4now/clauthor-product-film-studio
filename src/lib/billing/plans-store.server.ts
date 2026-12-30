@@ -108,7 +108,7 @@ export const DEFAULT_PAYMENT_CONFIG: DynamicPaymentConfig = {
 const ADDON_DESCRIPTIONS: Record<string, { description: string; badge?: string }> = {
   [BASIC_SITE_HOSTING.id]: { description: BASIC_SITE_HOSTING.description, badge: 'Hospedagem somente' },
   'site-publish-49': {
-    description: 'Site no ar em subdomínio + domínio próprio (DNS/SSL) + CRM de leads capturados.',
+    description: 'Site no endereço do Clauthor + CRM de leads capturados. Registro e ativação de domínio próprio ainda não disponíveis.',
     badge: 'Mais vendido',
   },
   'crm-funnel': {

@@ -562,9 +562,12 @@ export async function publishWebsiteForRun(
   if (!current) throw new Error('Gere o site antes de publicar.');
   if (current.importedSite) throw new Error('Publique este modelo em Sites com efeitos.');
 
+  const subdomain = opts.subdomain ? sanitizeSubdomain(opts.subdomain) : current.subdomain;
+  const occupied = await repo.getPublishedWebsiteBySubdomain(subdomain);
+  if (occupied && occupied.projectId !== run.projectId) throw new Error('Este endereço já está em uso. Escolha outro.');
   const published: WebsiteProject = {
     ...current,
-    subdomain: opts.subdomain ? sanitizeSubdomain(opts.subdomain) : current.subdomain,
+    subdomain,
     customDomain: opts.customDomain !== undefined ? sanitizeSiteText(opts.customDomain, 120) : current.customDomain,
     published: true,
     publishedAt: now(),
@@ -572,9 +575,13 @@ export async function publishWebsiteForRun(
   };
   const saved = await repo.saveWebsite(userId, run.projectId, published);
   if (!saved) throw new Error('Não foi possível publicar o site.');
+  const publicSite = await repo.getPublishedWebsiteBySubdomain(saved.subdomain);
+  if (!publicSite || publicSite.projectId !== run.projectId) {
+    throw new Error('Não foi possível confirmar o endereço público. Confira seu projeto antes de tentar novamente.');
+  }
   await repo.updateStep(userId, runId, 'launch', {
     status: 'completed',
-    message: `Publicado em ${saved.subdomain}.clauthor.site`,
+    message: `Publicado em /site/${saved.subdomain}`,
     finishedAt: now(),
   });
   await repo.audit(userId, 'brand.website.published', run.projectId, { subdomain: saved.subdomain });

@@ -733,7 +733,8 @@ export function AdVideoStudio({
               <li className="is-current" aria-current="step"><span>1</span>Produto</li><li><span>2</span>Roteiro</li><li><span>3</span>Vídeo</li>
             </ol>
             <div className="video-studio-heading"><h2>Seu produto, em cena.</h2><p>8 segundos · Vertical 9:16 · Locução e som</p></div>
-            <div className="commercial-product-panel">
+            <div className="commercial-setup-grid"><div className="commercial-product-panel">
+            <h3>Foto do produto</h3>
             {(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) && !photoBroken ? <div className="commercial-photo-ready">
               <img src={brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl} onError={() => setPhotoBroken(true)} alt="Foto do produto"/>
               <div><strong>{brandContext ? 'Foto da marca reutilizada' : 'Foto adicionada'}</strong><p>Referência visual do seu comercial.</p></div>
@@ -762,8 +763,8 @@ export function AdVideoStudio({
                   <strong>{item.label}</strong><small>{item.hint}</small>
                 </button>)}
               </div>
-              <p className="commercial-direction-note">Referências de estilo. O vídeo usa a foto do seu produto.</p>
-            </div>
+              <p className="commercial-direction-note">O estilo é uma referência; seu produto será preservado.</p>
+            </div></div>
             <details className="commercial-custom-direction">
               <summary>Personalizar direção <span>opcional</span></summary>
               <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={700} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />

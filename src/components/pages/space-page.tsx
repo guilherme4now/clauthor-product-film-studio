@@ -2577,7 +2577,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   onMinimize={() => setCreationWindowMinimized(true)} onClose={closeCreationWindow}
                   site={view === 'site-studio'} footer={windowCommand}>
                   {commercialChat && (
-                    <section className="mx-auto w-full max-w-3xl space-y-4 p-4" aria-label="Vídeo publicitário no chat">
+                    <section className="mx-auto w-full max-w-5xl space-y-3 px-4 py-3" aria-label="Vídeo publicitário no chat">
                       <BrandVideoExample kind="commercial" />
                       {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
                         <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
@@ -2586,7 +2586,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   )}
                   {view === 'influencer' && influencerTeam && (
                     <>
-                      {influencerStep < 3 && <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+                      {influencerStep < 3 && <div className="mx-auto w-full max-w-[880px] px-4 pt-3">
                         <BrandVideoExample kind="influencer" />
                       </div>}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando UGC…</p></div>}>

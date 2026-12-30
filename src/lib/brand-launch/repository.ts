@@ -66,6 +66,7 @@ export interface BrandRepository {
     identity: VisualIdentity | null;
     mockups?: BrandMockup[];
     ownerUserId?: string;
+    projectId?: string;
   } | null>;
   deleteProject(userId: string, projectId: string): Promise<boolean>;
   audit(userId: string, event: string, entityId: string, meta?: Record<string, unknown>): Promise<void>;
@@ -350,6 +351,7 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
             identity: identities.get(projectId) ?? null,
             mockups: structuredClone(mockupsMap.get(projectId) ?? []),
             ownerUserId: projects.get(projectId)?.userId,
+            projectId,
           };
         }
       }

@@ -735,7 +735,7 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
     });
   });
 
-/** Publishes the website on <subdomain>.clauthor.site (and prepares custom domain). */
+/** Publishes the website at /site/:slug. A requested custom domain is metadata only. */
 export const publishWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) =>
@@ -795,10 +795,10 @@ export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
         verified,
         records,
         message: verified
-          ? `DNS verificado! ${clean} já aponta para ${target}.`
+          ? `CNAME encontrado para ${clean}. Propriedade, roteamento e HTTPS ainda não confirmados.`
           : records.length > 0
-            ? `CNAME atual aponta para ${records.join(', ')}. Altere para ${target}.`
-            : `Nenhum registro CNAME encontrado ainda para ${clean}. Aponte para ${target} e aguarde alguns minutos.`,
+            ? `CNAME atual: ${records.join(', ')}. Não altere enquanto a hospedagem não for habilitada.`
+            : `Nenhum CNAME encontrado para ${clean}. Aguarde a ativação da infraestrutura antes de alterar o DNS.`,
       };
     } catch {
       return {

@@ -235,7 +235,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           <article key={template.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
             <button type="button" onClick={() => open(template)} aria-label={`Abrir site ${template.name}`} className="group block w-full overflow-hidden bg-white">
               <div className="relative aspect-[16/11] overflow-hidden">
-                <iframe title={`Miniatura de ${template.name}`} src={importedSiteUrl(template.id)} sandbox="allow-scripts" loading="lazy" tabIndex={-1} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 block origin-top-left border-0" style={{width:'312.5%',height:'312.5%',transform:'scale(.32)'}}/>
+                {!selected && <iframe title={`Miniatura de ${template.name}`} src={importedSiteUrl(template.id)} sandbox="allow-scripts" loading="lazy" tabIndex={-1} aria-hidden="true" className="pointer-events-none absolute left-0 top-0 block origin-top-left border-0" style={{width:'312.5%',height:'312.5%',transform:'scale(.32)'}}/>}
               </div>
             </button>
             <div className="flex items-center justify-between gap-3 p-4">

@@ -78,6 +78,8 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded brandContext={context}/>);
     await screen.findByText('Foto da marca vinculada');
     await waitFor(()=>expect(mocks.url).toHaveBeenCalledWith(path));
+    expect(await screen.findByRole('img',{name:'Foto real do produto'})).toHaveAttribute('src','https://example.test/photo.jpg');
+    expect(screen.getByRole('checkbox',{name:/Confirmo que estas informações/})).not.toBeChecked();
     expect(mocks.requestPlan).not.toHaveBeenCalled();
     expect(mocks.saveDraft).not.toHaveBeenCalled();
   });

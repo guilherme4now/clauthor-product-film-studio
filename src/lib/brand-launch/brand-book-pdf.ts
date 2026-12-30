@@ -6,7 +6,7 @@
 import type { BrandDNA } from './brand-dna';
 import type { BrandMockup } from './mockups';
 import { escapeXml, type VisualIdentity } from './visual-identity';
-import type { WebsiteProject } from './website';
+import { publishedSiteUrl, type WebsiteProject } from './website';
 
 export function hexToRgbAndCmyk(hex: string): { rgb: string; cmyk: string } {
   const clean = hex.replace('#', '').trim();
@@ -161,7 +161,7 @@ export function buildBrandBookPdfHtml(input: {
       <div class="cover-logo">${identity.logos.primary.svg}</div>
       <div class="cover-foot">
         <span>${escapeXml(dna.category)}</span>
-        <span>${website?.subdomain ? `${escapeXml(website.subdomain)}.clauthor.site` : 'CLauthor Brand Studio'} · v${identity.version}</span>
+        <span>${website?.published && website.subdomain ? escapeXml(publishedSiteUrl(website.subdomain)) : 'CLauthor Brand Studio'} · v${identity.version}</span>
       </div>
     </div>
   </section>

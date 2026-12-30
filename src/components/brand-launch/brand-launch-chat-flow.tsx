@@ -3193,7 +3193,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           <Globe size={11} strokeWidth={1.6} className="text-white/45" aria-hidden="true" />
                           {data.website.published
                             ? `/site/${data.website.subdomain}`
-                            : `${data.website.subdomain}.clauthor.site`}
+                            : `Prévia · ${data.website.subdomain}`}
                         </span>
                       </div>
 

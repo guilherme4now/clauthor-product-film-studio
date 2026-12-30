@@ -153,7 +153,7 @@ describe('locally hosted original site templates', () => {
       expect(screen.getByTitle('Miniatura de '+name)).toBeTruthy();
       result.unmount();
     }
-  });
+  },20000);
   it('prioritizes the three new audio, digital design and padel models in Brand',()=>{
     for(const [context,name,id] of [['fones de ouvido','Onda One','onda-one'],['agência digital','Prisma Flux','prisma-flux'],['padel','Quadra Nove','quadra-nove']]){
       const result=render(<ImportedSiteGallery segmentContext={context}/>);

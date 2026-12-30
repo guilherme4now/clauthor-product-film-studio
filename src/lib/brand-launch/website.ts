@@ -145,11 +145,11 @@ export function sanitizeSubdomain(raw: string): string {
   return clean.length >= 3 ? clean : `${clean || 'marca'}-site`;
 }
 
-export function publishedSiteUrl(subdomain: string, customDomain?: string): string {
-  if (customDomain && customDomain.trim()) {
-    return `https://${customDomain.trim().replace(/^https?:\/\//, '')}`;
-  }
-  return `https://${sanitizeSubdomain(subdomain)}.clauthor.site`;
+/** The only implemented public route is /site/:slug. A requested custom domain
+ * is metadata, not proof of DNS ownership, host routing or a TLS certificate. */
+export function publishedSiteUrl(subdomain: string, _customDomain?: string): string {
+  const slug = /^[a-z0-9-]+$/.test(subdomain) ? subdomain : sanitizeSubdomain(subdomain);
+  return `https://clauthor.com/site/${slug}`;
 }
 
 /** Automatically picks the best niche/agency theme based on BrandDNA category and vibe. */

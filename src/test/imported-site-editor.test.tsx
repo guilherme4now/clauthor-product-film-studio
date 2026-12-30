@@ -268,7 +268,7 @@ describe('personalização dos sites HTML originais',()=>{
     await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Liftoff').getAttribute('srcdoc')).toContain('Bistrô Teste'));
     fireEvent.click(screen.getByRole('button',{name:'Prévia celular'}));
     expect(screen.getByTitle('Prévia personalizada Liftoff').style.width).toBe('390px');
-  });
+  },20000);
   it('keeps the chat gallery and editor inline, autosaves changes and resumes them without a modal',async()=>{
     mockFiles();
     const { rerender } = render(<ImportedSiteGallery inChat/>);

@@ -648,6 +648,7 @@ export function createSupabaseBrandRepository(): BrandRepository {
 
       return {
         website,
+        projectId: data.project_id,
         identity: (idRow?.payload as VisualIdentity | undefined) ?? null,
         mockups,
       };

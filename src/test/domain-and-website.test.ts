@@ -85,7 +85,8 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     ]);
     expect(sanitizeSiteText('<script>alert(1)</script>Olá')).toBe('alert(1) Olá');
     expect(sanitizeSubdomain('Veloce Fit!')).toBe('veloce-fit');
-    expect(publishedSiteUrl('veloce-fit')).toBe('https://veloce-fit.clauthor.site');
+    expect(publishedSiteUrl('veloce-fit')).toBe('https://clauthor.com/site/veloce-fit');
+    expect(publishedSiteUrl('veloce-fit','www.example.com.br')).toBe('https://clauthor.com/site/veloce-fit');
 
     const html = exportWebsiteHtml(site, id);
     expect(html).toContain('<!doctype html>');
@@ -118,6 +119,14 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     const live = await repo.getPublishedWebsiteBySubdomain('veloce-fit');
     expect(live?.website.subdomain).toBe('veloce-fit');
     expect(live?.website.published).toBe(true);
+    expect(live?.projectId).toBe(project.id);
+
+    const other = await repo.createProjectAndRun('u2', brief);
+    await repo.saveBrandDna('u2', other.project.id, dna);
+    await generateWebsiteForRun(repo, 'u2', other.run.id);
+    await expect(publishWebsiteForRun(repo, 'u2', other.run.id, { subdomain: 'veloce-fit' })).rejects.toThrow('endereço já está em uso');
+    expect((await repo.getPublishedWebsiteBySubdomain('veloce-fit'))?.projectId).toBe(project.id);
+    expect((await repo.getWebsite('u2', other.project.id))?.published).toBe(false);
   });
 
   it('packages complete Brand Kit ZIP with 6 SVG logos, 8 mockups, manual HTML, website HTML5, and README', async () => {

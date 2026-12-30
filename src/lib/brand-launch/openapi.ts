@@ -97,7 +97,7 @@ export const BRAND_LAUNCH_OPENAPI_SPEC = {
     },
     '/brands/{id}/publish': {
       post: {
-        summary: 'Publicar o site em <subdomínio>.clauthor.site',
+        summary: 'Publicar o site em clauthor.com/site/<endereço>',
         responses: { '200': { description: 'Site publicado.' } },
       },
     },

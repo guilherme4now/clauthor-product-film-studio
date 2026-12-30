@@ -532,9 +532,10 @@ export function WebsiteTab({
         <div className="grid gap-3 md:grid-cols-[1fr_1fr_auto] md:items-end">
           <div>
             <label htmlFor="ws-sub" className="mb-1 block text-xs text-white/70">
-              Subdomínio inicial (.clauthor.site)
+              Endereço do site no Clauthor
             </label>
             <div className="flex items-center gap-1">
+              <span className="shrink-0 text-xs text-white/55">clauthor.com/site/</span>
               <input
                 id="ws-sub"
                 className={field}
@@ -542,12 +543,11 @@ export function WebsiteTab({
                 onChange={(e) => setSubdomain(e.target.value)}
                 placeholder="nomedamarca"
               />
-              <span className="shrink-0 text-xs text-white/55">.clauthor.site</span>
             </div>
           </div>
           <div>
             <label htmlFor="ws-dom" className="mb-1 block text-xs text-white/70">
-              Domínio próprio (opcional — futuro CNAME)
+              Domínio desejado (opcional, ainda não conectado)
             </label>
             <input
               id="ws-dom"
@@ -556,6 +556,7 @@ export function WebsiteTab({
               onChange={(e) => setCustomDomain(e.target.value)}
               placeholder="www.suamarca.com.br"
             />
+            <p className="mt-1 text-xs text-white/65">Registro, DNS e HTTPS próprios não estão ativos. O link no Clauthor continua disponível.</p>
           </div>
           <button
             type="button"

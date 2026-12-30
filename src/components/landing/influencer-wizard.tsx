@@ -938,8 +938,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           {!brandContext && step === 3 && activity.video?.state !== 'generating' && <button type="button" className="infl-secondary-action infl-header-new" disabled={busy} onClick={startNewVideo}>Novo vídeo</button>}
         </header>}
         {onUseSavedBrand && !brandContext && phase === 'editing' && step === 1 && !busy && !draft.id && !draft.productImagePath && !draft.referenceImagePath && !Object.values(draft.product).some(value => typeof value === 'string' && value.trim()) && (
-          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-            <span className="text-sm font-medium">Já cadastrou sua empresa?</span>
+          <div className="ugc-brand-switch">
+            <div className="ugc-brand-switch-copy"><span className="text-sm font-semibold">Já cadastrou sua empresa?</span><small>Reutilize a foto e a identidade da sua marca.</small></div>
             <button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={onUseSavedBrand}>Usar marca existente</button>
           </div>
         )}

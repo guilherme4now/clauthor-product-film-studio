@@ -18,7 +18,7 @@ const CNAME_TARGET = 'sites.clauthor.site';
 
 /**
  * Apple HIG Publish & Custom Domain Modal (rendered through document.body portal per AGENTS.md).
- * Combines Subdomain (`suamarca.clauthor.site`), Custom Domain DNS (`CNAME -> sites.clauthor.site`)
+ * Combines the public /site/:slug address, a planned custom domain DNS check
  * verification, and live Admin-priced Mercado Pago Pix / Cartão checkout.
  */
 export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: Props) {
@@ -188,7 +188,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
               domainMode === 'custom' ? 'bg-white text-[#0A0A0C]' : 'text-white/65 hover:text-white'
             }`}
           >
-            Domínio próprio (.com.br)
+            Domínio próprio · em preparação
           </button>
         </div>
 
@@ -199,13 +199,13 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                 Endereço do seu site
               </label>
               <div className="flex items-center rounded-xl bg-black/40 px-3 py-2 ring-1 ring-white/[0.1]">
+                <span className="shrink-0 text-xs text-white/65">clauthor.com/site/</span>
                 <input
                   id="pub-sub"
                   value={subdomain}
                   onChange={(e) => setSubdomain(e.target.value.toLowerCase().replace(/[^a-z0-9-]/g, ''))}
                   className="min-w-0 flex-1 bg-transparent font-mono text-sm text-white focus:outline-none"
                 />
-                <span className="text-xs text-white/45">.clauthor.site</span>
               </div>
               <p className="mt-2 text-[11px] text-white/45">
                 Após a publicação, link disponível em <code className="text-white/75">/site/{subdomain || website.subdomain}</code>.
@@ -215,7 +215,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
             <div className="space-y-3 rounded-2xl bg-white/[0.03] p-4 ring-1 ring-white/[0.08]">
               <div>
                 <label className="mb-1.5 block text-[11px] font-medium text-white/60" htmlFor="pub-custom">
-                  Seu domínio próprio (Registro.br, GoDaddy, Cloudflare…)
+                  Domínio já registrado (opcional)
                 </label>
                 <div className="flex gap-2">
                   <input
@@ -238,6 +238,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
               </div>
 
               <div className="rounded-xl bg-black/40 p-3 text-[11px] ring-1 ring-white/[0.07]">
+                <p className="mb-2 text-xs text-white/70">Ainda não tem um domínio? <a href="https://registro.br" target="_blank" rel="noopener noreferrer" className="underline">Consulte e registre no Registro.br</a>. A contratação é externa.</p>
                 <p className="font-semibold text-white/80">Destino de DNS previsto (aguarde a habilitação da hospedagem antes de alterar):</p>
                 <div className="mt-2 flex items-center justify-between gap-2 font-mono text-white/70">
                   <span>Tipo: <strong className="text-white">CNAME</strong></span>
@@ -252,7 +253,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                   </button>
                 </div>
                 <p className="mt-1.5 text-[10.5px] text-white/45">
-                  A verificação do CNAME não ativa o certificado. Domínio próprio depende do roteamento e HTTPS na hospedagem.
+                  Não altere seu DNS agora. A consulta verifica apenas o CNAME; a ativação do domínio e do certificado HTTPS ainda depende da infraestrutura.
                 </p>
               </div>
 
@@ -275,10 +276,10 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
             <div className="flex items-center justify-between gap-2">
               <div>
                 <strong className="block text-sm font-semibold text-white">
-                  {siteAddon?.label || 'Plano Publicar Site + CRM'}
+                  Plano Publicar Site + CRM
                 </strong>
                 <p className="text-[11.5px] text-white/55">
-                  {siteAddon?.description || 'Subdomínio + Domínio próprio (SSL) + Funil de Leads + 250k tokens IA'}
+                  Site no endereço Clauthor e CRM. Registro e ativação de domínio próprio não incluídos nesta etapa.
                 </p>
               </div>
               <div className="text-right">
@@ -304,7 +305,7 @@ export function PublishSiteModal({ open, onClose, website, onConfirmPublish }: P
                 onClick={() => void handleDirectPublish()}
                 className="inline-flex w-full items-center justify-center gap-1.5 rounded-full bg-white px-4 py-2.5 text-xs font-semibold text-[#0A0A0C]"
               >
-                <Globe size={13} /> Salvar domínio &amp; abrir site ao vivo
+                <Globe size={13} /> Publicar no endereço Clauthor
               </button>
             </div>
           ) : pixData ? (
