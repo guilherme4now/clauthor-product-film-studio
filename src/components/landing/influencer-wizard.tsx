@@ -571,11 +571,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             onCreditsChange={onCreditsChange}
             prefillBrief={prefillBrief}
             savedBrief={draft.product.expressBrief ?? null}
-            onReplaceReference={!brandContext ? async (kind, path) => {
-              if (kind === 'reference' && !draft.influencer.realPersonAuthorized) return false;
+            productRepairOnly={Boolean(brandContext)}
+            onReplaceReference={async (kind, path) => {
+              if (kind === 'reference' && (brandContext || !draft.influencer.realPersonAuthorized)) return false;
               const saved = await persist({...draft, currentStep:3, ...(kind === 'product' ? {productImagePath:path} : {referenceImagePath:path})});
               return Boolean(saved);
-            } : undefined}
+            }}
             onRepairSetup={(brief) => { setPrefillBrief(brief); setDraft(current => ({...current,currentStep:1})); setErrors([]); }}
           />
         ) : mode === 'express' ? (

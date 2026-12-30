@@ -42,6 +42,23 @@ describe('brand launch mockups (Phase 4)', () => {
     }
   });
 
+  it('resumes an incomplete gallery without replacing previously saved work', async () => {
+    const repo = createMemoryBrandRepository();
+    const { project, run } = await repo.createProjectAndRun('u1', brandBriefSchema.parse({ brief: 'Marca fitness com identidade premium' }));
+    await repo.saveBrandDna('u1', project.id, dna);
+    const identity = generateVisualIdentity(dna);
+    await repo.saveVisualIdentity('u1', project.id, identity);
+    const first = { ...generateMockupGallery(dna, identity)[0], variant: 7, inKit: true, aiImageUrl: 'https://example.test/saved.png' };
+    await repo.saveMockups('u1', project.id, [first]);
+    const result = await generateMockupsForRun(repo, 'u1', run.id);
+    expect(result).toHaveLength(8);
+    expect(result.find(m => m.kind === first.kind)).toEqual(first);
+    expect(await generateMockupsForRun(repo, 'u1', run.id)).toEqual(result);
+    const rebuilt = await generateMockupsForRun(repo, 'u1', run.id, { regenerate: true });
+    expect(rebuilt).toHaveLength(8);
+    expect(rebuilt.find(m => m.kind === first.kind)?.variant).not.toBe(7);
+  });
+
   it('regenerates only one mockup, toggles brand kit, and isolates per user', async () => {
     const repo = createMemoryBrandRepository();
     const brief = brandBriefSchema.parse({ brief: 'Marca de roupas fitness femininas premium' });

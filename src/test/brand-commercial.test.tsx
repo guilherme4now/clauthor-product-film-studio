@@ -1,4 +1,4 @@
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it } from 'vitest';
 import { BRAND_COMMERCIAL_DURATION, buildBrandCommercialPrompt } from '@/lib/ad-studio/brand-commercial-prompt';
 import { BRAND_COMMERCIAL_OFFER, BRAND_COMPLETE_OFFER, formatBrandCommercialPrice } from '@/lib/billing/brand-complete-offer';
@@ -22,6 +22,9 @@ describe('Brand product commercials', () => {
   });
   it('shows the reference videos with native controls, no autoplay and honest pending pricing', () => {
     const { container } = render(<><BrandVideoExample kind="commercial"/><BrandVideoExample kind="influencer"/></>);
+    expect(container.querySelectorAll('video')).toHaveLength(0);
+    fireEvent.click(screen.getByRole('button', { name: /Assistir exemplo · Vídeo publicitário/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Assistir exemplo · Influencer IA/ }));
     const videos = container.querySelectorAll('video');
     expect(videos).toHaveLength(2);
     expect(videos[0]?.getAttribute('src')).toContain('comercial-clauthor.mp4');
@@ -32,7 +35,7 @@ describe('Brand product commercials', () => {
     }
     expect(screen.getByText(/R\$\s?30,00/)).toBeInTheDocument();
     expect(screen.getByText(/R\$\s?99,00/)).toBeInTheDocument();
-    expect(screen.getByText(/Compra em reais ainda indisponível/)).toBeInTheDocument();
+    expect(screen.getByText(/compra em reais indisponível/)).toBeInTheDocument();
   });
   it('keeps both prospective offers separate from existing credit products', () => {
     expect(BRAND_COMMERCIAL_OFFER.priceCents).toBe(3000);

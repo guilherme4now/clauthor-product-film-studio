@@ -118,6 +118,7 @@ export function KnowledgeLibraryPanel({
   const runRagQuery = useServerFn(queryKnowledgeBase);
 
   const fileInputRef = useRef<HTMLInputElement | null>(null);
+  const uploadLock = useRef(false);
 
   const [loading, setLoading] = useState(true);
   const [busy, setBusy] = useState(false);
@@ -466,36 +467,50 @@ export function KnowledgeLibraryPanel({
   };
 
   const handleFileIngest = async (files: FileList | null) => {
-    if (!files || files.length === 0) return;
+    if (!files || files.length === 0 || uploadLock.current) return;
+    uploadLock.current = true;
     setBusy(true);
     setNotice(null);
     try {
-      for (const file of Array.from(files).slice(0, 3)) {
+      const selected = Array.from(files);
+      let indexed = 0;
+      const issues: string[] = [];
+      if (selected.length > 3) issues.push('Envie no máximo 3 arquivos por vez; os demais não foram enviados.');
+      for (const file of selected.slice(0, 3)) {
         if (file.size > 15 * 1024 * 1024) {
-          setNotice({ type: 'error', text: `"${file.name}" ultrapassa 15MB.` });
+          issues.push(`"${file.name}" ultrapassa 15 MB.`);
           continue;
         }
-        const base64 = await readFileAsBase64(file);
-        await runIngest({
-          data: {
-            title: addTitle.trim() || file.name,
-            sourceType: 'upload',
-            categoryId: addCategory,
-            brandId: addBrandId || null,
-            fileName: file.name,
-            mimeType: file.type || 'application/octet-stream',
-            fileBase64: base64,
-            permissions: { visibility: addVisibility, brandId: addBrandId || null },
-          },
-        });
+        try {
+          const base64 = await readFileAsBase64(file);
+          const doc = await runIngest({
+            data: {
+              title: addTitle.trim() || file.name,
+              sourceType: 'upload',
+              categoryId: addCategory,
+              brandId: addBrandId || null,
+              fileName: file.name,
+              mimeType: file.type || 'application/octet-stream',
+              fileBase64: base64,
+              permissions: { visibility: addVisibility, brandId: addBrandId || null },
+            },
+          });
+          if (doc.status === 'processado') indexed++;
+          else issues.push(`"${file.name}": ${doc.warnings?.[0] || 'Processamento incompleto. Consulte o documento na Biblioteca.'}`);
+        } catch (err) {
+          issues.push(`"${file.name}": ${err instanceof Error ? err.message : 'Não foi possível enviar.'}`);
+        }
       }
-      setAddTitle('');
-      setAddOpen(false);
-      setNotice({ type: 'success', text: 'Conhecimento adicionado e indexado na Biblioteca.' });
+      if (!issues.length) {
+        setAddTitle('');
+        setAddOpen(false);
+        setNotice({ type: 'success', text: `${indexed} arquivo(s) adicionado(s) e indexado(s) na Biblioteca.` });
+      } else {
+        setNotice({ type: 'error', text: `${indexed} de ${selected.length} arquivo(s) indexado(s). ${issues.join(' ')}` });
+      }
       await loadWorkspace();
-    } catch (err) {
-      setNotice({ type: 'error', text: err instanceof Error ? err.message : 'Erro ao enviar arquivo.' });
     } finally {
+      uploadLock.current = false;
       setBusy(false);
     }
   };
@@ -512,7 +527,7 @@ export function KnowledgeLibraryPanel({
     setBusy(true);
     setNotice(null);
     try {
-      await runIngest({
+      const doc = await runIngest({
         data: {
           title: addTitle.trim() || (addKind === 'url' ? addUrl.trim() : 'Nota da Biblioteca'),
           sourceType: addKind === 'url' ? 'url' : 'text',
@@ -523,6 +538,11 @@ export function KnowledgeLibraryPanel({
           permissions: { visibility: addVisibility, brandId: addBrandId || null },
         },
       });
+      if (doc.status !== 'processado') {
+        setNotice({ type: 'error', text: doc.warnings?.[0] || 'Conteúdo salvo com processamento incompleto. Revise na Biblioteca.' });
+        await loadWorkspace();
+        return;
+      }
       setAddTitle('');
       setAddUrl('');
       setAddText('');
@@ -774,6 +794,7 @@ export function KnowledgeLibraryPanel({
               setAddKind(tab === 'products' ? 'product' : tab === 'brands' ? 'brand' : 'upload');
               setAddCategory(tab === 'references' ? 'videos_referencias' : 'documentos_internos');
               setAddAdvancedOpen(false);
+              setNotice(null);
               setAddOpen(true);
             }}
           >
@@ -782,8 +803,8 @@ export function KnowledgeLibraryPanel({
         </div>
       </header>
 
-      {notice && (
-        <div className={`adv-notice is-${notice.type}`} role="status">
+      {notice && !addOpen && (
+        <div className={`adv-notice is-${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>
           <span>{notice.text}</span>
           <button type="button" aria-label="Fechar" onClick={() => setNotice(null)}>
             <X size={13} />
@@ -1326,6 +1347,8 @@ export function KnowledgeLibraryPanel({
               </button>
             </div>
 
+            {notice && <div className={`adv-notice is-${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}><span>{notice.text}</span><button type="button" aria-label="Fechar aviso" onClick={() => setNotice(null)}><X size={13}/></button></div>}
+
             {!editingProductId && !editingBrandId && (
               <div className="kbm-chip-wrap" style={{ marginBottom: 12 }}>
                 {[
@@ -1371,18 +1394,22 @@ export function KnowledgeLibraryPanel({
                     onDragOver={(e) => { e.preventDefault(); setDragOver(true); }}
                     onDragLeave={() => setDragOver(false)}
                     onDrop={(e) => { e.preventDefault(); setDragOver(false); void handleFileIngest(e.dataTransfer.files); }}
-                    onClick={() => fileInputRef.current?.click()}
+                    role="button" tabIndex={busy ? -1 : 0} aria-disabled={busy}
+                    onKeyDown={e => { if (!busy && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); fileInputRef.current?.click(); } }}
+                    onClick={() => { if (!busy) fileInputRef.current?.click(); }}
                   >
                     <input
                       ref={fileInputRef}
                       type="file"
                       hidden
                       multiple
+                      disabled={busy}
+                      onClick={e => e.stopPropagation()}
                       onChange={(e) => { void handleFileIngest(e.target.files); e.target.value = ''; }}
                     />
                     <Upload size={18} />
-                    <strong>Clique ou arraste arquivos aqui</strong>
-                    <span>PDF, TXT, CSV, imagens (OCR), áudio ou vídeo (transcrição)</span>
+                    <strong>{busy ? 'Processando arquivos…' : 'Clique ou arraste arquivos aqui'}</strong>
+                    <span>Até 3 arquivos · 15 MB cada · PDF, TXT, CSV, imagens, áudio ou vídeo</span>
                   </div>
                 )}
 
