@@ -138,7 +138,7 @@ export function InfluencerPlanStep({
         if (!active) return;
         if (latest?.status === 'completed' && latest.plan) {
           setCampaign(latest);
-          const generations = await loadVideoGenerations(latest.id).catch(() => []);
+          const generations = await loadVideoGenerations(latest.id);
           const hasVideoToWatch = generations.some((generation) => generation.status === 'completed' || generation.status === 'processing' || generation.status === 'queued');
           if (!active) return;
           setView(hasVideoToWatch ? 'generate' : 'result');
@@ -238,7 +238,7 @@ export function InfluencerPlanStep({
       <div className="infl-state">
         <LoaderCircle size={22} className="auth-spinner" style={{ color: accent }} />
         <strong>A IA está preparando seu roteiro</strong>
-        <p>Uma análise estruturada percorre cinco papéis especialistas: produto, estratégia, influenciadora, roteiro e revisão. Isso pode levar alguns instantes.</p>
+        <p>Estamos preparando uma fala curta, com a foto real do produto e a direção que você escolheu.</p>
       </div>
     );
   }
@@ -289,6 +289,7 @@ export function InfluencerPlanStep({
           accent={accent}
           initialDuration={campaign.brief?.durationSeconds ?? brief.durationSeconds}
           autoStart={autoStartVideo}
+          expectedRatio={(campaign.brief ?? brief).format === 'horizontal' ? 16 / 9 : 9 / 16}
           onBack={() => { setAutoStartVideo(false); setView('result'); }}
           onRepairReference={() => { setAutoStartVideo(false); setView('result'); }}
         onDone={onFinish}

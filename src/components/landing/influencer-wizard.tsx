@@ -274,11 +274,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
   useEffect(() => {
     let active = true;
-    supabase.auth.getSession().then(({ data }) => {
+    supabase.auth.getSession().then(({ data, error }) => {
       if (!active) return;
+      if (error) { setMessage('Não foi possível verificar sua sessão. Tente novamente.'); setPhase('error'); return; }
       if (data.session) void loadEditor();
       else setPhase('gate');
-    });
+    }).catch(() => { if (active) { setMessage('Não foi possível verificar sua sessão. Tente novamente.'); setPhase('error'); } });
     return () => {
       active = false;
     };
@@ -628,11 +629,6 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                 </label>
               </div>
               </div>
-              <label className="time-exec-label">
-                <span>Como deve ser o vídeo? <small>(opcional)</small></span>
-                <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
-                  placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
-              </label>
             </div>
 
             <div className="infl-express-section infl-setup-presenter">
@@ -744,7 +740,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             </div>
 
             <div className="infl-express-section">
-              <h4>Estilo do vídeo</h4>
+              <h4>Direção do vídeo</h4>
               <div className="infl-style-pills" role="radiogroup" aria-label="Estilo do comercial">
                 {COMMERCIAL_STYLES.map((style) => (
                   <button
@@ -760,6 +756,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   </button>
                 ))}
               </div>
+              <label className="time-exec-label">
+                <span>Como deve ser o vídeo? <small>(opcional)</small></span>
+                <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
+                  placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
+              </label>
             </div>
 
             <div className="infl-express-footer">
@@ -896,7 +897,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
             <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu vídeo UGC'}</strong>
-            <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Escolha uma foto, uma apresentadora e a direção do seu vídeo.'}</p>
+            <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Produto, apresentador e roteiro. Tudo no mesmo projeto.'}</p>
           </div>
           {!brandContext && step === 3 && activity.video?.state !== 'generating' && <button type="button" className="infl-secondary-action infl-header-new" disabled={busy} onClick={startNewVideo}>Novo vídeo</button>}
         </header>

@@ -193,3 +193,28 @@
   .infl-repair-card.infl-repair-compact { padding: 14px; }
   .infl-chat-shell .infl-chat-header .infl-header-new { font-size:12px; }
 }
+
+/* UGC: compact, touch-friendly creation and a clear recovery state. */
+.infl-express-v2 .infl-setup-grid { align-items: start; }
+.infl-express-v2 .infl-express-section { gap: 14px; }
+.infl-express-v2 .infl-avatar-caption { padding: 9px 10px; min-height: 52px; }
+.infl-express-v2 .infl-avatar-caption strong { font-size: 14px; }
+.infl-express-v2 .infl-avatar-card { text-align: left; }
+.infl-express-v2 .infl-style-pill { min-height: 56px; }
+.infl-express-v2 .infl-express-footer { border-top: 1px solid var(--border); }
+.infl-wait-actions, .infl-wallet-unavailable { display: flex; align-items: center; justify-content: center; flex-wrap: wrap; gap: 10px; }
+.infl-request-id { color: var(--text-2); font-size: 11px; overflow-wrap: anywhere; }
+.infl-status-card .infl-wait-actions button, .infl-clean-video-controls .btn-ghost, .infl-clean-video-controls .btn-primary { min-height: 44px; }
+.infl-status-card .infl-wait-actions button:focus-visible, .infl-clean-video-controls :is(button,a):focus-visible { outline: 2px solid #ef4558; outline-offset: 3px; }
+.infl-clean-video-stage[data-format="horizontal"] { max-width: 660px; }
+.infl-clean-video-stage .infl-pure-video { object-fit: contain; }
+.infl-clean-video-step > section { width: 100%; max-width: 660px; }
+@container (min-width: 670px) {
+  .infl-express-v2 .infl-setup-presenter .infl-avatar-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .infl-express-v2 .infl-setup-product .infl-product-grid { grid-template-columns: minmax(0,1fr); }
+  .infl-express-v2 .infl-setup-presenter .infl-avatar-portrait { aspect-ratio: 1; }
+}
+@media (max-width: 480px) {
+  .infl-wait-actions, .infl-clean-video-controls .infl-actions { width: 100%; flex-direction: column; align-items: stretch; }
+  .infl-wait-actions button, .infl-clean-video-controls .infl-actions a, .infl-clean-video-controls .infl-actions button { justify-content: center; width: 100%; }
+}
