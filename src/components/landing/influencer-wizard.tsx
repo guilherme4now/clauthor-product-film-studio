@@ -2,11 +2,12 @@ import { isSharedBrandProductPath } from '@/lib/branding/brand-project-media';
 import { loadBrandProjectMediaFn } from '@/lib/branding/brand-project-media.functions';
 import '@/styles/workspace.css';
 import '@/styles/influencer-studio.css';
+import '@/styles/video-creation-studio.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { loadBrandInfluencerIdentityFn, saveBrandInfluencerIdentityFn } from '@/lib/branding/brand-influencer-identity.functions';
 import { applyOfficialInfluencer, brandInfluencerProfileSchema, matchesOfficialInfluencer, newBrandInfluencerCampaign, prefillNewCampaignProduct, validateOfficialInfluencer, type BrandInfluencerIdentity } from '@/lib/branding/brand-influencer-identity';
-import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, UserCheck, X, Zap } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Camera, Check, CheckCircle2, Clapperboard, LoaderCircle, Save, Sliders, Trash2, X, Zap } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { supabase } from '@/lib/supabase';
 import {
@@ -156,7 +157,7 @@ interface Props {
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
 
-const STEP_LABELS = ['Produto', 'Influencer', 'Roteiro e vídeo'];
+const STEP_LABELS = ['Produto', 'Apresentador', 'Roteiro e vídeo'];
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
@@ -192,6 +193,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [busy, setBusy] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [mode, setMode] = useState<'express' | 'custom'>(brandContext ? 'custom' : 'express');
+  const [expressStep, setExpressStep] = useState<1 | 2>(1);
   const [selectedAvatarId, setSelectedAvatarId] = useState<string>(AVATAR_PRESETS[0].id);
   const [useOwnFace, setUseOwnFace] = useState(false);
   const [avatarEdits, setAvatarEdits] = useState<Record<string, Partial<InfluencerAnswers>>>({});
@@ -216,7 +218,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
       const root = bodyRef.current;
       if (!root) return;
       const emptyField = Array.from(root.querySelectorAll<HTMLInputElement | HTMLTextAreaElement>('input:not([type="file"]):not([type="hidden"]), textarea')).find(
-        (el) => !el.value.trim(),
+        (el) => !el.closest('[hidden]') && el.type !== 'checkbox' && !el.value.trim(),
       );
       if (emptyField) {
         emptyField.scrollIntoView({ behavior: 'smooth', block: 'center' });
@@ -393,6 +395,26 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (saved) setErrors([]);
   };
 
+  const navigateExpress = (next: 1 | 2) => {
+    setExpressStep(next);
+    setErrors([]);
+    requestAnimationFrame(() => {
+      const heading = bodyRef.current?.querySelector<HTMLElement>(next === 1 ? '#ugc-product-heading' : '#ugc-presenter-heading');
+      heading?.focus({ preventScroll: true });
+      heading?.scrollIntoView({ block: 'nearest' });
+    });
+  };
+
+  const goToPresenter = () => {
+    const problems: string[] = [];
+    if (!draft.productImagePath) problems.push('Envie uma foto real do produto.');
+    else if (productPreviewStatus !== 'ready') problems.push('Aguarde a prévia da foto ou tente enviá-la novamente.');
+    if (!draft.product.name.trim()) problems.push('Informe o nome do produto.');
+    setErrors(problems);
+    if (problems.length) { focusMissingField(); return; }
+    navigateExpress(2);
+  };
+
   const handleExpressLaunch = async () => {
     if (busy || expressAction.current) return;
     const problems: string[] = [];
@@ -439,6 +461,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setErrors([]);
     setMessage('');
     setPrefillBrief(null);
+    if (mode === 'express') setExpressStep(1);
     setDraft((d) => ({ ...d, currentStep: step === 3 ? (mode === 'express' ? 1 : 2) : 1 }));
   };
 
@@ -448,6 +471,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     try {
       await deleteDraft(draft);
       setDraft(emptyDraft(brandContext));
+      setExpressStep(1);
       setPrefillBrief(null); setVideoDirection(''); setAvatarEdits({}); setUseOwnFace(false);
       setSelectedAvatarId(AVATAR_PRESETS[0].id); setSelectedStyleId(COMMERCIAL_STYLES[0].id);
       setErrors([]);
@@ -484,7 +508,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
   const startNewVideo = () => {
             if (!window.confirm('Criar outro vídeo? O projeto salvo anterior será preservado.')) return;
-            setDraft(emptyDraft()); setMode('express'); setSelectedAvatarId(AVATAR_PRESETS[0].id);
+            setDraft(emptyDraft()); setMode('express'); setExpressStep(1); setSelectedAvatarId(AVATAR_PRESETS[0].id);
             setUseOwnFace(false); setAvatarEdits({}); setEditingAvatar(false); setSelectedStyleId(COMMERCIAL_STYLES[0].id);
             setVideoDirection(''); setPrefillBrief(null); setErrors([]); setMessage('');
             };
@@ -546,7 +570,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
               role="tab"
               aria-selected={mode === 'express'}
               className={`infl-mode-tab${mode === 'express' ? ' is-active' : ''}`}
-              onClick={() => { setMode('express'); setErrors([]); }}
+              onClick={() => { setMode('express'); setExpressStep(1); setErrors([]); }}
             >
               <Zap size={13} /> Criação rápida
             </button>
@@ -592,10 +616,15 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             onRepairSetup={(brief) => { setPrefillBrief(brief); setDraft(current => ({...current,currentStep:1})); setErrors([]); }}
           />
         ) : mode === 'express' ? (
-          <div className="infl-express infl-express-v2">
+          <div className="infl-express infl-express-v2 infl-guided-studio">
+            <ol className="video-studio-steps" aria-label="Etapas da criação UGC">
+              {STEP_LABELS.map((label, i) => <li key={label} aria-current={i + 1 === expressStep ? 'step' : undefined} className={i + 1 === expressStep ? 'is-current' : i + 1 < expressStep ? 'is-done' : ''}>
+                <span>{i + 1 < expressStep ? <Check size={13} /> : i + 1}</span>{label}
+              </li>)}
+            </ol>
             <div className="infl-setup-grid">
-            <div className="infl-express-section infl-setup-product">
-              <h4>Produto</h4>
+            <div className="infl-express-section infl-setup-product" hidden={expressStep !== 1}>
+              <div className="video-studio-heading"><h3 id="ugc-product-heading" tabIndex={-1}>O que vamos apresentar?</h3><p>Adicione sua foto e o nome do produto.</p></div>
               <div className="infl-product-grid">
               <InfluencerImageField
                 kind="product"
@@ -627,14 +656,17 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                     maxLength={300}
                   />
                 </label>
+              <div className="video-studio-action-row">
+                <button type="button" className="btn-primary infl-express-cta" onClick={goToPresenter} disabled={busy}>Continuar <ArrowRight size={16}/></button>
+              </div>
               </div>
               </div>
             </div>
 
-            <div className="infl-express-section infl-setup-presenter">
+            <div className="infl-express-section infl-setup-presenter" hidden={expressStep !== 2}>
               <div className="infl-express-head">
                 <div>
-                  <h4>Apresentador</h4>
+                  <h3 id="ugc-presenter-heading" tabIndex={-1}>Quem apresenta seu produto?</h3>
                 </div>
                 <button
                   type="button"
@@ -657,6 +689,16 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                         type="button"
                         role="radio"
                         aria-checked={active}
+                        tabIndex={active ? 0 : -1}
+                        onKeyDown={event => {
+                          const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+                          if (!keys.includes(event.key)) return;
+                          event.preventDefault();
+                          const index = AVATAR_PRESETS.findIndex(item => item.id === avatar.id);
+                          const next = (index + (keys.indexOf(event.key) < 2 ? 1 : -1) + AVATAR_PRESETS.length) % AVATAR_PRESETS.length;
+                          setSelectedAvatarId(AVATAR_PRESETS[next].id);
+                          (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+                        }}
                         className={`infl-avatar-card${active ? ' is-active' : ''}`}
                         onClick={() => setSelectedAvatarId(avatar.id)}
                       >
@@ -739,8 +781,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
             </div>
 
-            <div className="infl-express-section">
-              <h4>Direção do vídeo</h4>
+            <div className="infl-express-section infl-guided-direction" hidden={expressStep !== 2}>
+              <h4>Estilo da apresentação</h4>
               <div className="infl-style-pills" role="radiogroup" aria-label="Estilo do comercial">
                 {COMMERCIAL_STYLES.map((style) => (
                   <button
@@ -756,29 +798,22 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   </button>
                 ))}
               </div>
-              <label className="time-exec-label">
-                <span>Como deve ser o vídeo? <small>(opcional)</small></span>
-                <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
-                  placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
-              </label>
+              <details className="infl-advanced"><summary>Direção personalizada <span>opcional</span></summary>
+                <div className="infl-advanced-body"><label className="time-exec-label">
+                  <span>Como deve ser o vídeo?</span>
+                  <textarea rows={2} value={videoDirection} maxLength={750} onChange={(e) => setVideoDirection(e.target.value)}
+                    placeholder="Ex.: Mostre o perfume em casa, com luz natural e uma fala descontraída." />
+                </label></div>
+              </details>
             </div>
 
-            <div className="infl-express-footer">
-              <div className="infl-readiness-strip" aria-live="polite">
-                <span className={productPreviewStatus === 'ready' ? 'is-done' : ''}>
-                  <CheckCircle2 size={13} /> Foto do produto
-                </span>
-                <span className={draft.product.name.trim() ? 'is-done' : ''}>
-                  <CheckCircle2 size={13} /> Nome do produto
-                </span>
-                <span className={!useOwnFace || (facePreviewStatus === 'ready' && draft.influencer.realPersonAuthorized) ? 'is-done' : ''}>
-                  <UserCheck size={13} /> {useOwnFace ? 'Avatar próprio' : (avatarProfile(selectedAvatarId).name || 'Avatar')}
-                </span>
-              </div>
+            <div className="infl-express-footer" hidden={expressStep !== 2}>
               <label className="infl-check infl-express-consent">
                 <input type="checkbox" checked={draft.influencer.aiNoticeAccepted} onChange={(e) => updateInfluencer({ ...draft.influencer, aiNoticeAccepted: e.target.checked })} />
                 <span>Confirmo as informações do produto e entendo que o conteúdo será gerado por IA.</span>
               </label>
+              <div className="video-studio-action-row">
+              <button type="button" className="btn-ghost video-studio-back" onClick={() => navigateExpress(1)} disabled={busy}><ArrowLeft size={15}/> Produto</button>
               <button
                 type="button"
                 className={`btn-primary infl-express-cta${productPreviewStatus === 'ready' && draft.product.name.trim() && draft.influencer.aiNoticeAccepted ? ' is-ready-led' : ''}`}
@@ -795,6 +830,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                   </>
                 )}
               </button>
+              </div>
               <p className="infl-express-note">O vídeo só será gerado depois da sua aprovação.</p>
             </div>
           </div>
@@ -893,14 +929,14 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     }));
     const chat = (
       <section className={`infl-chat-shell${embedded ? ' is-embedded' : ''}`} style={{ ['--time-accent' as string]: team.accent }}>
-        <header className="infl-chat-header">
+        {!(embedded && !brandContext && mode === 'express' && step < 3 && phase === 'editing') && <header className="infl-chat-header">
           {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
             <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu vídeo UGC'}</strong>
             <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Produto, apresentador e roteiro. Tudo no mesmo projeto.'}</p>
           </div>
           {!brandContext && step === 3 && activity.video?.state !== 'generating' && <button type="button" className="infl-secondary-action infl-header-new" disabled={busy} onClick={startNewVideo}>Novo vídeo</button>}
-        </header>
+        </header>}
         {onUseSavedBrand && !brandContext && phase === 'editing' && step === 1 && !busy && !draft.id && !draft.productImagePath && !draft.referenceImagePath && !Object.values(draft.product).some(value => typeof value === 'string' && value.trim()) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
             <span className="text-sm font-medium">Já cadastrou sua empresa?</span>

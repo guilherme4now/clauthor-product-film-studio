@@ -77,7 +77,7 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     mocks.brandMedia.mockResolvedValue({product:{storagePath:path}});
     render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded brandContext={context}/>);
     await screen.findByText('Foto da marca vinculada');
-    expect(mocks.url).toHaveBeenCalledWith(path);
+    await waitFor(()=>expect(mocks.url).toHaveBeenCalledWith(path));
     expect(mocks.requestPlan).not.toHaveBeenCalled();
     expect(mocks.saveDraft).not.toHaveBeenCalled();
   });
@@ -183,10 +183,28 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     expect(mocks.requestPlan).not.toHaveBeenCalled();
   });
 
+  it('keeps the product step separate, safely validates it, and preserves data on back', async () => {
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
+    fireEvent.click(await screen.findByRole('button',{name:'Continuar'}));
+    expect(screen.getByRole('alert')).toHaveTextContent('Envie uma foto real do produto');
+    expect(screen.queryByRole('radio',{name:/Luna/})).not.toBeInTheDocument();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+    cleanup();
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
+    expect(screen.getByRole('radio',{name:/Luna/})).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Produto'}));
+    expect(screen.getByDisplayValue('Perfume')).toBeVisible();
+    expect(mocks.saveDraft).not.toHaveBeenCalled();
+  });
+
   it('validates an edited adult age and requires the real-face photo before continuing', async () => {
     mocks.loadDraft.mockResolvedValue(existingProductDraft());
     render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
     fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
     fireEvent.click(screen.getByRole('button',{name:'Editar avatar'}));
     fireEvent.change(screen.getByLabelText('Idade'),{target:{value:'16'}});
     fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
@@ -204,7 +222,9 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     mocks.loadDraft.mockResolvedValue(existingProductDraft());
     render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
     fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
     fireEvent.click(screen.getByRole('radio',{name:/Comercial premium/}));
+    fireEvent.click(screen.getByText('Direção personalizada'));
     fireEvent.change(screen.getByLabelText(/Como deve ser o vídeo/),{target:{value:'Mostre o perfume à luz do sol.'}});
     fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
     fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
