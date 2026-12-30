@@ -122,7 +122,7 @@ export const AD_FORMATS: AdFormatSpec[] = [
   },
 ];
 
-export const AD_DURATIONS = [6, 10, 15, 30] as const;
+export const AD_DURATIONS = [6, 8, 10, 15, 30] as const;
 export type AdDurationSeconds = (typeof AD_DURATIONS)[number];
 
 export const AD_OBJECTIVES = [
@@ -554,6 +554,7 @@ export type AdProject = {
   presetIds: string[];
   productId?: string | null;
   brandId?: string | null;
+  brandProjectId?: string | null;
   productImagePath?: string | null;
   productImageName?: string | null;
   referenceNotes: string[];

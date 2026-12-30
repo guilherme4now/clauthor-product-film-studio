@@ -94,7 +94,7 @@ export function BrandProjectMediaPanel({ projectId, onMediaChange }: { projectId
 export function BrandCompleteOfferPreview() {
   return <div className="rounded-xl border border-white/15 p-3">
     <div className="flex flex-wrap items-baseline justify-between gap-2"><strong className="text-sm">Pacote completo</strong><span className="text-lg font-semibold">{formatBrandCompletePrice()}</span></div>
-    <p className="mt-1 text-xs text-white/70">Logo, 15 artes, mockups, site em rascunho e 1 vídeo de 8s. Pagamento único; hospedagem e domínio não inclusos.</p>
+    <p className="mt-1 text-xs text-white/70">Logo, 15 artes, mockups, site em rascunho, 1 vídeo de Influencer IA e 1 vídeo publicitário (8s cada). Pagamento único; hospedagem e domínio não inclusos.</p>
     <p className="mt-2 text-xs text-white/60">Oferta em homologação — compra ainda indisponível. As ferramentas avulsas continuam disponíveis.</p>
   </div>;
 }

@@ -1,6 +1,6 @@
-import { ChevronDown, Globe, Layers, LayoutGrid, Package, PenTool, Sparkles, Video } from 'lucide-react';
+import { ChevronDown, Film, Globe, Layers, LayoutGrid, Package, PenTool, Sparkles, Video } from 'lucide-react';
 
-export type BrandStudioCategory = 'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website';
+export type BrandStudioCategory = 'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website' | 'commercial';
 
 const PRIMARY = [
   ['marca', 'Logo', PenTool],
@@ -47,6 +47,7 @@ export function BrandToolNavigation({ active, influencerEnabled, officialLogo, i
         </button>
       ))}
     </div>
+    <button type="button" aria-pressed={active === 'commercial'} onClick={() => onSelect('commercial')} className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${active === 'commercial' ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40'}`}><Film size={16} className="text-red-300" aria-hidden="true" />Vídeo publicitário</button>
     {active === 'artes' && campaignActivity === 'batch' && <p role="status" className="rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2 text-xs leading-relaxed text-amber-100">O lote está em andamento. Ao trocar de ferramenta, ele será pausado após a arte atual. Volte às postagens para conferir e retomar.</p>}
     <details className="group rounded-lg">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 text-xs font-medium text-white/75 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white [&::-webkit-details-marker]:hidden">

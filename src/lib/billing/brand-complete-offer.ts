@@ -6,11 +6,11 @@ import { hasExactPaidAmount, isAllowedMercadoPagoMethod, type MercadoPagoReceipt
  * be integrated and validated before selling this offer to customers.
  */
 export const BRAND_COMPLETE_OFFER = {
-  id: 'brand-complete-v2',
+  id: 'brand-complete-v3',
   title: 'Clauthor Brand Completo',
-  priceCents: 17899,
+  priceCents: 9900,
   artCount: 15,
-  videoCount: 1,
+  videoCount: 2,
   videoDurationSeconds: 8,
   projectCount: 1,
   billingCycle: 'one_time',
@@ -23,6 +23,7 @@ export const BRAND_COMPLETE_OFFER = {
     'Mockups profissionais',
     'Criação de site de uma página em rascunho',
     '1 vídeo Influencer IA de 8 segundos',
+    '1 vídeo publicitário de 8 segundos',
   ],
   exclusions: [
     'Publicação e hospedagem do site',
@@ -30,6 +31,14 @@ export const BRAND_COMPLETE_OFFER = {
     'Vídeos adicionais e gerações extras',
   ],
 } as const;
+
+export const BRAND_COMMERCIAL_OFFER = {
+  id: 'brand-commercial-v1', priceCents: 3000, videoCount: 1, videoDurationSeconds: 8,
+  billingCycle: 'one_time', status: 'homologation',
+} as const;
+export function formatBrandCommercialPrice(): string {
+  return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' }).format(BRAND_COMMERCIAL_OFFER.priceCents / 100);
+}
 
 export function formatBrandCompletePrice(): string {
   return new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' })

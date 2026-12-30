@@ -32,7 +32,7 @@ export function brandEntryHref(tool: BrandEntryTool): string {
 }
 
 /** Only guides the composer; choosing a tool never submits or starts a generation. */
-export type BrandComposerTool = BrandEntryTool | 'identity' | 'materials';
+export type BrandComposerTool = BrandEntryTool | 'identity' | 'materials' | 'commercial';
 export type BrandComposerContext = { label: string; placeholder: string };
 const BRAND_COMPOSER_CONTEXTS: Record<BrandComposerTool, BrandComposerContext> = {
   complete: { label: 'Marca completa', placeholder: 'Como é o seu negócio?' },
@@ -42,6 +42,7 @@ const BRAND_COMPOSER_CONTEXTS: Record<BrandComposerTool, BrandComposerContext> =
   posts: { label: '15 postagens', placeholder: 'Ex.: Tenho um restaurante japonês. Crie 15 postagens de sushi.' },
   influencer: { label: 'Influencer IA', placeholder: 'Seu produto e influencer…' },
   identity: { label: 'Identidade visual', placeholder: 'Direção visual da marca…' },
+  commercial: { label: 'Vídeo publicitário', placeholder: 'Ajuste opcional para seu comercial…' },
   materials: { label: 'Materiais gráficos', placeholder: 'Quais peças deseja criar?' },
 };
 export function brandComposerContext(tool: BrandComposerTool): BrandComposerContext {

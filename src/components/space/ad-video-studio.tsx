@@ -46,6 +46,7 @@ import {
   type AdPreset,
   type AdProject,
 } from '@/lib/ad-studio/types';
+import { INFLUENCER_VIDEO_CREDITS_COST } from '@/lib/billing/pricing-catalog';
 import type { KnowledgeBrand, KnowledgeProduct } from '@/lib/knowledge/types';
 
 type UploadedProductImage = {
@@ -108,8 +109,10 @@ export function AdVideoStudio({
   onActivityChange,
   onAssistantReply,
   onOpenLibrary,
+  brandContext,
 }: {
   embedded?: boolean;
+  brandContext?: { projectId: string; productPreviewUrl?: string; onManageMedia: () => void };
   initialProductId?: string | null;
   initialBrandId?: string | null;
   externalPrompt?: { id: number; text: string };
@@ -178,7 +181,7 @@ export function AdVideoStudio({
     try {
       const data = await fetchWorkspace();
       setPresets(data.presets);
-      setProjects(data.projects);
+      setProjects(brandContext ? data.projects.filter(p => p.brandProjectId === brandContext.projectId) : data.projects);
       setProducts(data.products);
       setBrands(data.brands);
       setSignedMediaUrls(data.signedMediaUrls);
@@ -187,7 +190,7 @@ export function AdVideoStudio({
     } finally {
       setLoading(false);
     }
-  }, [fetchWorkspace]);
+  }, [fetchWorkspace, brandContext?.projectId]);
 
   useEffect(() => {
     void loadWorkspace();
@@ -246,7 +249,11 @@ export function AdVideoStudio({
       existingProjectId?: string;
     }) => {
       const effectivePrompt = (options?.overridePrompt ?? standalonePrompt).trim();
-      if (!effectivePrompt && !selectedProductId && !selectedBrandId && productImages.length === 0) {
+      if (brandContext && !brandContext.productPreviewUrl) {
+        setErrorText('Adicione a foto do produto em Minha marca.');
+        return;
+      }
+      if (!effectivePrompt && !brandContext && !selectedProductId && !selectedBrandId && productImages.length === 0) {
         setErrorText('Envie a foto do produto acima ou descreva sua ideia no chat abaixo.');
         return;
       }
@@ -274,7 +281,8 @@ export function AdVideoStudio({
       try {
         const res = await runGenerateBriefing({
           data: {
-            prompt: effectivePrompt || 'Crie o melhor anúncio comercial de alta conversão para este produto.',
+            brandProjectId: brandContext?.projectId,
+            prompt: brandContext ? effectivePrompt : effectivePrompt || 'Crie o melhor anúncio comercial de alta conversão para este produto.',
             autoDecide: autoDecide && !selectedPresetId,
             presetIds: selectedPresetId ? [selectedPresetId] : ['cinematico-neon-azul-alta-energia'],
             productId: selectedProductId || null,
@@ -327,6 +335,7 @@ export function AdVideoStudio({
     },
     [
       standalonePrompt,
+      brandContext,
       selectedProductId,
       selectedBrandId,
       productImages,
@@ -348,8 +357,12 @@ export function AdVideoStudio({
   useEffect(() => {
     if (!externalPrompt || externalPrompt.id === 0 || externalPrompt.id === lastExternalPromptId.current) return;
     lastExternalPromptId.current = externalPrompt.id;
+    if (brandContext) {
+      setStandalonePrompt(externalPrompt.text);
+      return;
+    }
     void triggerBriefingGeneration({ overridePrompt: externalPrompt.text, variationMode: 'new' });
-  }, [externalPrompt, triggerBriefingGeneration]);
+  }, [externalPrompt, triggerBriefingGeneration, brandContext]);
 
   const handleSaveEdits = async () => {
     if (!activeProject || !editBriefing) return;
@@ -546,7 +559,7 @@ export function AdVideoStudio({
       <header className="vc-topbar">
         <div className="vc-brand">
           <span className={`vc-dot ${busy || isRendering ? 'is-live' : ''}`} aria-hidden="true" />
-          <strong>{embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
+          <strong>{brandContext ? 'Criar meu comercial' : embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
           <span className="vc-engine-tag">Cinema IA</span>
         </div>
 
@@ -647,6 +660,23 @@ export function AdVideoStudio({
       {/* ──────────────── STAGE 1: MINIMALIST DIRECTOR CANVAS ──────────────── */}
       {stage === 'canvas' && !busy && (
         <div className="vc-canvas">
+          {brandContext ? <div className="space-y-3 rounded-xl border border-white/15 p-4">
+            <div className="flex flex-wrap items-center gap-3">
+              {brandContext.productPreviewUrl && <img src={brandContext.productPreviewUrl} alt="Foto do produto da marca" className="h-20 w-20 rounded-lg bg-black object-contain" />}
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">{brandContext.productPreviewUrl ? 'Sua foto está pronta' : 'Adicione a foto do produto'}</p>
+                <p className="mt-1 text-xs text-white/70">A IA adapta a direção automaticamente. Vídeo vertical de 8 segundos.</p>
+              </div>
+              <button type="button" className="vc-pill-btn !min-h-11" onClick={brandContext.onManageMedia}>{brandContext.productPreviewUrl ? 'Trocar foto' : 'Enviar foto'}</button>
+            </div>
+            <details className="group">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm text-white/75">Personalizar direção (opcional)</summary>
+              <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={900} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
+            </details>
+            {standalonePrompt && <p className="text-xs text-white/65">Sua direção adicional foi incluída.</p>}
+            <button type="button" className="vc-primary-cta !min-h-11 w-full justify-center" disabled={busy || !brandContext.productPreviewUrl} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
+            <p className="text-xs text-white/65">O roteiro usa a cota de IA. A renderização custa {INFLUENCER_VIDEO_CREDITS_COST} créditos de vídeo.</p>
+          </div> : <>
           {/* Obsidian Viewfinder Dropzone */}
           <div
             className={`vc-viewfinder ${dragOver ? 'is-drag' : ''} ${productImages.length > 0 ? 'has-media' : ''}`}
@@ -946,6 +976,7 @@ export function AdVideoStudio({
               </button>
             ))}
           </div>
+          </>}
         </div>
       )}
 
@@ -1001,7 +1032,7 @@ export function AdVideoStudio({
               {activeProject.videoJob.voiceoverAudioDataUrl && (
                 <div className="vc-audio-bar">
                   <Volume2 size={13} />
-                  <span>Locução</span>
+                  <span>Locução separada</span>
                   <audio controls src={activeProject.videoJob.voiceoverAudioDataUrl} />
                 </div>
               )}
@@ -1036,7 +1067,7 @@ export function AdVideoStudio({
                   onClick={() => void handleApproveAndRender()}
                 >
                   <Play size={13} fill="currentColor" />
-                  <span>{hasCompletedVideo ? 'Renderizar novamente' : 'Aprovar e gerar vídeo'}</span>
+                  <span>{hasCompletedVideo ? 'Renderizar novamente' : 'Aprovar e gerar vídeo'}{brandContext ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
                 </button>
               )}
               <button
@@ -1056,7 +1087,7 @@ export function AdVideoStudio({
                 <Edit3 size={12} />
                 <span>{isEditing ? 'Fechar' : 'Editar'}</span>
               </button>
-              <button
+              {!brandContext && <button
                 type="button"
                 className="vc-pill-btn"
                 disabled={busy}
@@ -1070,7 +1101,7 @@ export function AdVideoStudio({
               >
                 <RefreshCw size={12} />
                 <span>Outra ideia</span>
-              </button>
+              </button>}
             </div>
           </div>
 

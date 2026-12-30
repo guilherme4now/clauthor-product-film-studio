@@ -15,6 +15,8 @@ describe('Persistent brand solutions navigation', () => {
     expect(primary.getByRole('button',{name:'Site, Rascunho salvo'})).toBeInTheDocument();
     fireEvent.click(primary.getByRole('button',{name:'Site, Rascunho salvo'}));
     expect(props.onSelect).toHaveBeenCalledWith('website');
+    fireEvent.click(screen.getByRole('button',{name:'Vídeo publicitário'}));
+    expect(props.onSelect).toHaveBeenCalledWith('commercial');
     expect(props.onAdvanced).not.toHaveBeenCalled();
   });
   it('does not show unavailable influencers or imply unsaved outputs', () => {
