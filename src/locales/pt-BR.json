@@ -220,7 +220,7 @@
         "name": "Essencial",
         "desc": "Para lançar sua campanha com álbum completo e 1 vídeo animado incluído.",
         "tokens": "1M tokens/mês (até 20 fotos de álbum)",
-        "videoCredits": "3 créditos de vídeo (1 vídeo animado ou Influencer IA)",
+        "videoCredits": "3 créditos de vídeo (1 vídeo animado ou vídeo video UGC)",
         "features": [
           "Álbum de Natal (15 cenas) e Álbum de Pets (9 cenas)",
           "1 vídeo animado em HD incluído no ciclo",
@@ -232,7 +232,7 @@
         "name": "Profissional",
         "desc": "O mais escolhido por marcas e lojistas para rodar múltiplas campanhas.",
         "tokens": "3M tokens/mês (até 60 fotos de álbum)",
-        "videoCredits": "9 créditos de vídeo (até 4 vídeos animados ou 3 Influencer IA)",
+        "videoCredits": "9 créditos de vídeo (até 4 vídeos animados ou 3 vídeos UGC)",
         "features": [
           "Todos os times de IA ativos + Estúdio Reels Dualidade",
           "Até 4 vídeos animados do álbum incluídos por ciclo",
@@ -245,7 +245,7 @@
         "name": "Agência",
         "desc": "Para agências, e-commerces e operações com alto volume de produção.",
         "tokens": "10M tokens/mês (até 200 fotos de álbum)",
-        "videoCredits": "25 créditos de vídeo (até 12 vídeos animados ou 8 Influencer IA)",
+        "videoCredits": "25 créditos de vídeo (até 12 vídeos animados ou 8 vídeos UGC)",
         "features": [
           "Times personalizados + War Room de Anúncios",
           "Até 12 vídeos animados incluídos todo mês",

@@ -353,7 +353,7 @@ export const PRICING_TIERS: PricingTier[] = [
       'Até 200 fotos de álbum por ciclo (10M tokens)',
       'Até 12 vídeos animados incluídos (25 créditos de vídeo)',
       'Produção em escala para catálogos e múltiplos clientes',
-      'Estúdio completo: Álbuns, Reels Dualidade e Influencer IA',
+      'Estúdio completo: Álbuns, Reels Dualidade e UGC',
       'Prioridade máxima na geração e suporte dedicado',
     ],
     highlighted: false,
@@ -440,7 +440,7 @@ export const FAQ_ITEMS: FaqItem[] = [
     id: 'tokens',
     question: 'Qual a diferença entre Tokens e Créditos de Vídeo?',
     answer:
-      'Tokens são usados para gerar fotos de álbum (50 mil tokens por foto), textos, roteiros e conversas com os agentes. Já Créditos de Vídeo são exclusivos para criar vídeos animados a partir das fotos do seu álbum (2 créditos por vídeo de 6s em HD) ou vídeos com Influencer IA (3 créditos por vídeo de 8s). Todo plano já inclui os dois, e você pode recarregar créditos extras de vídeo quando quiser.',
+      'Tokens são usados para gerar fotos de álbum (50 mil tokens por foto), textos, roteiros e conversas com os agentes. Já Créditos de Vídeo são exclusivos para criar vídeos animados a partir das fotos do seu álbum (2 créditos por vídeo de 6s em HD) ou vídeos UGC (3 créditos por vídeo de 8s). Todo plano já inclui os dois, e você pode recarregar créditos extras de vídeo quando quiser.',
   },
   {
     id: 'video-album',

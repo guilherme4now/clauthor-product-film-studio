@@ -22,4 +22,4 @@ export function tokensToWordsFull(tokens: number): string {
 }
 
 export const TOKEN_TOOLTIP =
-  'Tokens são usados para gerar fotos de álbum (50 mil tokens por foto), textos, roteiros e conversas com agentes. Vídeos animados e Influencer IA usam Créditos de Vídeo separados.';
+  'Tokens são usados para gerar fotos de álbum (50 mil tokens por foto), textos, roteiros e conversas com agentes. Vídeos animados e UGC usam Créditos de Vídeo separados.';

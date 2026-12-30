@@ -675,7 +675,7 @@ function ProjectView({
             ['references', 'Referências'],
             ['identity', 'Identidade visual'],
             ['social15', '15 Artes & Social'],
-            ['influencer', 'Influencer IA'],
+            ['influencer', 'UGC'],
             ['mockups', 'Mockups'],
             ['website', 'Site'],
             ['brandbook', 'Manual da marca'],
@@ -774,7 +774,7 @@ function ProjectView({
           <BrandInfluencerPanel key={data.project.id} projectId={data.project.id} dna={data.brandDna} onClose={() => setTab('overview')} onCreditsChange={onCreditsChange} />
         ) : (
           <div className={`${card} p-6 text-center text-sm text-white/65`}>
-            Gere o DNA da marca primeiro para personalizar a sua Influencer IA.
+            Gere o DNA da marca primeiro para personalizar seu vídeo UGC.
             <button type="button" className={`${btnGhost} mt-3`} onClick={() => setTab('dna')}>Abrir DNA da marca</button>
           </div>
         )

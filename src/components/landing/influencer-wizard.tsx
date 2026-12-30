@@ -884,7 +884,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         <header className="infl-chat-header">
           {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
-            <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu comercial com Influencer IA'}</strong>
+            <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu comercial com UGC'}</strong>
             <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Escolha uma foto, uma apresentadora e a direção do seu vídeo.'}</p>
           </div>
         </header>

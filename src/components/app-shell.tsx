@@ -141,7 +141,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       solutions: 'Soluções',
       history: tab === 'creatives' ? 'Meus projetos' : 'Histórico de conversas',
       activity: tab === 'albums' ? 'Meus álbuns' : 'Acompanhamento',
-      influencer: 'Influencer IA',
+      influencer: 'UGC',
       reels: 'Reels 9:16',
       explore: 'Soluções',
       integrations: 'Integrações',

@@ -83,7 +83,7 @@ describe('Brand Studio segment selection and recovery', () => {
     render(<BrandLaunchChatFlow embedded />);
     const tool = await screen.findByRole('combobox', { name: 'Ferramenta de criação' });
     expect(tool).toHaveValue('complete');
-    expect(within(tool).queryByRole('option', { name: 'Influencer IA' })).not.toBeInTheDocument();
+    expect(within(tool).queryByRole('option', { name: 'UGC' })).not.toBeInTheDocument();
     fireEvent.change(tool, { target: { value: 'logo' } });
     expect(tool).toHaveValue('logo');
     fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Café Nômade' } });
@@ -256,7 +256,7 @@ describe('brand chat command orchestration', () => {
     render(<BrandLaunchChatFlow embedded influencerEnabled externalPrompt={{ id: 1, text: 'Analise a marca Cedral, verifique domínio, INPI e concorrentes e crie uma infleuncer' }} />);
     await waitFor(() => expect(calls.lookup).toHaveBeenCalledWith({ data: { kind: 'both', target: 'Cedral', domainTarget: undefined } }));
     const research = await screen.findByRole('button', { name: 'Pesquisar concorrentes (confirmar)' });
-    expect(within(screen.getByLabelText('Assistente da marca')).getByRole('button', { name: 'Influencer IA' })).toBeInTheDocument();
+    expect(within(screen.getByLabelText('Assistente da marca')).getByRole('button', { name: 'UGC' })).toBeInTheDocument();
     expect(calls.research).not.toHaveBeenCalled();
     fireEvent.click(research);
     await waitFor(() => expect(calls.research).toHaveBeenCalledWith({ data: expect.objectContaining({ webSearch: true, message: expect.stringContaining('Cedral') }) }));

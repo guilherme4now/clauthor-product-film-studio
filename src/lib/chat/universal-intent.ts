@@ -61,7 +61,7 @@ export function detectChatApp(text: string): ChatApp | undefined {
   if (instructional(clean)) return undefined;
   // An agenda on a clinic's site, an email business or a Drive landing page
   // is not an instruction to connect the customer's Google account.
-  const creativeBrief = /\b(quero|preciso|criar|crie|cria|gerar|gere|faca|faz|fazer|montar|monte|desenvolver|desenvolva)\b[^;.!?]{0,55}\b(marca|nomes?|logos?|logotipo|site|website|landing page|mockups?|posts?|postagens?|artes?|campanha|influencer|video)\b/.test(clean);
+  const creativeBrief = /\b(quero|preciso|criar|crie|cria|gerar|gere|faca|faz|fazer|montar|monte|desenvolver|desenvolva)\b[^;.!?]{0,55}\b(marca|nomes?|logos?|logotipo|site|website|landing page|mockups?|posts?|postagens?|artes?|campanha|influencer|ugc|video)\b/.test(clean);
   const accountFirst = /^\s*(?:(?:eu )?(?:quero|preciso|gostaria de)\s+)?(?:conect\w*|integr\w*|sincroniz\w*|autoriz\w*|acesse|abra|leia|ler|confira|consult\w*|pesquis\w*|busc\w*|envie|enviar|respond\w*)\b/.test(clean);
   if (creativeBrief && !accountFirst) return undefined;
   const route = /\b(conect\w*|integr\w*|sincroniz\w*|autoriza\w*|leit\w*|leia|ler|confira|consult\w*|ver|mostre|pesquis\w*|busc\w*|envie|enviar|responda|respond\w*|salve|salvar|agend\w*|abra|acesse|quero|meus|minhas)\b/.test(clean);
@@ -124,7 +124,7 @@ export function resolveLookupFollowUp(text: string, pending: PendingLookup): Uni
 export type BrandChatAction = 'new_brand' | 'names' | 'logo' | 'identity' | 'influencer' | 'posts' | 'monthly' | 'website' | 'edit_website' | 'references' | 'mockups' | 'dna' | 'brandbook' | 'research';
 export const BRAND_ACTION_LABELS: Record<BrandChatAction, string> = {
   new_brand: 'Nova marca', names: 'Naming', logo: 'Logo', identity: 'Identidade visual',
-  influencer: 'Influencer IA', posts: '15 artes e posts', monthly: 'Planejamento de campanha',
+  influencer: 'UGC', posts: '15 artes e posts', monthly: 'Planejamento de campanha',
   website: 'Site', edit_website: 'Editar site', references: 'Referências', mockups: 'Mockups',
   dna: 'Brand DNA', brandbook: 'Manual da marca', research: 'Pesquisar concorrentes',
 };
@@ -143,7 +143,7 @@ export function detectBrandChatActions(text: string): BrandChatAction[] {
   add('names', (isBareNamingCommand(text) || wants || /\b(novos|outros|mais) nomes\b/.test(clean)) && /\b(nomes?|naming)\b/.test(clean) && !isLookupIntent(detectUniversalIntent(text)));
   add('logo', !(site && edit) && (wants || /^(logo|logotipo|logomarca)$/.test(clean)) && /\b(logos?|logotipo|logomarca)\b/.test(clean));
   add('identity', wants && /\b(identidade visual|paleta|tipografia)\b/.test(clean));
-  add('influencer', /\binfluencer\b|\bapresentador[ae] (virtual|ia|de ia)\b/.test(clean) && (wants || /\b(influencer ia|foto|video)\b/.test(clean)));
+  add('influencer', /\b(influencer|ugc)\b|\bapresentador[ae] (virtual|ia|de ia)\b/.test(clean) && (wants || /\b(influencer ia|ugc|foto|video)\b/.test(clean)));
   const monthly = /\b(mensal|mensais|proximo mes|janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro|calendario)\b/.test(clean) && /\b(campanhas?|posts?|postagens?|conteudo|planejamento|calendario)\b/.test(clean);
   add('monthly', monthly);
   add('posts', !monthly && (wants || /\b15\s+(artes|posts|postagens)\b/.test(clean)) && /\b(posts?|postagens?|artes?|campanhas? de (social|instagram))\b/.test(clean));

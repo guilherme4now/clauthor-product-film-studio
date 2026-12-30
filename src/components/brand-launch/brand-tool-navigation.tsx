@@ -7,7 +7,7 @@ const PRIMARY = [
   ['artes', '15 postagens', LayoutGrid],
   ['mockups', 'Mockups', Layers],
   ['website', 'Site', Globe],
-  ['influencer', 'Influencer IA', Video],
+  ['influencer', 'UGC', Video],
 ] as const;
 
 const SECONDARY = [

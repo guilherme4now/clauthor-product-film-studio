@@ -658,7 +658,7 @@ export function AdminClientsPanel({
                         className="ds-stat-label"
                         style={{ display: "flex", alignItems: "center", gap: 6 }}
                       >
-                        <Film size={12} /> Créditos de Vídeo (Influencer IA)
+                        <Film size={12} /> Créditos de Vídeo (UGC)
                       </span>
                       <strong style={{ fontSize: 15, fontVariantNumeric: "tabular-nums" }}>
                         {selectedUser.credits} créditos

@@ -1,7 +1,7 @@
 export const BRAND_ENTRY_TOOLS = ['complete', 'logo', 'mockups', 'posts', 'website', 'influencer'] as const;
 export type BrandEntryTool = typeof BRAND_ENTRY_TOOLS[number];
 export const BRAND_ENTRY_LABELS: Record<BrandEntryTool, string> = {
-  complete: 'Marca completa', mockups: 'Mockups', posts: '15 postagens', influencer: 'Influencer IA', website: 'Site', logo: 'Logo',
+  complete: 'Marca completa', mockups: 'Mockups', posts: '15 postagens', influencer: 'UGC', website: 'Site', logo: 'Logo',
 };
 export function parseBrandEntryTool(value: string | null | undefined): BrandEntryTool {
   return BRAND_ENTRY_TOOLS.find(tool => tool === value) ?? 'complete';
@@ -40,7 +40,7 @@ const BRAND_COMPOSER_CONTEXTS: Record<BrandComposerTool, BrandComposerContext> =
   mockups: { label: 'Mockups', placeholder: 'Onde aplicar sua marca?' },
   website: { label: 'Site', placeholder: 'Como será seu site?' },
   posts: { label: '15 postagens', placeholder: 'Ex.: Tenho um restaurante japonês. Crie 15 postagens de sushi.' },
-  influencer: { label: 'Influencer IA', placeholder: 'Seu produto e influencer…' },
+  influencer: { label: 'UGC', placeholder: 'Seu produto e ideia para o vídeo UGC…' },
   identity: { label: 'Identidade visual', placeholder: 'Direção visual da marca…' },
   commercial: { label: 'Vídeo publicitário', placeholder: 'Ajuste opcional para seu comercial…' },
   materials: { label: 'Materiais gráficos', placeholder: 'Quais peças deseja criar?' },

@@ -45,6 +45,9 @@ describe('brand commands in natural language', () => {
   });
   it('recognizes creative commands, including multi-step plans, without turning a site edit into a logo request', () => {
     expect(detectBrandChatActions('crie uma infleuncer')).toEqual(['influencer']);
+    expect(detectBrandChatActions('Crie um vídeo UGC')).toEqual(['influencer']);
+    expect(detectBrandChatActions('UGC')).toEqual(['influencer']);
+    expect(detectBrandChatActions('Como criar UGC?')).toEqual([]);
     expect(detectBrandChatActions('Crie um logo, uma influencer e um site premium')).toEqual(['logo', 'influencer', 'website']);
     expect(detectBrandChatActions('Edite o logo no meu site')).toEqual(['edit_website']);
     expect(detectBrandChatActions('Faça 15 postagens')).toEqual(['posts']);

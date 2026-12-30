@@ -945,10 +945,10 @@ export function AccountCenter({
             <section className="ms-account-section">
               <div className="ms-account-tokens-header">
                 <div>
-                  <span className="ms-account-label">CRÉDITOS DE VÍDEO · ANIMAÇÕES DE ÁLBUM &amp; INFLUENCER IA</span>
+                  <span className="ms-account-label">CRÉDITOS DE VÍDEO · ANIMAÇÕES DE ÁLBUM &amp; UGC</span>
                   <h2>Recarregar créditos de vídeo</h2>
                   <p>
-                    Saldo atual: <strong>{data.profile.credits} crédito(s)</strong> · Vídeo animado do álbum (6s HD) = <strong>2 créditos</strong> · Vídeo Influencer IA (8s com voz) = <strong>3 créditos</strong>.
+                    Saldo atual: <strong>{data.profile.credits} crédito(s)</strong> · Vídeo animado do álbum (6s HD) = <strong>2 créditos</strong> · Vídeo UGC (8s com voz) = <strong>3 créditos</strong>.
                   </p>
                 </div>
                 <div className="ms-account-tokens-trust"><ShieldCheck size={14} /> Crédito automático</div>

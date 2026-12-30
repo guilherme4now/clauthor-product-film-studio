@@ -12,7 +12,7 @@ describe('Chat creation shortcuts', () => {
     expect(screen.getAllByRole('button')).toHaveLength(6);
     const card = screen.getByRole('button', {name: 'Vídeo publicitário'});
     expect(card.querySelector('img')).toHaveAttribute('src', '/brand-references/comercial-clauthor.jpg');
-    expect(screen.getByRole('button', {name: 'Crie sua influencer'})).toBeInTheDocument();
+    expect(screen.getByRole('button', {name: 'Crie seu vídeo UGC'})).toBeInTheDocument();
     expect(onSelect).not.toHaveBeenCalled();
     fireEvent.click(card);
     expect(onSelect).toHaveBeenLastCalledWith('commercial');
@@ -36,7 +36,7 @@ describe('Chat creation shortcuts', () => {
     render(<ChatCreationShowcase brand influencer albums={false} onSelect={onSelect} />);
     const group = within(screen.getByRole('region', { name: 'Principais ferramentas de criação' }));
     expect(group.getAllByRole('button').map(button => button.textContent)).toEqual([
-      'Crie seu site', 'Crie sua influencer', 'Crie sua marca completa', 'Crie 15 postagens', 'Domínio e INPI',
+      'Crie seu site', 'Crie seu vídeo UGC', 'Crie sua marca completa', 'Crie 15 postagens', 'Domínio e INPI',
     ]);
     expect(group.getAllByRole('button').every(button => button.querySelector('img')?.getAttribute('src')?.endsWith('.webp'))).toBe(true);
     const site = group.getByRole('button', { name: 'Crie seu site' }).querySelector('img');
@@ -54,7 +54,7 @@ describe('Chat creation shortcuts', () => {
     expect(onSelect).toHaveBeenLastCalledWith('website');
     fireEvent.click(group.getByRole('button', { name: 'Crie 15 postagens' }));
     expect(onSelect).toHaveBeenLastCalledWith('posts');
-    fireEvent.click(group.getByRole('button', { name: 'Crie sua influencer' }));
+    fireEvent.click(group.getByRole('button', { name: 'Crie seu vídeo UGC' }));
     expect(onSelect).toHaveBeenLastCalledWith('influencer');
   });
 
@@ -81,23 +81,23 @@ describe('Chat creation shortcuts', () => {
         : surface === 'compact' ? <ChatCreationDock {...actions} disabled={windowActive} /> : null;
     };
     const { rerender } = render(getLauncher('home', false, 0));
-    const original = screen.getByRole('button', { name: 'Crie sua influencer' });
+    const original = screen.getByRole('button', { name: 'Crie seu vídeo UGC' });
     fireEvent.click(original);
     expect(onSelect).toHaveBeenCalledExactlyOnceWith('influencer');
     for (const view of ['influencer', 'site-studio', 'brand-launch']) {
       rerender(getLauncher(view, true, 0));
-      expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBe(original);
+      expect(screen.getByRole('button', { name: 'Crie seu vídeo UGC' })).toBe(original);
       expect(original).toBeDisabled();
       expect(screen.queryByRole('group', { name: 'Ferramentas de criação' })).not.toBeInTheDocument();
       rerender(getLauncher('home', false, 0));
-      expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBe(original);
+      expect(screen.getByRole('button', { name: 'Crie seu vídeo UGC' })).toBe(original);
       expect(original).toBeEnabled();
     }
     rerender(getLauncher('home', false, 2));
-    const compact = screen.getByRole('button', { name: 'Influencer IA' });
+    const compact = screen.getByRole('button', { name: 'UGC' });
     expect(compact.querySelector('img')?.getAttribute('src')).toBe('/images/chat-showcase/influencer.webp');
     rerender(getLauncher('influencer', true, 2));
-    expect(screen.getByRole('button', { name: 'Influencer IA' })).toBe(compact);
+    expect(screen.getByRole('button', { name: 'UGC' })).toBe(compact);
     rerender(getLauncher('home', false, 2));
     expect(compact).toBeEnabled();
     expect(chatCreationSurface('studio', false, 0)).toBe('none');
@@ -154,7 +154,7 @@ describe('Chat creation shortcuts', () => {
     unmount();
     render(<ChatCreationDock brand influencer albums={false} onSelect={onSelect} />);
     const dock = within(screen.getByRole('group', { name: 'Ferramentas de criação' }));
-    expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'Influencer IA', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
+    expect(dock.getAllByRole('button').map(button => button.textContent)).toEqual(['Site', 'UGC', 'Marca completa', '15 postagens', 'Domínio e INPI', 'Mais']);
     expect(dock.getAllByRole('button').slice(0, 5).map(button => button.querySelector('img')?.getAttribute('src'))).toEqual(['site-sora', 'influencer', 'brand', 'posts-umami', 'lookup'].map(name => '/images/chat-showcase/' + name + '.webp'));
     fireEvent.click(dock.getByRole('button', { name: 'Mais ferramentas de criação' }));
     const menu = await screen.findByRole('dialog', { name: 'Mais ferramentas de criação' });
@@ -165,12 +165,12 @@ describe('Chat creation shortcuts', () => {
   it('does not show disabled modules or allow clicks on a disabled photo card', () => {
     const onSelect = vi.fn();
     const { rerender } = render(<ChatCreationShowcase brand={false} influencer albums={false} disabled onSelect={onSelect} />);
-    expect(screen.getByRole('button', { name: 'Crie sua influencer' })).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Crie seu vídeo UGC' })).toBeDisabled();
     expect(screen.queryByRole('button', { name: 'Crie sua marca completa' })).not.toBeInTheDocument();
-    fireEvent.click(screen.getByRole('button', { name: 'Crie sua influencer' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Crie seu vídeo UGC' }));
     expect(onSelect).not.toHaveBeenCalled();
     rerender(<ChatCreationShowcase brand influencer={false} albums={false} onSelect={onSelect} />);
-    expect(screen.queryByRole('button', { name: 'Crie sua influencer' })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Crie seu vídeo UGC' })).not.toBeInTheDocument();
     expect(screen.getAllByRole('button')).toHaveLength(4);
   });
 
@@ -199,7 +199,7 @@ describe('Chat creation shortcuts', () => {
     const { rerender } = render(<ChatCreationDock brand={false} influencer albums={false} disabled onSelect={select} />);
     expect(screen.queryByRole('button', { name: 'Logo' })).not.toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Marca completa' })).not.toBeInTheDocument();
-    const influencer = screen.getByRole('button', { name: 'Influencer IA' });
+    const influencer = screen.getByRole('button', { name: 'UGC' });
     expect(influencer).toBeDisabled();
     fireEvent.click(influencer);
     expect(select).not.toHaveBeenCalled();

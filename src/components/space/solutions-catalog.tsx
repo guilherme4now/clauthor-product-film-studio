@@ -15,7 +15,7 @@ const SOLUTIONS: Solution[] = [
   { id: 'logo', title: 'Logo', detail: 'Crie o símbolo da sua marca', icon: PenTool, group: 'creation', kind: 'tool', tool: 'logo', module: 'brand-launch' },
   { id: 'mockups', title: 'Mockups', detail: 'Visualize a marca em aplicações', icon: Layers, group: 'creation', kind: 'tool', tool: 'mockups', module: 'brand-launch' },
   { id: 'posts', title: '15 postagens', detail: 'Planeje uma campanha visual', icon: LayoutGrid, group: 'creation', kind: 'tool', tool: 'posts', module: 'brand-launch' },
-  { id: 'influencer', title: 'Influencer IA', detail: 'Crie uma apresentadora virtual', icon: Video, group: 'creation', kind: 'tool', tool: 'influencer', module: 'influencer' },
+  { id: 'influencer', title: 'UGC', detail: 'Crie vídeos estilo UGC com IA', icon: Video, group: 'creation', kind: 'tool', tool: 'influencer', module: 'influencer' },
   { id: 'lookup', title: 'Domínio e INPI', detail: 'Consulte nomes e domínios', icon: Search, group: 'creation', kind: 'tool', tool: 'lookup', module: 'brand-launch' },
   { id: 'commercial', title: 'Vídeo publicitário', detail: 'Crie um comercial com a foto do produto', icon: Film, group: 'creation', kind: 'tool', tool: 'commercial', module: 'ad-video' },
   { id: 'albums', title: 'Álbuns', detail: 'Crie um ensaio de fotos', icon: Images, group: 'creation', kind: 'tool', tool: 'albums', module: 'studio' },

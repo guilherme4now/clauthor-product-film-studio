@@ -24,7 +24,7 @@ describe('Brand product commercials', () => {
     const { container } = render(<><BrandVideoExample kind="commercial"/><BrandVideoExample kind="influencer"/></>);
     expect(container.querySelectorAll('video')).toHaveLength(0);
     fireEvent.click(screen.getByRole('button', { name: /Assistir exemplo · Vídeo publicitário/ }));
-    fireEvent.click(screen.getByRole('button', { name: /Assistir exemplo · Influencer IA/ }));
+    fireEvent.click(screen.getByRole('button', { name: /Assistir exemplo · UGC/ }));
     const videos = container.querySelectorAll('video');
     expect(videos).toHaveLength(2);
     expect(videos[0]?.getAttribute('src')).toContain('comercial-clauthor.mp4');

@@ -36,14 +36,14 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     approxInfluencerVideos: 1,
     features: [
       "Até 40 fotos de estúdio sem marca d'água/mês (2M tokens · ~R$ 2,93/foto)",
-      "1 vídeo Influencer IA (8s com voz) ou vídeo animado HD incluído (3 créditos)",
+      "1 vídeo UGC (8s com voz) ou vídeo animado HD incluído (3 créditos)",
       "Álbuns prontos (Natal, Bebês, Família, Produtos e Pets) + Branding & Reels",
       "Exportação em Reels 9:16, Stories, Feed 4:5 e Quadrado 1:1",
       "Recarregue fotos ou vídeos extras em 1 clique quando quiser",
     ],
     studioFeatures: [
       "Até 40 fotos de estúdio em alta definição sem marca d'água (~R$ 2,93/foto)",
-      "1 vídeo Influencer IA ou vídeo animado em HD incluído (3 créditos de vídeo)",
+      "1 vídeo UGC ou vídeo animado em HD incluído (3 créditos de vídeo)",
       "Acesso completo aos Álbuns de Natal, Pets e novos segmentos",
       "Download individual e pacote completo em .ZIP",
       "Adicione créditos extras de vídeo sob demanda",
@@ -65,14 +65,14 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     highlighted: true,
     features: [
       "Até 95 fotos de estúdio sem marca d'água/mês (4,75M tokens · ~R$ 2,60/foto)",
-      "Até 4 vídeos animados ou 3 Influencer IA incluídos (9 créditos)",
+      "Até 4 vídeos animados ou 3 vídeos UGC incluídos (9 créditos)",
       "Todos os times de Criação & Vendas + Estúdio Reels, Branding & 15 Artes",
       "Preservação fiel de rosto, rótulo, embalagem e identidade",
       "Integração WhatsApp & suporte prioritário",
     ],
     studioFeatures: [
       "Até 95 fotos de estúdio por ciclo sem marca d'água (~R$ 2,60/foto)",
-      "Até 4 vídeos animados ou 3 Influencer IA incluídos (9 créditos de vídeo)",
+      "Até 4 vídeos animados ou 3 vídeos UGC incluídos (9 créditos de vídeo)",
       "Ideal para 5 a 6 álbuns completos com campanha o mês todo",
       "Todos os formatos: Reels 9:16, Stories, Feed 4:5 e 1:1",
       "Recarga instantânea de créditos extras em 1 clique",
@@ -92,16 +92,16 @@ export const GLOBAL_PLANS: GlobalPlanSpec[] = [
     approxInfluencerVideos: 8,
     features: [
       "Até 260 fotos de estúdio sem marca d'água/mês (13M tokens · ~R$ 2,30/foto)",
-      "Até 12 vídeos animados ou 8 Influencer IA incluídos (25 créditos)",
+      "Até 12 vídeos animados ou 8 vídeos UGC incluídos (25 créditos)",
       "Times personalizados, Branding completo e War Room de Anúncios",
       "Atendimento dedicado, auditoria e prioridade na fila",
       "Pacotes extras com maior desconto por foto e vídeo",
     ],
     studioFeatures: [
       "Até 260 fotos de estúdio por ciclo sem marca d'água (~R$ 2,30/foto)",
-      "Até 12 vídeos animados ou 8 Influencer IA incluídos (25 créditos de vídeo)",
+      "Até 12 vídeos animados ou 8 vídeos UGC incluídos (25 créditos de vídeo)",
       "Produção em escala para catálogos e múltiplos clientes",
-      "Estúdio completo: Álbuns, Reels Dualidade, Branding e Influencer IA",
+      "Estúdio completo: Álbuns, Reels Dualidade, Branding e UGC",
       "Prioridade máxima na geração e suporte dedicado",
     ],
   },
@@ -121,11 +121,11 @@ export const CURRENCY_GUIDE = {
     tokensSummary:
       "Usados para gerar fotos de álbum, textos, roteiros, carrosséis e conversar com os times de IA.",
     tokensRate: "1 foto de álbum = 50.000 tokens · 1M tokens = até 20 fotos",
-    creditsTitle: "Créditos de Vídeo (Animações & Influencer IA)",
+    creditsTitle: "Créditos de Vídeo (Animações & UGC)",
     creditsSummary:
-      "Exclusivos para transformar qualquer foto do seu álbum em vídeo animado em HD ou gravar vídeo com Influencer IA.",
+      "Exclusivos para transformar qualquer foto do seu álbum em vídeo animado em HD ou gravar vídeo UGC.",
     creditsRate:
-      "Vídeo animado do álbum (6s HD) = 2 créditos · Influencer IA (8s com voz) = 3 créditos",
+      "Vídeo animado do álbum (6s HD) = 2 créditos · UGC (8s com voz) = 3 créditos",
     topUpNote:
       "Todo plano já inclui créditos de vídeo para começar. Precisou de mais vídeos? Recarregue créditos avulsos em 1 clique sem mudar de plano.",
   },
@@ -151,11 +151,11 @@ export const CURRENCY_GUIDE = {
     tokensSummary:
       "Se usan para generar fotos de álbum, textos, guiones, carruseles y conversar con tus equipos de IA.",
     tokensRate: "1 foto de álbum = 50.000 tokens · 1M tokens = hasta 20 fotos",
-    creditsTitle: "Créditos de Video (Animaciones e Influencer IA)",
+    creditsTitle: "Créditos de Video (Animaciones e UGC)",
     creditsSummary:
-      "Exclusivos para animar cualquier foto de tu álbum en video HD o crear videos con Influencer IA.",
+      "Exclusivos para animar cualquier foto de tu álbum en video HD o crear videos UGC.",
     creditsRate:
-      "Video animado del álbum (6s HD) = 2 créditos · Influencer IA (8s con voz) = 3 créditos",
+      "Video animado del álbum (6s HD) = 2 créditos · UGC (8s con voz) = 3 créditos",
     topUpNote:
       "Todos los planes ya incluyen créditos de video para empezar. ¿Necesitas más videos? Recarga créditos extra en 1 clic sin cambiar de plan.",
   },

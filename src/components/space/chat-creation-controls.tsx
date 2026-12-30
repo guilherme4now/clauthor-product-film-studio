@@ -6,7 +6,7 @@ import { formatTokensCompact } from '@/lib/token-display';
 
 const PRIMARY_TOOLS = [
   { id: 'website', label: 'Site', title: 'Crie seu site', hint: 'Escolher e personalizar um site', image: 'site-sora', width: 760, height: 480, Icon: Globe },
-  { id: 'influencer', label: 'Influencer IA', title: 'Crie sua influencer', hint: 'Criar uma apresentadora virtual', image: 'influencer', width: 508, height: 508, Icon: Video },
+  { id: 'influencer', label: 'UGC', title: 'Crie seu vídeo UGC', hint: 'Criar vídeos estilo UGC com IA', image: 'influencer', width: 508, height: 508, Icon: Video },
   { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', width: 508, height: 508, Icon: Sparkles },
   { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts-umami', width: 640, height: 404, Icon: LayoutGrid },
   { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', width: 508, height: 508, Icon: Search },
