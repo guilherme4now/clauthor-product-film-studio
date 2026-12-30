@@ -144,7 +144,9 @@ export async function getUserCredits(): Promise<number> {
     .select("credits")
     .maybeSingle();
   if (error) throw new Error("Não foi possível carregar seus créditos.");
-  return (data as { credits?: number } | null)?.credits ?? 0;
+  const credits = (data as { credits?: number } | null)?.credits;
+  if (typeof credits !== 'number' || !Number.isFinite(credits) || credits < 0) throw new Error('Não foi possível confirmar o saldo.');
+  return credits;
 }
 
 export async function getCreditPricing(requireConfigured = false): Promise<Record<number, number>> {
@@ -204,12 +206,12 @@ export async function generateVideo(campaignId: string, durationSeconds: number)
   return { generationId: response.generationId };
 }
 
-export async function getVideoStatus(generationId: string): Promise<{ status: VideoGenStatus; videoUrl: string | null; error?: string; message?: string }> {
+export async function getVideoStatus(generationId: string): Promise<{ status: VideoGenStatus; videoUrl: string | null; error?: string; message?: string; reviewRequired?: boolean }> {
   const { data, error } = await invokeFunction("generate-influencer-video", {
     body: { action: "status", generationId },
   });
   if (error) throw new Error(await readFunctionError(error));
-  const response = data as { status?: unknown; videoUrl?: unknown; error?: unknown; message?: unknown } | null;
+  const response = data as { status?: unknown; videoUrl?: unknown; error?: unknown; message?: unknown; reviewRequired?: unknown } | null;
   if (!response || typeof response.status !== "string") {
     throw new Error("A resposta do servidor veio incompleta. Tente novamente.");
   }
@@ -218,7 +220,15 @@ export async function getVideoStatus(generationId: string): Promise<{ status: Vi
     videoUrl: typeof response.videoUrl === "string" ? response.videoUrl : null,
     error: typeof response.error === "string" ? response.error : undefined,
     message: typeof response.message === "string" ? response.message : undefined,
+    reviewRequired: response.reviewRequired === true,
   };
+}
+
+export async function requestInfluencerVideoReview(generationId: string): Promise<{ ticketId: string; message: string }> {
+  const { data, error } = await invokeFunction('generate-influencer-video', { body: { action: 'request-review', generationId } });
+  if (error) throw new Error(await readFunctionError(error));
+  if (typeof data?.ticketId !== 'string') throw new Error('Não foi possível confirmar a solicitação de revisão.');
+  return { ticketId: data.ticketId, message: typeof data.message === 'string' ? data.message : 'Revisão solicitada.' };
 }
 
 export async function loadVideoGenerations(campaignId?: string): Promise<VideoGeneration[]> {

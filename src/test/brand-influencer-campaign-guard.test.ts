@@ -2,14 +2,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks=vi.hoisted(()=>({
   getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
-  user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),update:vi.fn(),video:vi.fn(),direct:vi.fn(),
+  user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),update:vi.fn(),video:vi.fn(),direct:vi.fn(),check:vi.fn(),release:vi.fn(),settle:vi.fn(),
 }));
 vi.mock('@/lib/branding/brand-influencer-identity.server',()=>({loadBrandInfluencerIdentity:mocks.getIdentity,loadBrandInfluencerVersion:mocks.getVersion}));
 vi.mock('@/lib/backend/clients.server',()=>({createUserClient:()=>({storage:{from:()=>({download:mocks.userDownload})}}),createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
 vi.mock('@/lib/backend/handlers/shared/supabase-http.server',()=>({userResponseFor:mocks.user}));
-vi.mock('@/lib/ai/usage-guard.server',()=>({acquireAiQuota:mocks.acquire,releaseAiQuota:vi.fn(),settleAiQuota:vi.fn()}));
+vi.mock('@/lib/ai/usage-guard.server',()=>({acquireAiQuota:mocks.acquire,releaseAiQuota:mocks.release,settleAiQuota:mocks.settle}));
 vi.mock('@/lib/ai/ai-failover.server',()=>({shouldPreferGoogleAIStudio:vi.fn().mockResolvedValue(false),generateChatWithFailover:vi.fn(),downloadDirectGoogleVeoVideo:vi.fn(),loadBackupAICredentials:vi.fn(),pollDirectGoogleVeoJob:vi.fn(),startDirectGoogleVeoJob:mocks.direct}));
-vi.mock('@lovable.dev/ai-gateway',async()=>({...await vi.importActual<typeof import('@lovable.dev/ai-gateway')>('@lovable.dev/ai-gateway'),generateChatCompletion:mocks.planner,generateVideo:mocks.video}));
+vi.mock('@lovable.dev/ai-gateway',async()=>({...await vi.importActual<typeof import('@lovable.dev/ai-gateway')>('@lovable.dev/ai-gateway'),generateChatCompletion:mocks.planner,generateVideo:mocks.video,getVideo:mocks.check}));
 import { handler as planHandler } from '@/lib/backend/handlers/plan-influencer-campaign.server';
 import { RequestRejectedError } from '@lovable.dev/ai-gateway';
 import { handler as videoHandler } from '@/lib/backend/handlers/generate-influencer-video.server';
@@ -22,16 +22,26 @@ const official=brandInfluencerIdentitySchema.parse({projectId:'brand-a',revision
   profile:{gender:'woman',name:'Luna',age:'27',eyes:'',hair:'',skinTone:'',appearance:'natural',bodyType:'',clothing:'',personality:'direta',languageAccent:'Português brasileiro',speechStyle:'calma',extraDetails:'',realPersonAuthorized:true,aiNoticeAccepted:true}});
 let draft: Record<string,unknown>;
 let campaign: Record<string,unknown>;
+let generation: Record<string,unknown>;
+let recoveredOperations: Array<{metadata:{providerOperation:string}}>;
+let savedTicket: {id:string} | null;
+let failPlanSave: boolean;
 const request=(body:unknown)=>new Request('https://example.test',{method:'POST',headers:{Authorization:'Bearer fake','Content-Type':'application/json'},body:JSON.stringify(body)});
 beforeEach(()=>{
   vi.clearAllMocks();
   draft={id,user_id:'owner',product:{brandProjectId:'brand-a',confirmed:true,name:'Café'},influencer:official.profile,product_image_path:'owner/influencer/product-1.jpg',reference_image_path:official.referencePath};
-  campaign={id,user_id:'owner',draft_id:id,status:'completed',plan:{},brief:{format:'vertical',brandProjectId:'brand-a',brandIdentityRevision:revision,productImagePath:draft.product_image_path}};
+  campaign={id,user_id:'owner',draft_id:id,status:'completed',plan:{revisora:{aprovado:true}},brief:{format:'vertical',brandProjectId:'brand-a',brandIdentityRevision:revision,productImagePath:draft.product_image_path}};
   mocks.user.mockImplementation(async()=>new Response(JSON.stringify({id:'owner'})));
   mocks.getIdentity.mockResolvedValue(official); mocks.getVersion.mockResolvedValue(official);
+  generation={id,user_id:'owner',status:'processing',credits_cost:3,video_url:null,error_message:null,provider_operation:null,created_at:new Date(Date.now()-20*60_000).toISOString()};
+  recoveredOperations=[]; savedTicket=null; failPlanSave=false;
+  mocks.check.mockResolvedValue({status:'in_progress'});
   mocks.from.mockImplementation(table=>{
-    const query:any={select:()=>query,eq:()=>query,gte:()=>query,maybeSingle:async()=>({data:table==='influencer_drafts'?draft:table==='credit_pricing'?{pricing:{8:3}}:table==='company_profiles'?{credits:10}:table==='video_generations'?{id}:campaign,error:null}),then:(resolve:(v:unknown)=>void)=>Promise.resolve({count:0,error:null}).then(resolve),
-      insert:(payload:unknown)=>{mocks.insert(payload);return query;},single:async()=>({data:{id},error:null}),update:(payload:unknown)=>{mocks.update(payload);return query;}};
+    let updatePayload:any;
+    const query:any={select:()=>query,eq:()=>query,gte:()=>query,is:()=>query,order:()=>query,limit:()=>query,
+      maybeSingle:async()=>({data:table==='influencer_drafts'?draft:table==='credit_pricing'?{pricing:{8:3}}:table==='company_profiles'?{credits:10}:table==='video_generations'?(updatePayload?{id}:generation):table==='support_tickets'?savedTicket:table==='influencer_campaigns'&&updatePayload&&failPlanSave?null:campaign,error:table==='influencer_campaigns'&&updatePayload&&failPlanSave?{message:'save failed'}:null}),
+      then:(resolve:(v:unknown)=>void)=>Promise.resolve({count:0,data:table==='audit_logs'?recoveredOperations:[],error:null}).then(resolve),
+      insert:(payload:unknown)=>{mocks.insert(payload);return query;},single:async()=>({data:{id},error:null}),update:(payload:unknown)=>{updatePayload=payload;mocks.update(payload);return query;}};
     return query;
   });
   mocks.signed.mockResolvedValue({data:null,error:{message:'not found'}});
@@ -113,6 +123,44 @@ describe('Read-only image check before generating', () => {
     const r=await videoHandler(request(payload()));expect(await r.json()).toMatchObject({code:'PRODUCT_IMAGE',noCharge:true});
     expect(mocks.download).not.toHaveBeenCalled();expect(mocks.userDownload).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('UGC video recovery guard', () => {
+  it('blocks an unapproved script at the server before reserving credits', async () => {
+    campaign.plan={revisora:{aprovado:false}};
+    const r=await videoHandler(request({campaignId:id,durationSeconds:8}));
+    expect(r.status).toBe(400); expect(await r.json()).toMatchObject({noCharge:true});
+    expect(mocks.rpc).not.toHaveBeenCalled(); expect(mocks.video).not.toHaveBeenCalled();
+  });
+  it('restores an accepted operation from the same generation audit without starting or charging again', async () => {
+    recoveredOperations=[{metadata:{providerOperation:'existing-job'}}];
+    const r=await videoHandler(request({action:'status',generationId:id}));
+    expect(await r.json()).toMatchObject({status:'processing'});
+    expect(mocks.update).toHaveBeenCalledWith(expect.objectContaining({provider_operation:'existing-job'}));
+    expect(mocks.check).toHaveBeenCalledWith('existing-job');
+    expect(mocks.rpc).not.toHaveBeenCalled(); expect(mocks.video).not.toHaveBeenCalled();
+  });
+  it('offers human review if the provider operation is unconfirmed, rather than refunding or resubmitting blindly', async () => {
+    const status=await videoHandler(request({action:'status',generationId:id}));
+    expect(await status.json()).toMatchObject({status:'processing',reviewRequired:true});
+    const review=await videoHandler(request({action:'request-review',generationId:id}));
+    expect(await review.json()).toMatchObject({ticketId:id});
+    expect(mocks.insert).toHaveBeenCalledWith(expect.objectContaining({user_id:'owner',subject:expect.stringContaining(id)}));
+    expect(mocks.rpc).not.toHaveBeenCalled(); expect(mocks.video).not.toHaveBeenCalled();
+    mocks.insert.mockClear(); savedTicket={id};
+    const repeat=await videoHandler(request({action:'request-review',generationId:id}));
+    expect(await repeat.json()).toMatchObject({ticketId:id});
+    expect(mocks.insert).not.toHaveBeenCalled();
+  });
+  it('does not claim a completed script or settle tokens if the plan was not saved', async () => {
+    draft.product={name:'Café',confirmed:true}; draft.reference_image_path=null;
+    failPlanSave=true;
+    mocks.planner.mockResolvedValue({choices:[{message:{content:JSON.stringify({roteiro:{cenas:[{duracaoSegundos:8,fala:'Conheça este café.'}]},revisora:{aprovado:true}})}}],usage:{total_tokens:200}});
+    const response=await planHandler(request({draftId:id,brief:{description:'Apresente este café artesanal',format:'vertical',durationSeconds:8,style:'natural'}}));
+    expect(response.status).toBe(502);
+    expect(await response.json()).toMatchObject({status:'failed',error:expect.stringContaining('salvamento')});
+    expect(mocks.settle).not.toHaveBeenCalled(); expect(mocks.release).toHaveBeenCalled();
   });
 });
 

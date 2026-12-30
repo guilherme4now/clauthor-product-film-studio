@@ -155,7 +155,7 @@ function readPlan(content: string, durationSeconds: number): Record<string, unkn
     typeof plan?.['roteiro']?.cenas !== "undefined" &&
     Array.isArray(plan?.['roteiro']?.cenas) &&
     plan['roteiro'].cenas.length > 0 &&
-    typeof plan?.['revisora']?.aprovado !== "undefined";
+    typeof plan?.['revisora']?.aprovado === "boolean";
   if (!complete) throw new Error("O plano gerado veio incompleto. Tente novamente.");
   const qualityProblems = validateInfluencerPlanTiming(plan as { roteiro?: { cenas?: Array<{ fala?: string; duracaoSegundos?: number }> } }, durationSeconds);
   if (qualityProblems.length > 0) throw new Error(`O roteiro precisa ser mais simples para caber naturalmente no vídeo. ${qualityProblems.join(' ')}`);
@@ -282,11 +282,12 @@ export async function handler(req: Request): Promise<Response> {
       const plan = readPlan(result.content, brief.durationSeconds);
       if (official) plan["criadora"] = brandIdentityPlanFields(official.profile);
 
-      await settleAiQuota(quota.reservation, result.tokens || 1800);
-      await admin
+      const { data: saved, error: saveError } = await admin
         .from("influencer_campaigns")
         .update({ status: "completed", plan, tokens_used: result.tokens, updated_at: new Date().toISOString() })
-        .eq("id", campaign.id);
+        .eq("id", campaign.id).eq("user_id", user.id).eq("status", "planning").select("id").maybeSingle();
+      if (saveError || !saved) throw new Error("Não foi possível confirmar o salvamento do roteiro. Nenhum vídeo foi iniciado.");
+      await settleAiQuota(quota.reservation, result.tokens || 1800);
 
       return json({ campaignId: campaign.id, status: "completed", plan, demoMode: false });
     } catch (err) {
@@ -295,7 +296,7 @@ export async function handler(req: Request): Promise<Response> {
       await admin
         .from("influencer_campaigns")
         .update({ status: "failed", error_message: message, updated_at: new Date().toISOString() })
-        .eq("id", campaign.id);
+        .eq("id", campaign.id).eq("user_id", user.id).eq("status", "planning");
       return json({ campaignId: campaign.id, status: "failed", error: message }, 502);
     }
   } catch (err) {

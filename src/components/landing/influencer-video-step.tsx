@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, Film, LoaderCircle } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, Film, LoaderCircle, RefreshCw, LifeBuoy } from 'lucide-react';
 import {
   CREDIT_COSTS,
   VIDEO_DURATIONS,
@@ -10,17 +10,18 @@ import {
   getUserCredits,
   getVideoStatus,
   loadVideoGenerations,
+  requestInfluencerVideoReview,
   type VideoGeneration,
 } from '@/lib/influencer-campaign';
 import { VideoQualityReview } from '@/components/shared/video-quality-review';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
-import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
 
 interface Props {
   campaignId: string;
   accent: string;
   initialDuration?: number;
+  expectedRatio?: number;
   autoStart?: boolean;
   onBack: () => void;
   onDone: () => void;
@@ -40,7 +41,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, onBack, onDone, onRepairReference, chatMode = false, onActivityChange, onCreditsChange }: Props) {
+export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], expectedRatio, autoStart = false, onBack, onDone, onRepairReference, chatMode = false, onActivityChange, onCreditsChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [phase, setPhase] = useState<Phase>('pick');
@@ -50,7 +51,15 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [duration, setDuration] = useState<number>(initialDuration);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
   const completedVideoRef = useRef<HTMLVideoElement | null>(null);
-  const [showWatermark, setShowWatermark] = useState(false);
+  const [playerError, setPlayerError] = useState('');
+  const [refreshingVideo, setRefreshingVideo] = useState(false);
+  const [reviewBusy, setReviewBusy] = useState(false);
+  const [reviewMessage, setReviewMessage] = useState('');
+  const [reviewTicketId, setReviewTicketId] = useState<string | null>(null);
+  const [walletReady, setWalletReady] = useState(false);
+  const videoRefreshLock = useRef(false);
+  const triedPlayerRefresh = useRef(false);
+  const [reload, setReload] = useState(0);
   const [failure, setFailure] = useState('');
   const [referenceFailure, setReferenceFailure] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
@@ -59,7 +68,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [timing, setTiming] = useState<Timing | null>(null);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
-  const watermarkText = loadGlobalBrandKit().handle || 'clauthor';
+
 
   useEffect(() => {
     if (!onActivityChange) return;
@@ -81,11 +90,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   useEffect(() => {
     mountedRef.current = true;
-    Promise.all([getUserCredits(), getCreditPricing(true), loadVideoGenerations(campaignId)])
-      .then(async ([userCredits, prices, gens]) => {
+    setLoading(true); setLoadError('');
+    loadVideoGenerations(campaignId)
+      .then(async (gens) => {
         if (!mountedRef.current) return;
-        setCredits(userCredits);
-        setPricing(prices);
         setGenerations(gens);
         const activeGeneration = gens.find((generation) => generation.status === 'processing' || generation.status === 'queued');
         if (activeGeneration) {
@@ -94,10 +102,13 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           setTiming({ startedAt: new Date(activeGeneration.createdAt).getTime(), endedAt: null });
           setActiveGenerationId(activeGeneration.id);
           setPhase('generating');
+          setLoading(false);
           void waitForVideo(activeGeneration.id);
-        } else if (!autoStart) {
+        } else {
           const completedGeneration = gens.find((generation) => generation.status === 'completed');
           if (completedGeneration) {
+            autoStartedRef.current = true;
+            setActiveGenerationId(completedGeneration.id);
             const status = await getVideoStatus(completedGeneration.id);
             if (!mountedRef.current) return;
             if (status.status === 'completed' && status.videoUrl) {
@@ -108,9 +119,17 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
                 endedAt: new Date(completedGeneration.updatedAt).getTime(),
               });
               setPhase('done');
-            }
+              setLoading(false);
+            } else { throw new Error('O vídeo está salvo, mas não foi possível recuperar o player. Tente novamente.'); }
           }
-        } else if (!autoStartedRef.current) {
+        }
+        // The balance is necessary to make a new purchase, not to watch prior videos.
+        let userCredits: number, prices: Record<number, number>;
+        try { [userCredits, prices] = await Promise.all([getUserCredits(), getCreditPricing(true)]); }
+        catch (error) { if (!gens.some(g => ['processing','queued','completed'].includes(g.status))) throw error; return; }
+        if (!mountedRef.current) return;
+        setCredits(userCredits); setPricing(prices); setWalletReady(true);
+        if (autoStart && !autoStartedRef.current) {
           autoStartedRef.current = true;
           const requiredCredits = prices[initialDuration] ?? CREDIT_COSTS[initialDuration] ?? 1;
           if (userCredits < requiredCredits) {
@@ -132,19 +151,26 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     return () => {
       mountedRef.current = false;
     };
-  }, [campaignId, autoStart, initialDuration]);
+  }, [campaignId, autoStart, initialDuration, reload]);
 
-  const refreshHistory = async () => {
+  const refreshWallet = async () => {
+    setWalletReady(false);
     try {
-      const [userCredits, gens] = await Promise.all([getUserCredits(), loadVideoGenerations(campaignId)]);
+      const [userCredits, prices] = await Promise.all([getUserCredits(), getCreditPricing(true)]);
       if (!mountedRef.current) return;
-      setCredits(userCredits);
+      setCredits(userCredits); setPricing(prices); setWalletReady(true);
       onCreditsChange?.(userCredits);
+    } catch { if (mountedRef.current) setWalletReady(false); }
+  };
+  const refreshHistory = async () => {
+    // A temporary wallet fault must not hide a confirmed existing generation.
+    void refreshWallet();
+    try {
+      const gens = await loadVideoGenerations(campaignId);
+      if (!mountedRef.current) return null;
       setGenerations(gens);
       return gens;
-    } catch {
-      return null;
-    }
+    } catch { return null; }
   };
 
   const stopTimer = () => {
@@ -165,6 +191,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       }
       if (!mountedRef.current) return;
       setStatusMessage(result.message ?? '');
+      if (result.reviewRequired) { setPhase('waiting'); return; }
       if (result.status === 'completed' && result.videoUrl) {
         setVideoUrl(result.videoUrl);
         setPhase('done');
@@ -187,7 +214,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   };
 
   const cost = pricing[duration] ?? CREDIT_COSTS[duration] ?? 1;
-  const canGenerate = credits >= cost;
+  const canGenerate = walletReady && credits >= cost;
 
   async function runGeneration(selectedDuration: number) {
     if (requestLock.current) return;
@@ -196,6 +223,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     setReferenceFailure(false);
     setStatusMessage('');
     setActiveGenerationId(null);
+    setReviewTicketId(null); setReviewMessage(''); setPlayerError(''); triedPlayerRefresh.current = false;
     setTiming({ startedAt: Date.now(), endedAt: null });
     setPhase('generating');
     try {
@@ -263,6 +291,34 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     await runGeneration(duration);
   };
 
+  const refreshSavedVideo = async () => {
+    if (!activeGenerationId || videoRefreshLock.current) return;
+    videoRefreshLock.current = true;
+    setRefreshingVideo(true); setPlayerError('');
+    try {
+      const result = await getVideoStatus(activeGenerationId);
+      if (result.status !== 'completed' || !result.videoUrl) throw new Error('O arquivo ainda está indisponível.');
+      if (mountedRef.current) setVideoUrl(result.videoUrl);
+    } catch { if (mountedRef.current) setPlayerError('Não foi possível reabrir este vídeo. Atualize o link para tentar novamente.'); }
+    finally { videoRefreshLock.current = false; if (mountedRef.current) setRefreshingVideo(false); }
+  };
+  useEffect(() => {
+    if (phase !== 'done' || !activeGenerationId || !videoUrl) return;
+    const timer = window.setTimeout(() => void refreshSavedVideo(), 50 * 60 * 1000);
+    return () => window.clearTimeout(timer);
+  }, [phase, activeGenerationId, videoUrl]);
+
+  const requestReview = async () => {
+    if (!activeGenerationId || reviewBusy || reviewTicketId) return;
+    setReviewBusy(true); setReviewMessage('');
+    try {
+      const result = await requestInfluencerVideoReview(activeGenerationId);
+      if (!mountedRef.current) return;
+      setReviewTicketId(result.ticketId); setReviewMessage(result.message);
+    } catch (error) { if (mountedRef.current) setReviewMessage(errorText(error)); }
+    finally { if (mountedRef.current) setReviewBusy(false); }
+  };
+
   if (loading) {
     return (
       <div className="infl-state">
@@ -276,7 +332,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     return (
       <div className="infl-state">
         <p>{loadError}</p>
-        <button className="btn-primary" onClick={onBack}>Voltar</button>
+        <div className="infl-actions"><button className="btn-ghost" onClick={onBack}>Voltar</button><button className="btn-primary" onClick={() => setReload(n => n + 1)}>Tentar novamente</button></div>
       </div>
     );
   }
@@ -286,7 +342,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       <div className="infl-live-preview infl-chat-video-preview">
         <span className="infl-video-orbit"><Film size={28} /></span>
         <strong>A IA está criando seu vídeo agora</strong>
-        <p>Estamos preservando a embalagem da foto e criando movimento, expressões e fala naturais. O player aparece aqui automaticamente.</p>
+        <p>Pedido enviado. Aguardando o arquivo do motor de vídeo.</p>
         <span className="infl-real-status" role="status"><span /> {statusMessage || 'Processando · consultando a cada 5 segundos'}</span>
       </div>
     );
@@ -303,7 +359,12 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       <Film size={24} />
       <h3>Seu pedido está em verificação</h3>
       <p>{statusMessage}</p>
-      <button type="button" className="btn-primary" onClick={() => void resumeStatus()}>Consultar status</button>
+      <div className="infl-wait-actions">
+        <button type="button" className="btn-primary" onClick={() => void resumeStatus()}><RefreshCw size={15}/> Consultar status</button>
+        {activeGenerationId && <button type="button" className="btn-ghost" disabled={reviewBusy || Boolean(reviewTicketId)} onClick={() => void requestReview()}><LifeBuoy size={15}/> {reviewBusy ? 'Registrando…' : reviewTicketId ? 'Revisão solicitada' : 'Solicitar revisão'}</button>}
+      </div>
+      {reviewMessage && <p role="status">{reviewMessage}</p>}
+      {activeGenerationId && <small className="infl-request-id">Pedido: {activeGenerationId}</small>}
       <p>Você pode fechar o estúdio e retomar este projeto. Não gere outro vídeo enquanto o status estiver pendente.</p>
     </div>
   );
@@ -311,36 +372,29 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   if (phase === 'done' && videoUrl && timing) {
     const result = (
       <div className="infl-step infl-clean-video-step">
-        <div className="infl-clean-video-stage">
+        <div className="infl-clean-video-stage" data-format={expectedRatio && expectedRatio > 1 ? "horizontal" : "vertical"}>
           <video
             ref={completedVideoRef}
             src={videoUrl}
             controls
             playsInline
             className="infl-chat-video infl-pure-video"
+            onError={() => {
+              if (!triedPlayerRefresh.current) { triedPlayerRefresh.current = true; void refreshSavedVideo(); }
+              else setPlayerError('O vídeo não pôde ser reproduzido. Atualize o link e tente novamente.');
+            }}
           />
-          {showWatermark && (
-            <span className="infl-subtle-watermark" aria-hidden="true">
-              {watermarkText}
-            </span>
-          )}
         </div>
 
-        <VideoQualityReview key={videoUrl} source={videoUrl} player={completedVideoRef} expectedSeconds={duration} />
+        {playerError && <p role="alert" className="infl-field-error">{playerError}</p>}
+        <VideoQualityReview key={activeGenerationId ?? videoUrl} source={videoUrl} player={completedVideoRef} expectedSeconds={duration} expectedRatio={expectedRatio} />
         <div className="infl-clean-video-controls">
-          <label className="infl-watermark-toggle">
-            <input
-              type="checkbox"
-              checked={showWatermark}
-              onChange={(e) => setShowWatermark(e.target.checked)}
-            />
-            <span>Marca d&apos;água discreta ({watermarkText})</span>
-          </label>
+          <button type="button" className="btn-ghost" disabled={refreshingVideo} onClick={() => { triedPlayerRefresh.current = false; void refreshSavedVideo(); }}><RefreshCw size={14}/> {refreshingVideo ? 'Atualizando…' : 'Atualizar link'}</button>
           <div className="infl-actions">
-            <a className="btn-primary" href={videoUrl} download="influencer-clauthor.mp4" target="_blank" rel="noreferrer">
+            <a className="btn-primary" href={videoUrl} download="ugc-clauthor.mp4" target="_blank" rel="noreferrer">
               <Download size={14} /> Baixar vídeo MP4
             </a>
-            <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); }}>
+            <button className="btn-ghost" onClick={() => { setPhase('pick'); setVideoUrl(null); setTiming(null); void refreshWallet(); }}>
               Gerar outro vídeo
             </button>
             <button className="btn-ghost" onClick={onDone}>
@@ -402,13 +456,14 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
               onClick={() => setDuration(seconds)}
             >
               <strong>{seconds} segundos</strong>
-              <span>{pricing[seconds] ?? CREDIT_COSTS[seconds] ?? '?'} crédito(s)</span>
+              <span>{walletReady ? `${pricing[seconds]} crédito(s)` : 'Preço a confirmar'}</span>
             </button>
           ))}
         </div>
       </div>
 
-      <div className="infl-credit-summary">
+      {!walletReady && <div className="infl-wallet-unavailable"><p role="status">Saldo e preço ainda não confirmados.</p><button type="button" className="btn-ghost" onClick={() => void refreshWallet()}><RefreshCw size={14}/> Atualizar saldo</button></div>}
+      {walletReady && <div className="infl-credit-summary">
         <div className="infl-credit-row">
           <span>Créditos necessários</span>
           <strong>{cost}</strong>
@@ -421,9 +476,9 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           <span>Saldo após a geração</span>
           <strong style={{ color: canGenerate ? 'var(--success)' : 'var(--error)' }}>{Math.max(0, credits - cost)} créditos</strong>
         </div>
-      </div>
+      </div>}
 
-      {!canGenerate && (
+      {!canGenerate && walletReady && (
         <div className="time-exec-error" role="alert">
           <AlertCircle size={14} />
           <p>Saldo insuficiente. Você precisa de {cost} créditos e tem {credits}.</p>

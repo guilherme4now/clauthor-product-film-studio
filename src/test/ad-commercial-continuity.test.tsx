@@ -15,6 +15,20 @@ const context={projectId:'brand-a',productPreviewUrl:'https://example.test/curre
 beforeEach(()=>{vi.resetAllMocks();mocks.workspace.mockResolvedValue({presets:[],projects:[other,b,a],products:[],brands:[],signedMediaUrls:{[a.productImagePath!]: 'https://example.test/old-a.png'}});});
 afterEach(cleanup);
 describe('Commercial continuation',()=>{
+  it('applies the selected visual direction to the real briefing, without starting rendering',async()=>{
+    mocks.generate.mockResolvedValue({ok:true,project:a});
+    render(<AdVideoStudio brandContext={context}/>);
+    const impact=await screen.findByRole('radio',{name:/Impactante/});
+    fireEvent.click(impact);
+    expect(impact).toHaveAttribute('aria-checked','true');
+    fireEvent.click(screen.getByText('Personalizar direção'));
+    fireEvent.change(screen.getByLabelText('Direção opcional do comercial'),{target:{value:'Luz dourada'}});
+    fireEvent.click(screen.getByRole('button',{name:'Criar roteiro publicitário'}));
+    await waitFor(()=>expect(mocks.generate).toHaveBeenCalledTimes(1));
+    expect(mocks.generate.mock.calls[0][0].data.prompt).toContain('Direção impactante');
+    expect(mocks.generate.mock.calls[0][0].data.prompt).toContain('Luz dourada');
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
   it('offers the latest saved commercial of the selected brand, without invoking generation',async()=>{
     render(<AdVideoStudio brandContext={context}/>);
     const section=await screen.findByRole('region',{name:'Retomar último vídeo publicitário'});

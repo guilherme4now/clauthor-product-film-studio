@@ -1,3 +1,4 @@
+import '@/styles/video-creation-studio.css';
 import { toJpegOrPng } from '@/lib/influencer-draft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
@@ -102,6 +103,13 @@ const QUICK_DIRECTIONS = [
   },
 ];
 
+const COMMERCIAL_DIRECTIONS = [
+  { id: 'premium', label: 'Premium', hint: 'Elegante e minimalista', image: '/site-models/alva-botanica/img/creme.webp', prompt: 'Direção premium editorial: composição limpa, luz suave, macro de textura e movimentos precisos; destaque a qualidade visual sem inventar atributos.' },
+  { id: 'cinema', label: 'Cinema', hint: 'Luz, contraste e emoção', image: '/site-models/tempo-nobre/img/detail.webp', prompt: 'Direção cinematográfica: luz com contraste controlado, profundidade de campo, movimento de câmera motivado e revelação dramática; mantenha o produto legível.' },
+  { id: 'impact', label: 'Impactante', hint: 'Dinâmico e memorável', image: '/site-models/noir-burger/img/especial.webp', prompt: 'Direção impactante: gancho visual imediato, cor adequada à categoria, movimento físico dinâmico e final memorável, sem efeitos que alterem o produto.' },
+] as const;
+type CommercialDirection = typeof COMMERCIAL_DIRECTIONS[number]['id'];
+
 export function RecentCommercial({ project, onResume }: { project: Pick<AdProject, 'briefing' | 'videoJob'>; onResume: () => void }) {
   const status = project.videoJob.status;
   const label = status === 'completed' ? 'Vídeo salvo' : status === 'queued' || status === 'processing' ? 'Vídeo em andamento' : status === 'failed' ? 'Geração interrompida' : 'Roteiro salvo';
@@ -164,6 +172,7 @@ export function AdVideoStudio({
   // Minimalist Director state
   const [stage, setStage] = useState<'canvas' | 'storyboard'>('canvas');
   const [standalonePrompt, setStandalonePrompt] = useState('');
+  const [commercialDirection, setCommercialDirection] = useState<CommercialDirection>('cinema');
   const [autoDecide, setAutoDecide] = useState(true);
   const [selectedPresetId, setSelectedPresetId] = useState<string>('');
   const [selectedProductId, setSelectedProductId] = useState<string>(initialProductId ?? '');
@@ -272,7 +281,9 @@ export function AdVideoStudio({
       variationMode?: 'new' | 'another_idea' | 'variation';
       existingProjectId?: string;
     }) => {
-      const effectivePrompt = (options?.overridePrompt ?? standalonePrompt).trim();
+      const userDirection = (options?.overridePrompt ?? standalonePrompt).trim();
+      const direction = COMMERCIAL_DIRECTIONS.find(item => item.id === commercialDirection)!;
+      const effectivePrompt = simpleCommercial ? [direction.prompt, userDirection].filter(Boolean).join('\n').slice(0, 900) : userDirection;
       if (photoLock.current || (simpleCommercial && photoBroken)) { setErrorText('Verifique a foto do produto antes de criar o roteiro.'); return; }
       if (brandContext && !brandContext.productPreviewUrl) {
         setErrorText('Adicione a foto do produto em Minha marca.');
@@ -357,7 +368,7 @@ export function AdVideoStudio({
       standalonePrompt,
       brandContext,
       quickCommercial,
-      simpleCommercial, photoBroken,
+      simpleCommercial, photoBroken, commercialDirection,
       selectedProductId,
       selectedBrandId,
       productImages,
@@ -600,8 +611,8 @@ export function AdVideoStudio({
       <header className="vc-topbar">
         <div className="vc-brand">
           <span className={`vc-dot ${busy || isRendering ? 'is-live' : ''}`} aria-hidden="true" />
-          <strong>{simpleCommercial ? 'Criar meu comercial' : embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
-          <span className="vc-engine-tag">Cinema IA</span>
+          <strong>{simpleCommercial ? 'Vídeo publicitário' : embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
+          {!simpleCommercial && <span className="vc-engine-tag">Cinema IA</span>}
         </div>
 
         <div className="vc-top-actions">
@@ -710,26 +721,50 @@ export function AdVideoStudio({
       {/* ──────────────── STAGE 1: MINIMALIST DIRECTOR CANVAS ──────────────── */}
       {stage === 'canvas' && !busy && (
         <div className="vc-canvas">
-          {simpleCommercial ? <section aria-label="Foto do produto" className="mx-auto w-full max-w-[620px] space-y-4 px-1 py-2">
-            <div className="flex items-center gap-3 text-xs font-medium text-white/65" aria-label="Etapas de criação">
-              <span className="font-semibold text-white">Foto</span><span>→</span><span>Roteiro</span><span>→</span><span>Vídeo</span>
-            </div>
-            <div><h2 className="text-xl font-semibold tracking-tight text-white">Seu produto, em cena.</h2><p className="mt-1 text-sm text-white/70">Vídeo publicitário vertical · 8 segundos</p></div>
-            {(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) && !photoBroken ? <div className="flex items-center gap-3 rounded-xl border border-white/15 p-3">
-              <img src={brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl} onError={() => setPhotoBroken(true)} alt="Foto do produto" className="h-24 w-20 shrink-0 rounded-lg bg-black object-contain"/>
-              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">{brandContext ? "Foto da marca reutilizada" : "Foto adicionada"}</p><p className="mt-1 text-xs text-white/65">A IA usará esta referência visual.</p></div>
+          {simpleCommercial ? <section aria-label="Foto do produto" className="commercial-creation-studio">
+            <ol className="video-studio-steps" aria-label="Etapas de criação">
+              <li className="is-current" aria-current="step"><span>1</span>Produto</li><li><span>2</span>Roteiro</li><li><span>3</span>Vídeo</li>
+            </ol>
+            <div className="video-studio-heading"><h2>Seu produto, em cena.</h2><p>8 segundos · Vertical 9:16 · Locução e som</p></div>
+            <div className="commercial-product-panel">
+            {(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) && !photoBroken ? <div className="commercial-photo-ready">
+              <img src={brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl} onError={() => setPhotoBroken(true)} alt="Foto do produto"/>
+              <div><strong>{brandContext ? 'Foto da marca reutilizada' : 'Foto adicionada'}</strong><p>Referência visual do seu comercial.</p></div>
               <button type="button" className="vc-pill-btn !min-h-11" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()}>Trocar</button>
-            </div> : <button type="button" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/35 bg-white/[0.035] p-4 text-center hover:bg-white/[0.07]">
-              {photoPreparing ? <LoaderCircle size={24} className="ms-spinner"/> : <ImagePlus size={24} className="text-white/85"/>}
-              <strong className="text-sm text-white">{photoPreparing ? 'Preparando sua foto…' : photoBroken ? 'Trocar foto indisponível' : 'Enviar foto do produto'}</strong>
-              <span className="text-xs text-white/60">{brandContext ? 'Selecione a foto em Minha marca' : 'JPG, PNG ou WebP · até 8 MB'}</span>
+            </div> : <button type="button" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()} className="commercial-upload">
+              {photoPreparing ? <LoaderCircle size={24} className="ms-spinner"/> : <ImagePlus size={25}/>}
+              <strong>{photoPreparing ? 'Preparando sua foto…' : photoBroken ? 'Trocar foto indisponível' : 'Enviar foto do produto'}</strong>
+              <span>{brandContext ? 'Selecione a foto em Minha marca' : 'JPG, PNG ou WebP · até 8 MB'}</span>
             </button>}
-            <details className="group border-b border-white/10">
-              <summary className="min-h-11 cursor-pointer py-3 text-sm text-white/75">Direção criativa (opcional)</summary>
-              <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input mb-3 w-full" rows={2} maxLength={900} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
+            </div>
+            <div className="commercial-direction">
+              <h3>Direção criativa</h3>
+              <div className="commercial-direction-grid" role="radiogroup" aria-label="Direção criativa do comercial">
+                {COMMERCIAL_DIRECTIONS.map(item => <button key={item.id} type="button" role="radio" aria-checked={commercialDirection === item.id} tabIndex={commercialDirection === item.id ? 0 : -1}
+                  onKeyDown={event => {
+                    const keys = ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp'];
+                    if (!keys.includes(event.key)) return;
+                    event.preventDefault();
+                    const index = COMMERCIAL_DIRECTIONS.findIndex(direction => direction.id === item.id);
+                    const next = (index + (keys.indexOf(event.key) < 2 ? 1 : -1) + COMMERCIAL_DIRECTIONS.length) % COMMERCIAL_DIRECTIONS.length;
+                    setCommercialDirection(COMMERCIAL_DIRECTIONS[next].id);
+                    (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+                  }}
+                  className={`commercial-direction-card${commercialDirection === item.id ? ' is-selected' : ''}`} onClick={() => setCommercialDirection(item.id)}>
+                  <div className="commercial-direction-image"><img src={item.image} alt="" loading="lazy"/>{commercialDirection === item.id && <span><Check size={14}/></span>}</div>
+                  <strong>{item.label}</strong><small>{item.hint}</small>
+                </button>)}
+              </div>
+              <p className="commercial-direction-note">Referências de estilo. O vídeo usa a foto do seu produto.</p>
+            </div>
+            <details className="commercial-custom-direction">
+              <summary>Personalizar direção <span>opcional</span></summary>
+              <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={700} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
             </details>
-            <button type="button" className="vc-primary-cta !min-h-12 w-full justify-center" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
-            <p className="text-center text-xs text-white/65">Você revisa o roteiro antes de gerar. Vídeo: {INFLUENCER_VIDEO_CREDITS_COST} créditos.</p>
+            <div className="commercial-action">
+              <div><strong>Vídeo · {INFLUENCER_VIDEO_CREDITS_COST} créditos</strong><p>Revise o roteiro antes de autorizar a geração.</p></div>
+              <button type="button" className="vc-primary-cta" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
+            </div>
           </section> : <>
           {/* Obsidian Viewfinder Dropzone */}
           <div

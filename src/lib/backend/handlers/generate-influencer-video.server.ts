@@ -136,6 +136,10 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   if (campaignError) throw campaignError;
   if (!campaign) return json({ error: "Campanha não encontrada." }, 404);
   if (campaign.status !== "completed") return json({ error: "O roteiro precisa estar aprovado antes de gerar o vídeo." }, 400);
+  const review = (campaign.plan as { revisora?: { aprovado?: unknown } } | null)?.revisora;
+  if (!body['action'] && review?.aprovado !== true) return json({ error: 'Revise e ajuste o roteiro antes de gerar o vídeo. Nenhum crédito de vídeo foi utilizado.', noCharge: true }, 400);
+  const approvedDuration = (campaign.brief as { durationSeconds?: unknown } | null)?.durationSeconds;
+  if (approvedDuration !== undefined && approvedDuration !== durationSeconds) return json({ error: 'A duração não corresponde ao roteiro aprovado.', noCharge: true }, 400);
 
   const { data: draft, error: draftError } = await admin
     .from("influencer_drafts")
@@ -216,7 +220,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   });
   if (startError) {
     if (startError.message.includes("active_video_generation")) {
-      return json({ error: "Você já tem um vídeo sendo gerado. Confira o status antes de iniciar outro." }, 409);
+      return json({ error: "Já existe uma geração pendente. Abra o vídeo anterior no histórico ou solicite suporte pelo pedido. Não pague novamente.", code: "ACTIVE_VIDEO_GENERATION", noCharge: true }, 409);
     }
     if (startError.message.includes("insufficient_video_credits")) {
       return json({ error: "Saldo de créditos insuficiente para gerar este vídeo." }, 402);
@@ -279,6 +283,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     const { data: savedOperation, error: saveOperationError } = await admin.from("video_generations")
       .update({ provider_operation: operation, updated_at: new Date().toISOString() })
       .eq("id", genRecord.id)
+      .eq("user_id", userId)
       .eq("status", "processing")
       .select("id")
       .maybeSingle();
@@ -298,6 +303,45 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   }
 }
 
+// Recover a provider job that was accepted but whose first database update failed.
+// The audit entry is written only by the server and scoped to the same owner/attempt.
+async function restoreProviderOperation(admin: Admin, userId: string, generationId: string): Promise<string | null> {
+  try {
+    const { data, error } = await admin.from('audit_logs')
+      .select('metadata').eq('user_id', userId).eq('event_type', 'billing_video_reconciliation')
+      .eq('metadata->>generationId', generationId).order('created_at', { ascending: false }).limit(10);
+    if (error || !data) return null;
+    const operations = [...new Set(data.map(row => (row.metadata as { providerOperation?: unknown } | null)?.providerOperation)
+      .filter((value): value is string => typeof value === 'string' && value.length > 0 && value.length <= 2048 && !/\s/.test(value)))];
+    if (operations.length !== 1) return null;
+    const operation = operations[0];
+    const { data: restored, error: restoreError } = await admin.from('video_generations')
+      .update({ provider_operation: operation, updated_at: new Date().toISOString() })
+      .eq('id', generationId).eq('user_id', userId).eq('status', 'processing').is('provider_operation', null)
+      .select('id').maybeSingle();
+    return !restoreError && restored ? operation : null;
+  } catch { return null; }
+}
+
+// Explicit owner action; this does not create a new video or alter credits.
+async function requestGenerationReview(admin: Admin, userId: string, gen: GenerationRow): Promise<Response> {
+  if (gen.status !== 'processing' && gen.status !== 'queued') return json({ error: 'Este pedido já foi finalizado. Consulte o histórico.' }, 409);
+  if (!Number.isFinite(Date.parse(gen.created_at)) || Date.now() - Date.parse(gen.created_at) < STALE_GENERATION_MS) {
+    return json({ error: 'O pedido ainda está no prazo de processamento. Consulte o status.' }, 409);
+  }
+  const subject = '[UGC] Revisão de geração ' + gen.id;
+  const { data: existing, error } = await admin.from('support_tickets').select('id')
+    .eq('user_id', userId).eq('subject', subject).limit(1).maybeSingle();
+  if (error) throw error;
+  if (existing?.id) return json({ ticketId: existing.id, message: 'Seu pedido de revisão já está registrado.' });
+  const { data: ticket, error: ticketError } = await admin.from('support_tickets').insert({
+    user_id: userId, subject, message: 'O vídeo permanece sem confirmação. Verificar a entrega e o saldo do pedido ' + gen.id + ' antes de autorizar uma nova geração.',
+    priority: 'high', status: 'open',
+  }).select('id').single();
+  if (ticketError || !ticket) return json({ error: 'Não foi possível registrar a revisão. Tente novamente usando o mesmo pedido.' }, 503);
+  return json({ ticketId: ticket.id, message: 'Revisão solicitada. Acompanhe em Minha Conta > Suporte.' });
+}
+
 async function checkGeneration(admin: Admin, userId: string, body: Record<string, unknown>): Promise<Response> {
   const generationId = typeof body['generationId'] === "string" ? body['generationId'] : "";
   if (!UUID_PATTERN.test(generationId)) return json({ error: "Geração inválida." }, 400);
@@ -311,18 +355,26 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
   if (genError) throw genError;
   if (!gen) return json({ error: "Geração não encontrada." }, 404);
 
+  if (body['action'] === 'request-review') return requestGenerationReview(admin, userId, gen as GenerationRow);
+
   if (gen.status === "completed" && gen.video_url) {
     return json(await withSignedUrl(admin, gen as GenerationRow));
   }
   if (gen.status !== "processing") {
+    if (gen.status === "queued") return json({ generationId, status: "queued", reviewRequired: Date.now() - Date.parse(gen.created_at) >= STALE_GENERATION_MS, message: "Pedido na fila de geração." });
     return json({ generationId, status: gen.status, error: gen.error_message ?? "Não foi possível gerar o vídeo." });
   }
 
   const ageMs = Date.now() - new Date(gen.created_at).getTime();
-  if (ageMs > STALE_GENERATION_MS && !gen.provider_operation) {
-    return json({generationId,status:"processing",message:"Geração em conciliação. Não gere novamente até confirmar seu saldo."});
+  if (!gen.provider_operation) {
+    const recovered = await restoreProviderOperation(admin, userId, generationId);
+    if (recovered) gen.provider_operation = recovered;
   }
-  if (!gen.provider_operation) return json({ generationId, status: "processing", message: "Aguardando confirmação do motor de vídeo. Não gere novamente por enquanto." });
+  if (!gen.provider_operation) {
+    const reviewRequired = ageMs >= STALE_GENERATION_MS;
+    return json({ generationId, status: "processing", reviewRequired,
+      message: reviewRequired ? "O motor ainda não confirmou o pedido. Solicite uma revisão sem gerar ou pagar novamente." : "Aguardando confirmação do motor de vídeo." });
+  }
 
   let bytes: Uint8Array;
   if (gen.provider_operation.startsWith("gveo:")) {
@@ -405,6 +457,11 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
       return json({ generationId, status: "processing", message });
     }
   }
+  // Do not mark a provider response containing HTML/JSON/empty bytes as a delivered MP4.
+  if (bytes.length < 16 || String.fromCharCode(...bytes.subarray(4, 8)) !== 'ftyp') {
+    return json({ generationId, status: 'processing', reviewRequired: ageMs >= STALE_GENERATION_MS,
+      message: 'O arquivo retornado não é um MP4 válido. A entrega precisa ser confirmada.' });
+  }
   const path = `${userId}/${gen.id}.mp4`;
   const { error: uploadError } = await admin.storage
     .from(VIDEO_BUCKET)
@@ -417,6 +474,7 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
     .from("video_generations")
     .update({ status: "completed", video_url: path, error_message: null, updated_at: new Date().toISOString() })
     .eq("id", gen.id)
+    .eq("user_id", userId)
     .eq("status", "processing")
     .select("id");
   if (!completed || completed.length === 0) {
@@ -431,6 +489,9 @@ async function checkGeneration(admin: Admin, userId: string, body: Record<string
 async function withSignedUrl(admin: Admin, gen: GenerationRow) {
   if (gen.status !== "completed" || !gen.video_url) {
     return { generationId: gen.id, status: gen.status, error: gen.error_message ?? undefined };
+  }
+  if (!gen.video_url.startsWith(`${gen.user_id}/`) || gen.video_url.split('/').some(segment => !segment || segment === '.' || segment === '..' || !/^[a-zA-Z0-9._-]+$/.test(segment))) {
+    throw new Error('Referência de vídeo inválida.');
   }
   const { data, error } = await admin.storage.from(VIDEO_BUCKET).createSignedUrl(gen.video_url, SIGNED_URL_SECONDS);
   if (error || !data?.signedUrl) throw new Error("Não foi possível preparar o vídeo para exibição.");
@@ -455,7 +516,8 @@ export async function handler(req: Request): Promise<Response> {
     const body = (await req.json().catch(() => null)) as Record<string, unknown> | null;
     const admin = createServiceClient();
 
-    if (body?.['action'] === "status") return await checkGeneration(admin, user.id, body);
+    if (body?.['action'] === "status" || body?.['action'] === "request-review") return await checkGeneration(admin, user.id, body);
+    if (body?.['action'] && !['validate-reference', 'repair-product-reference'].includes(String(body['action']))) return json({error:'Ação inválida.'},400);
     return await startGeneration(admin, user.id, body ?? {}, authorization);
   } catch (err) {
     console.error("generate-influencer-video failed", err);
