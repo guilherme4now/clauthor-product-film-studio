@@ -8,7 +8,7 @@ describe('Persistent brand solutions navigation', () => {
   it('exposes all enabled primary solutions, with honest persisted states even in posts', () => {
     render(<BrandToolNavigation {...props} />);
     const primary=within(screen.getByRole('group',{name:'Ferramentas da marca'}));
-    expect(primary.getAllByRole('button')).toHaveLength(5);
+    expect(primary.getAllByRole('button')).toHaveLength(6);
     expect(primary.getByRole('button',{name:'15 postagens',pressed:true})).toBeInTheDocument();
     expect(primary.getByRole('button',{name:'Logo, Logo enviado'})).toBeInTheDocument();
     expect(primary.getByRole('button',{name:'Mockups, 3 salvos'})).toBeInTheDocument();

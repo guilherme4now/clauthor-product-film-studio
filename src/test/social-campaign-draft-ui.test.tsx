@@ -273,6 +273,7 @@ describe('Proteção contra consumo e perda de postagens', () => {
     expect(JSON.stringify(saved)).not.toContain(shared);
     expect(JSON.stringify(saved)).not.toContain(individual);
 
+    fireEvent.click(screen.getByText('Exportar planejamento'));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar CSV' }));
     fireEvent.click(screen.getByRole('button', { name: 'Exportar JSON' }));
     expect(mocks.download).toHaveBeenCalledTimes(2);

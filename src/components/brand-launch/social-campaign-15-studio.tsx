@@ -812,11 +812,14 @@ function SocialCampaign15StudioSession({
             >
               <Calendar size={12} /> Calendário Editorial
             </button>
-            <button type="button" className={btnPrimary} disabled={!canDownloadCampaign || downloadingCampaign || batchRunning || Boolean(busyId)}
+            <button type="button" className={btnGhost} disabled={!canDownloadCampaign || downloadingCampaign || batchRunning || Boolean(busyId)}
               onClick={() => void downloadCampaign()}>
               {downloadingCampaign ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
               {downloadingCampaign ? 'Preparando ZIP…' : 'Baixar 15 artes (ZIP)'}
             </button>
+            <details className="self-center">
+              <summary className="min-h-11 cursor-pointer rounded-lg border border-white/15 px-3 py-2.5 text-xs font-medium text-white/80">Exportar planejamento</summary>
+              <div className="mt-1 flex flex-wrap gap-1.5">
             <button
               type="button"
               className={btnGhost}
@@ -861,6 +864,8 @@ function SocialCampaign15StudioSession({
             >
               <FileJson size={12} /> Exportar JSON
             </button>
+              </div>
+            </details>
           </div>
         </div>
 

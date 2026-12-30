@@ -121,6 +121,8 @@ export function KnowledgeLibraryPanel({
   const uploadLock = useRef(false);
 
   const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const hasLoaded = useRef(false);
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<{ type: 'success' | 'error'; text: string } | null>(null);
 
@@ -212,7 +214,7 @@ export function KnowledgeLibraryPanel({
   const [showRagHistory, setShowRagHistory] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
-    setLoading(true);
+    if (!hasLoaded.current) setLoading(true);
     try {
       const ws = await fetchWorkspace();
       setCategories(ws.categories);
@@ -222,8 +224,10 @@ export function KnowledgeLibraryPanel({
       setHistory(ws.history);
       setMostUsed(ws.mostUsed);
       setSignedUrls(ws.signedUrls);
+      hasLoaded.current = true;
+      setLoadFailed(false);
     } catch {
-      setNotice({ type: 'error', text: 'Não foi possível carregar sua Biblioteca agora.' });
+      setLoadFailed(true);
     } finally {
       setLoading(false);
     }
@@ -363,6 +367,22 @@ export function KnowledgeLibraryPanel({
 
   const paginatedItems = filteredItems.slice(0, visibleCount);
   const hasMore = filteredItems.length > visibleCount;
+
+  const clearFilters = () => {
+    setSearchQuery('');
+    setSelectedCategory('all');
+    setStatusFilter('all');
+  };
+  const hasFilters = Boolean(searchQuery.trim()) || selectedCategory !== 'all' || statusFilter !== 'all';
+  const openAdd = () => {
+    resetProductForm();
+    resetBrandForm();
+    setAddKind(tab === 'products' ? 'product' : tab === 'brands' ? 'brand' : 'upload');
+    setAddCategory(tab === 'references' ? 'videos_referencias' : 'documentos_internos');
+    setAddAdvancedOpen(false);
+    setNotice(null);
+    setAddOpen(true);
+  };
 
   const openDetails = (item: UnifiedListItem) => {
     setDetailItem(item);
@@ -761,6 +781,17 @@ export function KnowledgeLibraryPanel({
     );
   }
 
+  if (loadFailed && !hasLoaded.current) return (
+    <div className="kbm-shell">
+      <div className="kbm-empty" role="alert">
+        <BookOpen size={24} />
+        <strong>Não foi possível carregar sua Biblioteca</strong>
+        <p>A falha de acesso não significa que seus arquivos foram apagados. Tente novamente.</p>
+        <button type="button" className="kbm-btn-primary" onClick={() => void loadWorkspace()}>Tentar novamente</button>
+      </div>
+    </div>
+  );
+
   return (
     <div className="kbm-shell">
       {/* Minimalist Top Bar: Title + Search + Single Primary CTA */}
@@ -788,21 +819,14 @@ export function KnowledgeLibraryPanel({
           <button
             type="button"
             className="kbm-btn-primary"
-            onClick={() => {
-              resetProductForm();
-              resetBrandForm();
-              setAddKind(tab === 'products' ? 'product' : tab === 'brands' ? 'brand' : 'upload');
-              setAddCategory(tab === 'references' ? 'videos_referencias' : 'documentos_internos');
-              setAddAdvancedOpen(false);
-              setNotice(null);
-              setAddOpen(true);
-            }}
+            onClick={openAdd}
           >
             <Plus size={15} /> Adicionar conhecimento
           </button>
         </div>
       </header>
 
+      {loadFailed && <div className="adv-notice is-error" role="alert"><span>Não foi possível atualizar a Biblioteca. Os dados exibidos podem estar desatualizados.</span><button type="button" className="kbm-ghost-btn" onClick={() => void loadWorkspace()}>Atualizar</button></div>}
       {notice && !addOpen && (
         <div className={`adv-notice is-${notice.type}`} role={notice.type === 'error' ? 'alert' : 'status'}>
           <span>{notice.text}</span>
@@ -832,6 +856,7 @@ export function KnowledgeLibraryPanel({
               onClick={() => {
                 setTab(item.id);
                 setSelectedCategory('all');
+                setStatusFilter('all');
               }}
             >
               {item.label}
@@ -1049,8 +1074,9 @@ export function KnowledgeLibraryPanel({
           {paginatedItems.length === 0 ? (
             <div className="kbm-empty">
               <BookOpen size={22} strokeWidth={1.5} />
-              <strong>Nenhum item nesta visualização</strong>
-              <p>Adicione produtos, marcas, documentos ou referências para o ClauThor consultar automaticamente.</p>
+              <strong>{hasFilters ? 'Nenhum resultado encontrado' : 'Nada cadastrado nesta seção'}</strong>
+              <p>{hasFilters ? 'Tente outro termo ou limpe os filtros.' : 'Adicione conteúdo para o Clauthor consultar nas próximas criações.'}</p>
+              <button type="button" className="kbm-btn-primary" onClick={hasFilters ? clearFilters : openAdd}>{hasFilters ? 'Limpar filtros' : 'Adicionar primeiro item'}</button>
             </div>
           ) : (
             <div className="kbm-compact-list" role="list">
@@ -1062,10 +1088,10 @@ export function KnowledgeLibraryPanel({
                   onClick={() => openDetails(item)}
                 >
                   {renderIcon(item)}
-                  <div className="kbm-row-main">
+                  <button type="button" className="kbm-row-main kbm-row-detail" onClick={e => { e.stopPropagation(); openDetails(item); }} aria-label={`Ver detalhes de ${item.name}`}>
                     <strong>{item.name}</strong>
                     <span>{item.typeLabel}</span>
-                  </div>
+                  </button>
                   <span className="kbm-row-date">{formatShortDate(item.updatedAt)}</span>
                   <span className={`kbm-row-status is-${item.statusTone}`}>{item.statusLabel}</span>
                   <div
@@ -1338,11 +1364,11 @@ export function KnowledgeLibraryPanel({
 
       {/* ──────────────── ON-DEMAND ADD KNOWLEDGE MODAL ──────────────── */}
       {addOpen && (
-        <div className="kbm-overlay" role="dialog" aria-modal="true" aria-label="Adicionar conhecimento" onClick={() => setAddOpen(false)}>
+        <div className="kbm-overlay" role="dialog" aria-modal="true" aria-label="Adicionar conhecimento" onClick={() => { if (!busy) setAddOpen(false); }}>
           <div className="kbm-modal" onClick={(e) => e.stopPropagation()}>
             <div className="kbm-drawer-head">
               <h3>{editingProductId ? 'Editar produto' : editingBrandId ? 'Editar marca' : 'Adicionar conhecimento'}</h3>
-              <button type="button" className="kbm-icon-action" aria-label="Fechar" onClick={() => setAddOpen(false)}>
+              <button type="button" className="kbm-icon-action" aria-label="Fechar" disabled={busy} onClick={() => setAddOpen(false)}>
                 <X size={16} />
               </button>
             </div>
@@ -1453,7 +1479,7 @@ export function KnowledgeLibraryPanel({
 
                 {addKind !== 'upload' && (
                   <div className="kbm-drawer-foot">
-                    <button type="button" className="kbm-ghost-btn" onClick={() => setAddOpen(false)}>Cancelar</button>
+                    <button type="button" className="kbm-ghost-btn" disabled={busy} onClick={() => setAddOpen(false)}>Cancelar</button>
                     <button type="button" className="kbm-btn-primary" disabled={busy} onClick={() => void handleUrlOrTextIngest()}>
                       {busy ? 'Salvando…' : 'Salvar na Biblioteca'}
                     </button>
@@ -1551,7 +1577,7 @@ export function KnowledgeLibraryPanel({
                 )}
 
                 <div className="kbm-drawer-foot">
-                  <button type="button" className="kbm-ghost-btn" onClick={() => setAddOpen(false)}>Cancelar</button>
+                  <button type="button" className="kbm-ghost-btn" disabled={busy} onClick={() => setAddOpen(false)}>Cancelar</button>
                   <button type="button" className="kbm-btn-primary" disabled={busy} onClick={() => void handleSaveProduct()}>
                     {busy ? 'Salvando…' : 'Salvar produto'}
                   </button>
@@ -1629,7 +1655,7 @@ export function KnowledgeLibraryPanel({
                 )}
 
                 <div className="kbm-drawer-foot">
-                  <button type="button" className="kbm-ghost-btn" onClick={() => setAddOpen(false)}>Cancelar</button>
+                  <button type="button" className="kbm-ghost-btn" disabled={busy} onClick={() => setAddOpen(false)}>Cancelar</button>
                   <button type="button" className="kbm-btn-primary" disabled={busy} onClick={() => void handleSaveBrand()}>
                     {busy ? 'Salvando…' : 'Salvar marca'}
                   </button>

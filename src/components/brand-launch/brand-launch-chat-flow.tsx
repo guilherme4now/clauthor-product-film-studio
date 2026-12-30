@@ -58,7 +58,7 @@ import {
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
 import { MOCKUP_KINDS, type BrandMockup } from '@/lib/brand-launch/mockups';
 import { BrandToolReferenceGallery } from './brand-tool-reference-gallery';
-import { BRAND_MOCKUP_BOARDS, type BrandMockupBoardId } from '@/lib/brand-launch/mockup-boards';
+import { BRAND_MOCKUP_BOARDS, pendingBrandMockupBoards, type BrandMockupBoardId } from '@/lib/brand-launch/mockup-boards';
 import type { InpiDatasetStatus, NameTrademarkReport } from '@/lib/brand-launch/trademark-search';
 import type { VisualIdentity } from '@/lib/brand-launch/visual-identity';
 import {
@@ -2517,33 +2517,31 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         }}>Preparar marca</button>
                       </div>
                     )}
-                    {studioCategory === 'mockups' && data.brandDna && <BrandToolReferenceGallery tool="mockups" customOnly />}
+                    {studioCategory === 'mockups' && data.brandDna && <details className="rounded-xl border border-white/15 px-3"><summary className="min-h-11 cursor-pointer py-3 text-sm font-medium">Ver acervo de mockups</summary><div className="pb-3"><BrandToolReferenceGallery tool="mockups" customOnly /></div></details>}
                     {studioCategory === 'mockups' && data.brandDna && (
                       <div className="space-y-4 rounded-[24px] bg-white/[0.03] p-5 ring-1 ring-white/[0.08]">
                         <div className="flex flex-wrap items-center justify-between gap-3">
                           <div>
                             <p className="text-[11px] font-medium tracking-wide text-white/45">
-                              9 Pranchas de Estúdio · Substituição Automática pela Sua Marca
+                              Pranchas de mockups
                             </p>
                             <h3 className="text-[15px] font-semibold tracking-[-0.015em] text-white">
                               Mockups da Marca {data.brandDna?.name || approved.name} ({BRAND_MOCKUP_BOARDS.length} pranchas)
                             </h3>
                             <p className="mt-0.5 text-[11px] text-white/55">
-                              Clique em qualquer prancha abaixo (ou aplique nas 9 de uma vez) para substituir a marca de exemplo pela logo, nome, slogan e cores de{' '}
+                              Escolha uma referência ou personalize as pranchas pendentes com a identidade de{' '}
                               <strong className="text-white/85">{data.brandDna?.name || approved.name}</strong>.
                             </p>
                           </div>
                           <div className="flex flex-wrap items-center gap-2">
                             <button
                               type="button"
-                              disabled={busyLabel !== null || applyingBoardId !== null || boardBatchProgress !== null}
+                              disabled={busyLabel !== null || applyingBoardId !== null || boardBatchProgress !== null || pendingBrandMockupBoards(data.mockups).length === 0}
                               onClick={async () => {
                                 if (!runId) return;
                                 const brandLabel = data.brandDna?.name || approved.name;
-                                const pendingBoards = BRAND_MOCKUP_BOARDS.filter(
-                                  (b) => !data.mockups.some((m) => m.boardId === b.id && m.aiImageUrl),
-                                );
-                                const queue = pendingBoards.length > 0 ? pendingBoards : [...BRAND_MOCKUP_BOARDS];
+                                const queue = pendingBrandMockupBoards(data.mockups);
+                                if (queue.length === 0) return;
                                 setError('');
                                 setBoardBatchProgress({ done: 0, total: queue.length });
                                 let appliedCount = 0;
@@ -2579,7 +2577,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                   setBoardBatchProgress(null);
                                 }
                               }}
-                              className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11px] font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                              className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                             >
                               {boardBatchProgress ? (
                                 <>
@@ -2589,7 +2587,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                               ) : (
                                 <>
                                   <Wand2 size={11} />
-                                  Aplicar {data.brandDna?.name || approved.name} nas 9 pranchas
+                                  {pendingBrandMockupBoards(data.mockups).length === 0 ? "Todas as pranchas prontas" : `Criar ${pendingBrandMockupBoards(data.mockups).length} pranchas pendentes`}
                                 </>
                               )}
                             </button>
@@ -2671,7 +2669,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                   <div className="flex flex-wrap gap-1.5">
                                     <button
                                       type="button"
-                                      disabled={isApplying || boardBatchProgress !== null || busyLabel !== null}
+                                      disabled={applyingBoardId !== null || boardBatchProgress !== null || busyLabel !== null}
                                       onClick={async () => {
                                         if (!runId) return;
                                         setError('');
@@ -3087,7 +3085,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           setBusyLabel(null);
                         }
                       }}
-                      className="inline-flex items-center gap-1.5 rounded-full bg-white px-5 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
+                      className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-white px-5 py-2 text-sm font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                     >
                       <Sparkles size={13} />
                       Montar site agora
@@ -3096,6 +3094,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 )}
 
                 {studioCategory === 'website' && (
+                  <details open={!data.website} className="rounded-xl border border-white/15 px-3">
+                    <summary className="min-h-11 cursor-pointer py-3 text-sm font-semibold">{data.website ? 'Trocar modelo do site' : 'Escolher um modelo de site'}</summary>
                   <Suspense fallback={<BrandToolLoading />}>
                     <BrandSegmentTemplatesSection
                     brandName={data.brandDna?.name || approved.name}
@@ -3140,6 +3140,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     }}
                   />
                   </Suspense>
+                  </details>
                 )}
 
                 {studioCategory === 'website' && data.website && (
