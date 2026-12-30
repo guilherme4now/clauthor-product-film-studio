@@ -75,6 +75,13 @@ function readFileDataUrl(file: File): Promise<string> {
   });
 }
 
+function commercialVideoError(message: string): string {
+  if (/does not support system instructions|unable to submit request because/i.test(message)) {
+    return 'O motor de vídeo recusou a solicitação. Nenhum vídeo foi gerado. Seu roteiro continua salvo; confira o saldo antes de tentar novamente.';
+  }
+  return message;
+}
+
 function formatShortDate(iso?: string | null): string {
   if (!iso) return '';
   const d = new Date(iso);
@@ -690,10 +697,10 @@ export function AdVideoStudio({
         <RecentCommercial project={latestCommercial} onResume={() => openSavedCommercial(latestCommercial)} />}
 
       {/* Quiet inline error */}
-      {errorText && (
+      {errorText && !(stage === 'storyboard' && activeProject?.videoJob.status === 'failed' && errorText === activeProject.videoJob.errorMessage) && (
         <div className="vc-alert" role="alert">
           <AlertTriangle size={14} />
-          <span>{errorText}</span>
+          <span>{commercialVideoError(errorText)}</span>
           <button type="button" onClick={() => setErrorText('')} aria-label="Fechar aviso">
             <X size={12} />
           </button>
@@ -1122,13 +1129,13 @@ export function AdVideoStudio({
                   </button>
                 </div>
               ) : (
-                <div className="vc-theater-error">
+                <div className="vc-theater-error" role="alert">
                   <AlertTriangle size={16} />
-                  <span>{activeProject.videoJob.errorMessage || 'Não foi possível concluir a renderização.'}</span>
+                  <span>{commercialVideoError(activeProject.videoJob.errorMessage || 'Não foi possível concluir a renderização.')}</span>
                 </div>
               )}
 
-              {activeProject.videoJob.voiceoverAudioDataUrl && (
+              {!simpleCommercial && hasCompletedVideo && activeProject.videoJob.voiceoverAudioDataUrl && (
                 <div className="vc-audio-bar">
                   <Volume2 size={13} />
                   <span>Locução separada</span>
@@ -1151,7 +1158,7 @@ export function AdVideoStudio({
                 <div className="vc-meta-row">
                   <span>{getAdFormatSpec(editBriefing.formatId).aspectRatio}</span>
                   <span>·</span>
-                  <span>{editBriefing.durationSeconds}s</span>
+                  <span>{simpleCommercial ? 8 : editBriefing.durationSeconds}s</span>
                   <span>·</span>
                   <span>{editBriefing.visualStyle}</span>
                 </div>
@@ -1167,7 +1174,7 @@ export function AdVideoStudio({
                   onClick={() => void handleApproveAndRender()}
                 >
                   <Play size={13} fill="currentColor" />
-                  <span>{hasCompletedVideo ? 'Renderizar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
+                  <span>{hasCompletedVideo ? 'Renderizar novamente' : activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
                 </button>
               )}
               <button

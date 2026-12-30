@@ -20,6 +20,8 @@ export interface OmniVideoSubmitParams {
   preferHighRes?: boolean;
   /** Paid influencer videos must preserve the approved duration and avoid ambiguous resubmission. */
   exactDuration?: boolean;
+  /** Product commercials prioritize the native Veo duration contract. */
+  preferVeo?: boolean;
 }
 
 export interface OmniVideoSubmitResult {
@@ -50,9 +52,10 @@ export function getPrimaryOmniVideoModel(): string {
 }
 
 function buildOmniInput(params: OmniVideoSubmitParams): OmniVideoInput {
-  const cleanPrompt = params.negativePrompt
-    ? `${params.prompt}\n\nAvoid: ${params.negativePrompt}`
-    : params.prompt;
+  // The Omni video endpoint rejects system_instruction. Keep the same creative
+  // direction as text in the actual user input instead.
+  const direction = params.systemInstruction || DEFAULT_OMNI_SYSTEM_INSTRUCTION;
+  const cleanPrompt = [direction, params.prompt, params.negativePrompt ? `Avoid: ${params.negativePrompt}` : ''].filter(Boolean).join("\n\n");
 
   if (params.imageBase64) {
     return [
@@ -95,12 +98,11 @@ export async function submitOmniFirstVideo(
   let lastError: unknown = null;
 
   // 1. Primary: Omni Flash (1080p -> 720p)
-  for (const resolution of resOrder) {
+  for (const resolution of params.preferVeo ? [] : resOrder) {
     try {
       const job = await generateVideo({
         model: omniModel as "google/gemini-omni-1.1-flash",
         input: omniInput,
-        system_instruction: params.systemInstruction || DEFAULT_OMNI_SYSTEM_INSTRUCTION,
         response_format: {
           type: "video",
           aspect_ratio: params.aspectRatio,
@@ -160,7 +162,7 @@ export async function submitOmniFirstVideo(
               { image: params.characterReference, referenceType: "asset" },
             ],
           }],
-          parameters: { aspectRatio: params.aspectRatio, durationSeconds: 8, resolution, sampleCount: 1,
+          parameters: { aspectRatio: params.aspectRatio, durationSeconds: 8, resolution, sampleCount: 1, generateAudio: true,
             ...(params.negativePrompt ? {negativePrompt:params.negativePrompt} : {}) },
         });
         if (job?.id) return { jobId:job.id, model:"google/veo-3.1-fast", resolution };
@@ -173,14 +175,19 @@ export async function submitOmniFirstVideo(
     }
     throw lastError ?? new Error("Nenhum motor compatível com as duas referências respondeu.");
   }
-  if (params.exactDuration && durationSec === 8) {
-    for (const resolution of resOrder) {
+  if (params.exactDuration && (durationSec === 4 || durationSec === 6 || durationSec === 8)) {
+    const exactResOrder = durationSec === 8 ? resOrder : ["720p" as const];
+    for (const resolution of exactResOrder) {
       try {
         const job = await generateVideo({
           model: "google/veo-3.1-fast",
           instances: [inlineImage ? { prompt: params.prompt, image: inlineImage } : { prompt: params.prompt }],
-          parameters: { aspectRatio: params.aspectRatio, durationSeconds: 8, resolution, sampleCount: 1,
+          parameters: {
+            ...(resolution === "1080p" ? { resolution: "1080p" as const, durationSeconds: 8 as const }
+              : { resolution: "720p" as const, durationSeconds: durationSec }),
+            aspectRatio: params.aspectRatio, sampleCount: 1, generateAudio: true,
             ...(params.negativePrompt ? {negativePrompt: params.negativePrompt} : {}) },
+
         });
         if (job?.id) return {jobId: job.id, model: "google/veo-3.1-fast", resolution};
         throw new Error("O motor não confirmou o identificador do vídeo.");
@@ -190,7 +197,7 @@ export async function submitOmniFirstVideo(
         lastError = err;
       }
     }
-    throw lastError ?? new Error("Nenhum motor compatível com 8 segundos respondeu.");
+    throw lastError ?? new Error(`Nenhum motor compatível com ${durationSec} segundos respondeu.`);
   }
   for (const attempt of veoAttempts) {
     try {

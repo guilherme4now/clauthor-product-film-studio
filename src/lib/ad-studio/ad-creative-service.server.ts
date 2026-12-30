@@ -712,7 +712,8 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       };
     }
 
-    const formatSpec = getAdFormatSpec((project.brandProjectId || project.quickCommercial) ? 'reels' : project.briefing.formatId);
+    const productCommercial = Boolean(project.brandProjectId || project.quickCommercial);
+    const formatSpec = getAdFormatSpec(productCommercial ? 'reels' : project.briefing.formatId);
     const prompt = [
       (project.brandProjectId || project.quickCommercial)
         ? 'Original 8-second vertical premium product commercial, no imitation of other brands or copyrighted advertisements or music. Photoreal macro hook with a recognizable product category in the first 2 seconds, motivated reveal, mobile-readable exposure, and a stable well-lit hero shot for at least the final 2 seconds. Visual story must be understandable without sound. Authentic synchronized foley and balanced cinematic sound. No invented product benefits, price, labels, or logos. ' + (options?.generateVoiceover ? `Natural professional Brazilian Portuguese narration, exactly this short approved line: ${JSON.stringify(project.briefing.voiceover.slice(0, 140))}.` : 'No narration or spoken dialogue.')
@@ -775,9 +776,10 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       creditsCharged = creditsRequired;
     }
 
-    // Optional real TTS voiceover synthesis (runs AFTER credits are secured)
-    let voiceoverAudioDataUrl = project.videoJob.voiceoverAudioDataUrl ?? null;
-    if (options?.generateVoiceover && project.briefing.voiceover.trim()) {
+    // Product commercials get speech and foley from the native video engine.
+    // A separate TTS clip is not a rendered video and must not be shown as one.
+    let voiceoverAudioDataUrl: string | null = productCommercial ? null : project.videoJob.voiceoverAudioDataUrl ?? null;
+    if (!productCommercial && options?.generateVoiceover && project.briefing.voiceover.trim()) {
       const tts = await speechProvider.synthesize({ text: project.briefing.voiceover });
       if (tts.ok) voiceoverAudioDataUrl = tts.audioDataUrl;
     }
@@ -788,6 +790,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       durationSeconds: veoDuration,
       productImage,
       negativePrompt: INFLUENCER_VIDEO_NEGATIVE_PROMPT,
+      preferVeo: productCommercial,
     });
 
     const now = nowIso();

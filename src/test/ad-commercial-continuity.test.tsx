@@ -29,6 +29,17 @@ describe('Commercial continuation',()=>{
     expect(mocks.generate.mock.calls[0][0].data.prompt).toContain('Luz dourada');
     expect(mocks.approve).not.toHaveBeenCalled();
   });
+  it('does not expose the discarded three-second audio or raw gateway error on a failed commercial',async()=>{
+    const failed={...a,videoJob:{status:'failed' as const,voiceoverAudioDataUrl:'data:audio/wav;base64,QA',errorMessage:'Unable to submit request because This model does not support system instructions. https://docs.example.test'}};
+    mocks.workspace.mockResolvedValue({presets:[],projects:[failed],products:[],brands:[],signedMediaUrls:{}});
+    const {container}=render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Retomar'}));
+    expect(screen.getByRole('alert')).toHaveTextContent('Nenhum vídeo foi gerado');
+    expect(screen.queryByText(/system instructions/)).not.toBeInTheDocument();
+    expect(container.querySelector('audio')).toBeNull();
+    expect(screen.getByRole('button',{name:/Tentar gerar novamente/})).toBeInTheDocument();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
   it('offers the latest saved commercial of the selected brand, without invoking generation',async()=>{
     render(<AdVideoStudio brandContext={context}/>);
     const section=await screen.findByRole('region',{name:'Retomar último vídeo publicitário'});

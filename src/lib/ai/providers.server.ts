@@ -6,7 +6,6 @@ import {
   generateChatCompletion,
   generateEmbeddings,
   generateSpeech,
-  generateVideo,
   getVideo,
   transcribeAudio,
   type VeoInlineMedia,
@@ -66,6 +65,7 @@ export type VideoGenerationRequest = {
   durationSeconds: 4 | 6 | 8;
   productImage?: VeoInlineMedia | null;
   negativePrompt?: string;
+  preferVeo?: boolean;
 };
 
 export type VideoJobStatusResult =
@@ -413,8 +413,6 @@ export const embeddingProvider: EmbeddingProvider = {
   },
 };
 
-const FALLBACK_VIDEO_MODEL = 'google/veo-3.1-lite';
-
 export const videoGenerationProvider: VideoGenerationProvider = {
   async startVideo(request) {
     if (!process.env.LOVABLE_API_KEY?.trim()) {
@@ -428,42 +426,6 @@ export const videoGenerationProvider: VideoGenerationProvider = {
 
     const baseNegative = request.negativePrompt || INFLUENCER_VIDEO_NEGATIVE_PROMPT;
 
-    // 1080p on Veo 3.1 strictly requires 8s; 720p works reliably across all durations & aspect ratios.
-    const primaryResolution: '720p' | '1080p' = request.durationSeconds === 8 ? '1080p' : '720p';
-
-    const attempts: Array<{
-      model: typeof VIDEO_MODEL | typeof FALLBACK_VIDEO_MODEL;
-      resolution: '720p' | '1080p';
-      durationSeconds: 4 | 6 | 8;
-      enhancePrompt?: boolean;
-      generateAudio?: boolean;
-      includeImage: boolean;
-    }> = [
-      {
-        model: VIDEO_MODEL,
-        resolution: primaryResolution,
-        durationSeconds: request.durationSeconds,
-        enhancePrompt: true,
-        generateAudio: true,
-        includeImage: Boolean(request.productImage),
-      },
-      {
-        model: VIDEO_MODEL,
-        resolution: '720p',
-        durationSeconds: 8,
-        generateAudio: true,
-        includeImage: Boolean(request.productImage),
-      },
-      {
-        model: FALLBACK_VIDEO_MODEL,
-        resolution: '720p',
-        durationSeconds: 8,
-        generateAudio: true,
-        includeImage: Boolean(request.productImage),
-      },
-    ];
-
-    let lastError: unknown = null;
     try {
       const { submitOmniFirstVideo } = await import('@/lib/ai/omni-video.server');
       const submitted = await submitOmniFirstVideo({
@@ -474,11 +436,13 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         imageMimeType: request.productImage?.mimeType ?? 'image/jpeg',
         negativePrompt: baseNegative,
         preferHighRes: true,
+        exactDuration: true,
+        preferVeo: request.preferVeo,
       });
       return {
         ok: true,
         jobId: submitted.jobId,
-        provider: 'Clauthor Omni Cinema Engine',
+        provider: submitted.model.includes('veo') ? 'Clauthor Veo Cinema Engine' : 'Clauthor Omni Cinema Engine',
         model: submitted.model,
       };
     } catch (error) {
@@ -500,13 +464,12 @@ export const videoGenerationProvider: VideoGenerationProvider = {
           error: formatGatewayError(error, 'Créditos de vídeo'),
         };
       }
-      lastError = error;
     }
 
     return {
       ok: false,
       code: 'provider_error',
-      error: formatGatewayError(lastError, 'Não foi possível iniciar a renderização de vídeo'),
+      error: 'Não foi possível confirmar o início do vídeo. Seu roteiro continua salvo; confira o histórico e o saldo antes de tentar novamente.',
     };
   },
 

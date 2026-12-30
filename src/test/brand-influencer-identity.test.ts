@@ -71,6 +71,13 @@ describe('Vídeo da influencer oficial',()=>{
       {type:'image',data:'PRODUCT',mime_type:'image/png'},{type:'image',data:'FACE',mime_type:'image/jpeg'},
     ]),response_format:expect.objectContaining({duration:'8s'})}));
   });
+  it('keeps the director instruction in input instead of unsupported system_instruction',async()=>{
+    mocks.generate.mockResolvedValue({id:'job-1'});
+    await submitOmniFirstVideo({...params,systemInstruction:'Preserve product label'});
+    const sent=mocks.generate.mock.calls[0][0];
+    expect(sent).not.toHaveProperty('system_instruction');
+    expect(sent.input).toEqual(expect.arrayContaining([expect.objectContaining({type:'text',text:expect.stringContaining('Preserve product label')})]));
+  });
   it('falls back only to an eight-second request that still carries both asset references',async()=>{
     mocks.generate.mockRejectedValueOnce(new RequestRejectedError('invalid Omni parameters',{httpStatus:400}))
       .mockRejectedValueOnce(new RequestRejectedError('invalid Omni parameters',{httpStatus:400}))
@@ -111,6 +118,29 @@ describe('Paid eight-second influencer video', () => {
   it('recovers a job id supplied by the gateway instead of generating another clip', async () => {
     mocks.generate.mockRejectedValueOnce(new RequestRejectedError('check status', {ids:{jobId:'accepted-job'}}));
     expect(await submitOmniFirstVideo(config)).toMatchObject({jobId:'accepted-job'});
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('Native commercial render',()=>{
+  beforeEach(()=>mocks.generate.mockReset());
+  const params={prompt:'Professional commercial',aspectRatio:'9:16' as const,durationSeconds:8,imageBase64:'PRODUCT',imageMimeType:'image/png',exactDuration:true,preferVeo:true};
+  it('starts the native Veo model with eight seconds, the product photo and native sound; fallback keeps all of them',async()=>{
+    mocks.generate.mockRejectedValueOnce(new RequestRejectedError('resolution unavailable',{httpStatus:400})).mockResolvedValueOnce({id:'veo-8s'});
+    expect(await submitOmniFirstVideo(params)).toMatchObject({jobId:'veo-8s',model:'google/veo-3.1-fast',resolution:'720p'});
+    expect(mocks.generate).toHaveBeenCalledTimes(2);
+    for(const [call] of mocks.generate.mock.calls){
+      expect(call).not.toHaveProperty('system_instruction');
+      expect(call).toMatchObject({model:'google/veo-3.1-fast',instances:[{image:{bytesBase64Encoded:'PRODUCT',mimeType:'image/png'}}],parameters:{durationSeconds:8,generateAudio:true,aspectRatio:'9:16'}});
+    }
+  });
+  it('does not retry a native request with unknown outcome or an accepted job',async()=>{
+    mocks.generate.mockRejectedValueOnce(new Error('connection lost'));
+    await expect(submitOmniFirstVideo(params)).rejects.toThrow('connection lost');
+    expect(mocks.generate).toHaveBeenCalledTimes(1);
+    mocks.generate.mockReset();
+    mocks.generate.mockRejectedValueOnce(new RequestRejectedError('accepted',{ids:{jobId:'existing'}}));
+    expect(await submitOmniFirstVideo(params)).toMatchObject({jobId:'existing'});
     expect(mocks.generate).toHaveBeenCalledTimes(1);
   });
 });
