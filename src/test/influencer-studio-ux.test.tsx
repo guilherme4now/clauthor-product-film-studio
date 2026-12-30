@@ -139,17 +139,26 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     mocks.validate.mockResolvedValueOnce({ready:false,problem:{code:'PRODUCT_IMAGE',message:'Não foi possível acessar a foto do produto salva.'},message:'Foto indisponível'});
     const replace = vi.fn().mockResolvedValue(true);
     render(<InfluencerPlanStep {...planProps} onReplaceReference={replace}/>);
-    expect(await screen.findByText('Vamos corrigir a foto do produto')).toBeInTheDocument();
+    expect(await screen.findByRole('region',{name:'Corrigir foto'})).toBeInTheDocument();
     const input = screen.getByLabelText('Nova foto do mesmo produto');
     fireEvent.change(input,{target:{files:[new File(['image'],'new.jpg',{type:'image/jpeg'})]}});
     const img = await screen.findByRole('img',{name:'Nova foto do mesmo produto'});
     fireEvent.load(img);
-    const button=screen.getByRole('button',{name:'Salvar e verificar foto'});
-    await waitFor(()=>expect(button).toBeEnabled());
-    fireEvent.click(button);
     await waitFor(()=>expect(replace).toHaveBeenCalledWith('product','new-path'));
-    await waitFor(()=>expect(screen.queryByText('Vamos corrigir a foto do produto')).not.toBeInTheDocument());
+    await waitFor(()=>expect(screen.queryByRole('region',{name:'Corrigir foto'})).not.toBeInTheDocument());
     expect(mocks.validate).toHaveBeenCalledTimes(2);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+  it('automatically verifies a repaired brand photo against the existing campaign snapshot', async () => {
+    mocks.loadCampaign.mockResolvedValue({id:'campaign-a',status:'completed',plan:{},brief});
+    mocks.validate.mockResolvedValueOnce({ready:false,problem:{code:'PRODUCT_IMAGE',reason:'unavailable',message:'Foto indisponível'},message:'Foto indisponível'});
+    const replace=vi.fn().mockResolvedValue(true);
+    render(<InfluencerPlanStep {...planProps} onReplaceReference={replace} productRepairOnly/>);
+    const input=await screen.findByLabelText('Nova foto do mesmo produto');
+    fireEvent.change(input,{target:{files:[new File(['image'],'new.jpg',{type:'image/jpeg'})]}});
+    fireEvent.load(await screen.findByRole('img',{name:'Nova foto do mesmo produto'}));
+    await waitFor(()=>expect(mocks.validate).toHaveBeenCalledWith('campaign-a',8,true));
     expect(mocks.requestPlan).not.toHaveBeenCalled();
   });
 

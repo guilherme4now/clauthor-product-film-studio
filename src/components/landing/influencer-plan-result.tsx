@@ -5,14 +5,14 @@ interface Props {
   plan: CampaignPlan; brief: CampaignBrief; accent: string; demoMode: boolean; demoMessage?: string;
   onAdjust: () => void; onBack: () => void; onGenerate: () => void;
   creditsAvailable: number | null; creditCost: number | null; creditLoading: boolean; creditError: string;
-  hasProductImage: boolean; referenceReady?: boolean; referenceChecking?: boolean;
+  hasProductImage: boolean; referenceReady?: boolean; referenceChecking?: boolean; recoveringReference?: boolean;
 }
 
 function Row({ label, value }: { label: string; value?: string }) {
   return value ? <p className="infl-scene-detail"><span>{label}</span>{value}</p> : null;
 }
 
-export function InfluencerPlanResult({ plan, brief, demoMode, demoMessage, onAdjust, onBack, onGenerate, creditsAvailable, creditCost, creditLoading, creditError, hasProductImage, referenceReady = false, referenceChecking = false }: Props) {
+export function InfluencerPlanResult({ plan, brief, demoMode, demoMessage, onAdjust, onBack, onGenerate, creditsAvailable, creditCost, creditLoading, creditError, hasProductImage, referenceReady = false, referenceChecking = false, recoveringReference = false }: Props) {
   const formatLabel = VIDEO_FORMATS.find(format => format.value === brief.format)?.label ?? brief.format;
   const scenes = plan.roteiro?.cenas ?? [];
   const approved = plan.revisora?.aprovado === true;
@@ -23,10 +23,10 @@ export function InfluencerPlanResult({ plan, brief, demoMode, demoMessage, onAdj
   return <section className="infl-script-review" aria-label="Revisão do roteiro">
     <div className="infl-script-heading">
       <div><p className="infl-script-kicker"><Clapperboard size={14}/> {formatLabel} · {brief.durationSeconds}s</p>
-        <h3>Seu roteiro</h3><p>{plan.criadora?.nome ? `${plan.criadora.nome} · ` : ''}{brief.style || 'Comercial com influencer'}</p></div>
+        <h3>{recoveringReference ? "Roteiro salvo" : "Seu roteiro"}</h3><p>{plan.criadora?.nome ? `${plan.criadora.nome} · ` : ''}{brief.style || 'Comercial com influencer'}</p></div>
       <button type="button" className="infl-secondary-action" onClick={onAdjust}><Pencil size={15}/> Editar roteiro</button>
     </div>
-    <div className="infl-script-delivery">
+    {!recoveringReference && <div className="infl-script-delivery">
       <div className="infl-script-delivery-info">
         <span className={`infl-reference-status ${referenceReady ? 'is-ready' : ''}`}>{referenceChecking ? <LoaderCircle size={14} className="ms-spinner"/> : referenceReady ? <CheckCircle2 size={14}/> : null}{status}</span>
         <strong>{creditLoading ? 'Consultando saldo…' : creditCost !== null ? `${creditCost} créditos · ${brief.durationSeconds}s` : 'Custo indisponível'}</strong>
@@ -37,7 +37,8 @@ export function InfluencerPlanResult({ plan, brief, demoMode, demoMessage, onAdj
         <button type="button" className="infl-secondary-action" onClick={onBack}><ArrowLeft size={15}/> Configuração</button>
         <button type="button" className="infl-primary-action" onClick={onGenerate} disabled={!canGenerate}><Film size={16}/> Gerar vídeo</button>
       </div>
-    </div>
+    </div>}
+    <details className="infl-script-body" open={recoveringReference ? undefined : true}><summary>{recoveringReference ? 'Ver roteiro salvo' : 'Ver cenas e falas'}</summary>
     {plan.roteiro?.gancho && <div className="infl-script-hook"><small>Abertura</small><p>“{plan.roteiro.gancho}”</p></div>}
     <ol className="infl-script-scenes">
       {scenes.map((scene,index) => <li key={index} className="infl-script-scene">
@@ -56,6 +57,6 @@ export function InfluencerPlanResult({ plan, brief, demoMode, demoMessage, onAdj
         <Row label="Revisão do roteiro" value={approved ? 'Aprovado pela revisora de roteiro' : 'Ajustes necessários'}/><Row label="Ajustes" value={plan.revisora?.ajustes?.join(' · ')}/><Row label="Limitações" value={plan.revisora?.limitacoes?.join(' · ')}/>
       </div>
     </details>
-
+    </details>
   </section>;
 }

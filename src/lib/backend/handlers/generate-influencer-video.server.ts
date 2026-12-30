@@ -1,6 +1,7 @@
+import { readReferenceImage } from './shared/video-reference.server';
 import { isSharedBrandProductPath, isProjectMediaPath } from '@/lib/branding/brand-project-media';
 import { GatewayError, PaymentRequiredError, RateLimitError, downloadVideo, getVideo, type VeoInlineMedia } from '@lovable.dev/ai-gateway';
-import { createServiceClient, createUserClient, type AnyClient } from "../clients.server";
+import { createServiceClient, type AnyClient } from "../clients.server";
 import { checkHiggsfieldJob, loadHiggsfieldConfig } from "./shared/higgsfield.server";
 import { userResponseFor } from "./shared/supabase-http.server";
 import {
@@ -71,39 +72,10 @@ function videoGatewayError(error: unknown, fallback: string): Error {
   return error instanceof Error ? error : new Error(fallback);
 }
 
-type ReferenceRead = { ok: true; media: VeoInlineMedia } | { ok: false; reason: 'missing' | 'format' | 'unavailable' };
-const MAX_REFERENCE_BYTES = 10 * 1024 * 1024;
-
-async function readReferenceImage(admin: Admin, userId: string, path: string | null, authorization: string): Promise<ReferenceRead> {
-  if (!path || !path.startsWith(`${userId}/`) || path.split('/').some(segment => !segment || segment === '.' || segment === '..' || !/^[a-zA-Z0-9._-]+$/.test(segment))) {
-    return { ok: false, reason: 'missing' };
-  }
-  const download = async (client: Admin): Promise<Uint8Array | null> => {
-    try {
-      const { data, error } = await client.storage.from('squad-attachments').download(path);
-      if (error || !data) return null;
-      return new Uint8Array(await data.arrayBuffer());
-    } catch { return null; }
-  };
-  let bytes = await download(admin);
-  // Same owner and bucket, under the authenticated user's storage policy. Some
-  // Cloud storage configurations refuse service-role downloads but permit RLS reads.
-  if (!bytes?.length) {
-    try { bytes = await download(createUserClient(authorization)); } catch { /* no bypass */ }
-  }
-  if (!bytes?.length) return { ok: false, reason: 'unavailable' };
-  if (bytes.length > MAX_REFERENCE_BYTES) return { ok: false, reason: 'format' };
-  // Never trust a file name or content-type to disguise unsupported image bytes.
-  const mime = bytes.length >= 4 && bytes[0] === 0x89 && bytes[1] === 0x50 && bytes[2] === 0x4e && bytes[3] === 0x47
-    ? 'image/png' : bytes.length >= 3 && bytes[0] === 0xff && bytes[1] === 0xd8 && bytes[2] === 0xff ? 'image/jpeg' : null;
-  if (!mime) return { ok: false, reason: 'format' };
-  return { ok: true, media: { bytesBase64Encoded: Buffer.from(bytes).toString('base64'), mimeType: mime } };
-}
-
 function referenceFailure(kind: 'product' | 'reference', reason: 'missing' | 'format' | 'unavailable', official = false) {
   const label = kind === 'product' ? 'foto do produto' : official ? 'foto oficial da influencer' : 'foto do rosto';
   const message = reason === 'format' ? `A ${label} não está em JPG ou PNG válido. Envie novamente a imagem do mesmo ${kind === 'product' ? 'produto' : 'rosto'}.`
-    : reason === 'missing' ? `Envie a ${label} antes de gerar.` : `Não foi possível acessar a ${label} salva. Envie novamente a imagem para continuar.`;
+    : reason === 'missing' ? `Envie a ${label} antes de gerar.` : `Não conseguimos carregar a ${label} salva. Tente recuperá-la ou envie outra foto.`;
   return json({ error: message, code: kind === 'product' ? 'PRODUCT_IMAGE' : 'FACE_IMAGE', reason, noCharge: true }, 400);
 }
 
@@ -167,7 +139,7 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
 
   const { data: draft, error: draftError } = await admin
     .from("influencer_drafts")
-    .select("product_image_path, reference_image_path")
+    .select("product_image_path, reference_image_path, product")
     .eq("id", campaign.draft_id)
     .eq("user_id", userId)
     .maybeSingle();
@@ -184,7 +156,14 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
     try { official = await loadBrandInfluencerVersion(userId,brandProjectId,brandIdentityRevision); }
     catch { return json({error:"A versão oficial usada no roteiro está indisponível. Prepare um novo roteiro."},400); }
   }
-  const productPath = official ? String(campaignBrief?.["productImagePath"]) : draft?.product_image_path;
+  const repair = body['action'] === 'repair-product-reference';
+  if (repair && (!official || !draft || draft.product?.brandProjectId !== brandProjectId || !draft.product?.confirmed)) {
+    return json({error:'Não foi possível vincular a nova foto a este roteiro de marca.'},400);
+  }
+  const productPath = official && !repair ? String(campaignBrief?.["productImagePath"]) : draft?.product_image_path;
+  if (repair && (typeof productPath !== 'string' || !productPath.startsWith(`${userId}/influencer/product-`))) {
+    return json({error:'Envie uma nova foto do mesmo produto antes de continuar.'},400);
+  }
   if (!productPath) {
     return referenceFailure("product", "missing");
   }
@@ -194,12 +173,21 @@ async function startGeneration(admin: Admin, userId: string, body: Record<string
   const productRead = await readReferenceImage(admin, userId, productPath, authorization);
   if (!productRead.ok) return referenceFailure('product', productRead.reason);
   const productImage = productRead.media;
+  // Repair is an explicit action after a new draft photo has been saved.
+  // Keep the original official portrait and script, and guard concurrent updates.
+  if (repair && productPath !== campaignBrief?.["productImagePath"]) {
+    const { data: updated, error } = await admin.from('influencer_campaigns')
+      .update({brief:{...campaignBrief,productImagePath:productPath},updated_at:new Date().toISOString()})
+      .eq('id',campaignId).eq('user_id',userId).eq('status','completed')
+      .eq('brief->>productImagePath',String(campaignBrief?.["productImagePath"])).select('id').maybeSingle();
+    if (error || !updated) return json({error:'Não foi possível atualizar a foto deste roteiro. Verifique novamente.'},409);
+  }
   const facePath = official?.referencePath ?? draft?.reference_image_path;
   const faceRead = facePath ? await readReferenceImage(admin, userId, facePath, authorization) : null;
   if (faceRead && !faceRead.ok) return referenceFailure('reference', faceRead.reason, Boolean(official));
   const influencerFaceImage = faceRead?.ok ? faceRead.media : null;
   // A preflight is deliberately read-only: no pricing, quota, reservation or generation.
-  if (body['action'] === 'validate-reference') return json({ ready: true });
+  if (body['action'] === 'validate-reference' || repair) return json({ ready: true });
 
   const { data: pricingRow, error: pricingError } = await admin
     .from("credit_pricing")

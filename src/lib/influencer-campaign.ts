@@ -167,14 +167,14 @@ export async function getCreditPricing(requireConfigured = false): Promise<Recor
   return Object.keys(result).length > 0 ? result : CREDIT_COSTS;
 }
 
-export type ReferenceProblem = { code: 'PRODUCT_IMAGE' | 'FACE_IMAGE'; message: string };
-export async function validateInfluencerVideoReference(campaignId: string, durationSeconds: number): Promise<{ ready: true } | { ready: false; problem?: ReferenceProblem; message: string }> {
-  const { data, error } = await invokeFunction('generate-influencer-video', {body: {action: 'validate-reference', campaignId, durationSeconds}});
+export type ReferenceProblem = { code: 'PRODUCT_IMAGE' | 'FACE_IMAGE'; message: string; reason?: 'missing' | 'format' | 'unavailable' };
+export async function validateInfluencerVideoReference(campaignId: string, durationSeconds: number, repairProduct = false): Promise<{ ready: true } | { ready: false; problem?: ReferenceProblem; message: string }> {
+  const { data, error } = await invokeFunction('generate-influencer-video', {body: {action: repairProduct ? 'repair-product-reference' : 'validate-reference', campaignId, durationSeconds}});
   if (error) {
     if (error instanceof FunctionsHttpError) {
       const result = await error.context.json().catch(() => null);
       if (result?.noCharge === true && (result.code === 'PRODUCT_IMAGE' || result.code === 'FACE_IMAGE') && typeof result.error === 'string') {
-        return {ready:false, problem:{code:result.code,message:result.error}, message:result.error};
+        return {ready:false, problem:{code:result.code,message:result.error,reason:result.reason}, message:result.error};
       }
       if (typeof result?.error === 'string') return {ready:false,message:result.error};
     }
