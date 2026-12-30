@@ -33,6 +33,8 @@ describe('Brand Studio in the chat', () => {
     expect(moduleVisible(chatModuleVisibility({...configured, 'brand-launch':false}), 'site-studio')).toBe(false);
     expect(moduleVisible(chat, 'studio-natal')).toBe(false);
     expect(moduleVisible(chat, 'influencer')).toBe(true);
+    expect(moduleVisible(chat, 'ad-video')).toBe(true);
+    expect(moduleVisible(chatModuleVisibility({...configured, 'ad-video':false}), 'ad-video')).toBe(false);
     expect(configured.studio).toBe(true);
     expect(moduleVisible(chatModuleVisibility({...configured, influencer:false}), 'influencer')).toBe(false);
     expect(moduleVisible(chat, 'reels')).toBe(false);

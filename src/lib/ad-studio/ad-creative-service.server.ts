@@ -282,6 +282,7 @@ export class ClauThorAdCreativeService {
     input: {
       prompt: string;
       brandProjectId?: string;
+      quickCommercial?: boolean;
       autoDecide?: boolean;
       presetIds?: string[];
       productId?: string | null;
@@ -307,7 +308,7 @@ export class ClauThorAdCreativeService {
       .filter((p): p is AdPreset => Boolean(p));
 
     // 1. Consult Knowledge Library FIRST (RAG + Brand + Product + Conflicts + Gaps)
-    const rag = input.brandProjectId
+    const rag = (input.brandProjectId || input.quickCommercial)
       ? { found: false, message: '', sources: [], matchedBrand: null, matchedProduct: null, gaps: [], conflicts: [], recommendations: [], compiledContext: '' }
       : await clauthorKnowledgeService.queryKnowledge(userId, {
       query: `${input.prompt} ${input.objective ?? ''} ${input.audience ?? ''}`.trim() || 'campanha vídeo publicitário produto marca',
@@ -489,7 +490,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       input.referenceNotes?.length ? `Referências visuais anexadas (inspiração original, nunca copiar): ${input.referenceNotes.join(' | ')}` : '',
       `\n--- PRESETS VISUAIS ---\n${presetsBlock}`,
       visionAnalysisNotes ? `\n--- ANÁLISE VISUAL REAL DA FOTO DO PRODUTO ---\n${visionAnalysisNotes}` : '',
-      input.brandProjectId ? 'Use apenas a foto real e as informações explícitas do cliente, nunca outros produtos ou marcas da biblioteca.' : `\n--- CONTEXTO DA BIBLIOTECA DE CONHECIMENTO ---\n${rag.compiledContext}`,
+      (input.brandProjectId || input.quickCommercial) ? 'Use apenas a foto real e as informações explícitas do cliente, nunca outros produtos ou marcas da biblioteca.' : `\n--- CONTEXTO DA BIBLIOTECA DE CONHECIMENTO ---\n${rag.compiledContext}`,
     ]
       .filter(Boolean)
       .join('\n');
@@ -612,9 +613,10 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       userPrompt: input.prompt,
       autoDecide: Boolean(input.autoDecide),
       presetIds: input.presetIds ?? [],
-      productId: input.brandProjectId ? null : input.productId ?? rag.matchedProduct?.id ?? existing?.productId ?? null,
-      brandId: input.brandProjectId ? null : input.brandId ?? rag.matchedBrand?.id ?? existing?.brandId ?? null,
+      productId: (input.brandProjectId || input.quickCommercial) ? null : input.productId ?? rag.matchedProduct?.id ?? existing?.productId ?? null,
+      brandId: (input.brandProjectId || input.quickCommercial) ? null : input.brandId ?? rag.matchedBrand?.id ?? existing?.brandId ?? null,
       brandProjectId: input.brandProjectId ?? existing?.brandProjectId ?? null,
+      quickCommercial: input.quickCommercial ?? existing?.quickCommercial ?? false,
       productImagePath: productImagePath ?? existing?.productImagePath ?? null,
       productImageName: productImageName ?? existing?.productImageName ?? null,
       referenceNotes: input.referenceNotes ?? existing?.referenceNotes ?? [],
@@ -708,9 +710,9 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       };
     }
 
-    const formatSpec = getAdFormatSpec(project.brandProjectId ? 'reels' : project.briefing.formatId);
+    const formatSpec = getAdFormatSpec((project.brandProjectId || project.quickCommercial) ? 'reels' : project.briefing.formatId);
     const prompt = [
-      project.brandProjectId
+      (project.brandProjectId || project.quickCommercial)
         ? 'Original 8-second vertical premium product commercial, no imitation of other brands or copyrighted advertisements or music. Photoreal macro hook, motivated reveal, clean hero shot. Authentic synchronized foley and balanced cinematic sound. No invented product benefits, price, labels, or logos. ' + (options?.generateVoiceover ? `Natural professional Brazilian Portuguese narration, exactly this short approved line: ${JSON.stringify(project.briefing.voiceover.slice(0, 140))}.` : 'No narration or spoken dialogue.')
         : '',
       project.briefing.videoPrompts[0] || '',
@@ -751,10 +753,10 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     }
 
     // Veo supports 4, 6 or 8 seconds; default to 8s for 1080p stability unless user explicitly picked 6s
-    if (project.brandProjectId && !productImage) {
+    if ((project.brandProjectId || project.quickCommercial) && !productImage) {
       return { ok: false, error: 'A foto original do produto está indisponível. Crie um novo roteiro antes de renderizar.', project };
     }
-    const veoDuration: 4 | 6 | 8 = project.brandProjectId ? 8 : project.briefing.durationSeconds <= 6 ? 6 : 8;
+    const veoDuration: 4 | 6 | 8 = (project.brandProjectId || project.quickCommercial) ? 8 : project.briefing.durationSeconds <= 6 ? 6 : 8;
     const creditsRequired = veoDuration <= 6 ? ALBUM_VIDEO_CREDITS_COST : INFLUENCER_VIDEO_CREDITS_COST;
     const adminFlag = await isAdAdminUser(userId);
     let creditsCharged = 0;

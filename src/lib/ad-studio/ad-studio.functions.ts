@@ -6,6 +6,7 @@ import { clauthorAdCreativeService } from './ad-creative-service.server';
 import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
 import { loadBrandProjectMediaData } from '@/lib/branding/brand-project-media.server';
 import { buildBrandCommercialPrompt, BRAND_COMMERCIAL_DURATION } from './brand-commercial-prompt';
+import { detectBrandRasterMime } from '@/lib/branding/admin-branding-upload-rules';
 import type { AdBriefing } from './types';
 
 const formatEnum = z.enum([
@@ -32,6 +33,7 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) =>
     z
       .object({
+        quickCommercial: z.boolean().optional(),
         brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
         prompt: z.string().max(4000).default(''),
         autoDecide: z.boolean().optional(),
@@ -69,6 +71,14 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       if (!media.product) throw new Error('Cadastre a foto do produto em Minha marca antes de criar seu vídeo.');
       const mimeType = media.product.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';
       data.productImages = [{ name: mimeType === 'image/png' ? 'produto.png' : 'produto.jpg', mimeType, base64: media.product }];
+    }
+    if (data.quickCommercial && !data.brandProjectId) {
+      const image = data.productImages?.[0];
+      const match = image && /^data:(image\/(?:png|jpeg));base64,([A-Za-z0-9+/]+={0,2})$/.exec(image.base64);
+      if (!image || !match || match[1] !== image.mimeType || detectBrandRasterMime(Buffer.from(match[2]!, 'base64')) !== image.mimeType) throw new Error('Envie uma foto válida do produto em JPG ou PNG.');
+      data.productImages = [image];
+    }
+    if (data.brandProjectId || data.quickCommercial) {
       data.prompt = buildBrandCommercialPrompt(data.prompt);
       data.formatId = 'reels';
       data.durationSeconds = BRAND_COMMERCIAL_DURATION;

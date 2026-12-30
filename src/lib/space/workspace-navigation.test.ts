@@ -31,6 +31,7 @@ describe('workspace navigation', () => {
       ['Logo', '/space?view=brand-launch&tool=logo'],
       ['Mockups', '/space?view=brand-launch&tool=mockups'],
       ['Influencer IA', '/space?view=influencer'],
+      ['Vídeo publicitário', '/space?view=ad-video&tool=commercial'],
     ]);
     expect(new Set(items.map(item => item.href)).size).toBe(items.length);
   });

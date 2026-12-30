@@ -12,7 +12,7 @@ export const WORKSPACE_CREATION_ITEMS = [
   { view: 'brand-launch', label: 'Mockups', href: brandEntryHref('mockups') },
   { view: 'influencer', label: 'Influencer IA', href: '/space?view=influencer' },
   { view: 'creatives', label: 'Artes e carrosséis', href: '/space?view=creatives' },
-  { view: 'ad-video', label: 'Vídeo publicitário', href: '/space?view=ad-video' },
+  { view: 'ad-video', label: 'Vídeo publicitário', href: '/space?view=ad-video&tool=commercial' },
   { view: 'reels', label: 'Reels', href: '/space?view=reels' },
   { view: 'propostas', label: 'Propostas e contratos', href: '/space?view=propostas' },
   { view: 'crm-erp', label: 'CRM e financeiro', href: '/space?view=crm-erp' },

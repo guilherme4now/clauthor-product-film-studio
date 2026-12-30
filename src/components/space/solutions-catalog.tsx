@@ -1,4 +1,4 @@
-import { ArrowRight, ChartNoAxesCombined, Globe, Images, Layers, LayoutGrid, PenTool, Search, Sparkles, Video, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChartNoAxesCombined, Globe, Images, Layers, LayoutGrid, PenTool, Search, Sparkles, Video, Film, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { ChatCreationTool } from './chat-creation-controls';
 import { moduleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
@@ -17,6 +17,7 @@ const SOLUTIONS: Solution[] = [
   { id: 'posts', title: '15 postagens', detail: 'Planeje uma campanha visual', icon: LayoutGrid, group: 'creation', kind: 'tool', tool: 'posts', module: 'brand-launch' },
   { id: 'influencer', title: 'Influencer IA', detail: 'Crie uma apresentadora virtual', icon: Video, group: 'creation', kind: 'tool', tool: 'influencer', module: 'influencer' },
   { id: 'lookup', title: 'Domínio e INPI', detail: 'Consulte nomes e domínios', icon: Search, group: 'creation', kind: 'tool', tool: 'lookup', module: 'brand-launch' },
+  { id: 'commercial', title: 'Vídeo publicitário', detail: 'Crie um comercial com a foto do produto', icon: Film, group: 'creation', kind: 'tool', tool: 'commercial', module: 'ad-video' },
   { id: 'albums', title: 'Álbuns', detail: 'Crie um ensaio de fotos', icon: Images, group: 'creation', kind: 'tool', tool: 'albums', module: 'studio' },
   { id: 'marketing', title: 'Plano de marketing', detail: 'Defina objetivos, canais e ações', icon: ChartNoAxesCombined, group: 'strategy', kind: 'prompt', prompt: 'Quero um plano de marketing para minha empresa. Ajude-me a definir objetivos, público, canais e próximos passos.' },
   { id: 'research', title: 'Pesquisa de mercado', detail: 'Entenda seu público e concorrentes', icon: Search, group: 'strategy', kind: 'prompt', prompt: 'Quero pesquisar meu mercado e meus concorrentes. Ajude-me a identificar o público, oportunidades e riscos.' },

@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video, Search, MoreHorizontal } from 'lucide-react';
+import { ArrowUpRight, Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video, Film, Search, MoreHorizontal } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { formatTokensCompact } from '@/lib/token-display';
@@ -10,6 +10,7 @@ const PRIMARY_TOOLS = [
   { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', width: 508, height: 508, Icon: Sparkles },
   { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts-umami', width: 640, height: 404, Icon: LayoutGrid },
   { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', width: 508, height: 508, Icon: Search },
+  { id: 'commercial', label: 'Vídeo publicitário', title: 'Vídeo publicitário', hint: 'Veja o exemplo e crie seu comercial', image: 'commercial', width: 360, height: 640, Icon: Film },
 ] as const;
 const SECONDARY_TOOLS = [
   { id: 'logo', label: 'Logo', hint: 'Criar um logo', Icon: PenTool },
@@ -19,11 +20,11 @@ const SECONDARY_TOOLS = [
 
 export type ChatCreationTool = typeof PRIMARY_TOOLS[number]['id'] | typeof SECONDARY_TOOLS[number]['id'];
 type CreationActionsProps = {
-  brand: boolean; influencer: boolean; albums: boolean; disabled?: boolean;
+  brand: boolean; influencer: boolean; albums: boolean; commercial?: boolean; disabled?: boolean;
   onSelect: (tool: ChatCreationTool) => void;
 };
-function visibleTools<T extends { id: ChatCreationTool }>(tools: readonly T[], props: Pick<CreationActionsProps, 'brand' | 'influencer' | 'albums'>) {
-  return tools.filter(({ id }) => id === 'influencer' ? props.influencer : id === 'albums' ? props.albums : props.brand);
+function visibleTools<T extends { id: ChatCreationTool }>(tools: readonly T[], props: Pick<CreationActionsProps, 'brand' | 'influencer' | 'albums' | 'commercial'>) {
+  return tools.filter(({ id }) => id === 'commercial' ? props.commercial : id === 'influencer' ? props.influencer : id === 'albums' ? props.albums : props.brand);
 }
 
 /** Opening or minimizing a studio does not change the chat's underlying presentation. */
@@ -43,7 +44,7 @@ export function ChatCreationShowcase(props: CreationActionsProps) {
           className="ms-v2-showcase-card" data-tool={id}>
           <span className="ms-v2-showcase-media">
             <Icon size={30} strokeWidth={1.4} aria-hidden="true" className="ms-v2-showcase-fallback" />
-            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
+            <img src={id === 'commercial' ? '/brand-references/comercial-clauthor.jpg' : '/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
               onError={(event) => { event.currentTarget.hidden = true; }} />
           </span>
           <span className="ms-v2-showcase-caption"><strong>{title}</strong><ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" /></span>
@@ -78,7 +79,7 @@ export function ChatCreationDock(props: CreationActionsProps) {
         <button key={id} type="button" title={hint} onClick={() => props.onSelect(id)} disabled={props.disabled} className={id === 'complete' ? 'ms-v2-tool ms-v2-tool-complete' : 'ms-v2-tool'}>
           <span className="ms-v2-tool-preview" aria-hidden="true">
             <Icon size={18} strokeWidth={1.8} className="ms-v2-tool-icon" />
-            <img src={'/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
+            <img src={id === 'commercial' ? '/brand-references/comercial-clauthor.jpg' : '/images/chat-showcase/' + image + '.webp'} alt="" width={width} height={height} decoding="async"
               onError={(event) => { event.currentTarget.hidden = true; }} />
           </span>
           <span>{label}</span>

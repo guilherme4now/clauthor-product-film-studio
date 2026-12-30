@@ -124,7 +124,7 @@
 .ms-credits-account { width: 100%; min-height: 44px; margin-top: 16px; border: 1px solid var(--border-2); border-radius: 10px; background: var(--surface-2); color: var(--text); font-size: 13px; font-weight: 600; cursor: pointer; }
 .ms-credits-account:hover { border-color: #ef4657; }
 .ms-credits-account:focus-visible { outline: 2px solid #ef4657; outline-offset: 2px; }
-/* Five real visual entry points, in the same width as the composer. */
+/* Real visual entry points, in the same width as the composer. */
 .ms-home-workspace.is-chat-v2 .ms-v2-showcase {
   order: 1 !important; flex: none; width: 100%; max-width: 960px; min-width: 0;
   container-type: inline-size;
@@ -133,6 +133,7 @@
   display: grid; grid-template-columns: repeat(5, minmax(0, 1fr));
   align-items: stretch; gap: 10px;
 }
+.ms-v2-showcase-grid[data-count="6"] { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .ms-v2-showcase-grid[data-count="4"] { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 .ms-v2-showcase-grid[data-count="1"] { grid-template-columns: minmax(0, 206px); justify-content: center; }
 .ms-v2-showcase-card {
@@ -171,6 +172,7 @@
   outline: 2px solid var(--creation-accent, #ef4657); outline-offset: 2px;
 }
 @container (max-width: 719px) {
+  .ms-v2-showcase-grid[data-count="6"] { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
   .ms-v2-showcase-grid[data-count="5"] { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 8px; }
   .ms-v2-showcase-grid[data-count="5"] > .ms-v2-showcase-card { grid-column: span 2; }
   .ms-v2-showcase-grid[data-count="5"] > .ms-v2-showcase-card:nth-last-child(-n+2) { grid-column: span 3; }
@@ -178,6 +180,7 @@
   .ms-v2-showcase-media { aspect-ratio: 1.9; }
 }
 @container (max-width: 479px) {
+  .ms-v2-showcase-grid[data-count="6"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .ms-v2-showcase-grid[data-count="5"], .ms-v2-showcase-grid[data-count="4"] { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 7px; }
   .ms-v2-showcase-grid[data-count="5"] > .ms-v2-showcase-card,
   .ms-v2-showcase-grid[data-count="5"] > .ms-v2-showcase-card:nth-last-child(-n+2) { grid-column: span 1; }

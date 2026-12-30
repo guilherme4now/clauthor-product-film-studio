@@ -1,3 +1,4 @@
+import { BrandVideoExample } from '@/components/brand-launch/brand-video-example';
 import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
 import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
@@ -327,7 +328,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [requestedViewState, setViewState] = useState<View>(() => readView(searchParams.get('view'), Boolean(searchParams.get('team') || searchParams.get('agent'))));
   const view: View = moduleVisible(visibility, requestedViewState) ? requestedViewState : 'home';
   const isVisible = (target: string) => moduleVisible(visibility, target);
-  const creationWindowActive = view === 'site-studio' || view === 'brand-launch' || view === 'influencer';
+  const commercialChat = view === 'ad-video' && searchParams.get('tool') === 'commercial';
+  const creationWindowActive = commercialChat || view === 'site-studio' || view === 'brand-launch' || view === 'influencer';
   const [creationWindowMinimized, setCreationWindowMinimized] = useState(false);
   const [windowCommandAfter, setWindowCommandAfter] = useState<number | null>(null);
   // The URL remains the durable tool identity; minimizing is only visual.
@@ -600,7 +602,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
   const [workspaceAccess, setWorkspaceAccess] = useState<WorkspaceCapabilities | null>(null);
   const [activeChatTeamId, setActiveChatTeamId] = useState<string>(() =>
-    searchParams.get('team') === CHAT_TEAM_AD_ID || searchParams.get('view') === 'ad-video'
+    searchParams.get('team') === CHAT_TEAM_AD_ID || (searchParams.get('view') === 'ad-video' && searchParams.get('tool') !== 'commercial')
       ? CHAT_TEAM_AD_ID
       : searchParams.get('album') === PET_ALBUM_ID
         ? CHAT_TEAM_PET_ALBUM_ID
@@ -923,7 +925,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     const viewParam = searchParams.get('view');
     const tabParam = searchParams.get('tab');
     // A deliberate Brand entry takes precedence over stale album/team query params.
-    if (viewParam === 'brand-launch' || viewParam === 'site-studio') {
+    if (viewParam === 'brand-launch' || viewParam === 'site-studio' || (viewParam === 'ad-video' && searchParams.get('tool') === 'commercial')) {
       setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
       setAdTeamActivatedNotice(false);
     } else if (teamParam === CHAT_TEAM_AD_ID) {
@@ -1315,6 +1317,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const routeFreeText = async (text: string) => {
     const rawTrimmed = text.trim();
     if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
+    if (commercialChat && rawTrimmed && homeAttachments.length === 0) {
+      setCreationWindowMinimized(false);
+      setAdVideoPrompt(current => ({ id: current.id + 1, text: rawTrimmed }));
+      setFreeText('');
+      return;
+    }
     if (view === 'brand-launch' && brandLaunchPrompt.text.trim()) { addConversationMessage('assistant', 'Aguarde o comando anterior ser recebido pelo Brand Studio. Seu novo texto continua no campo de mensagem.'); return; }
     // Explicit site commands update the same browser-local draft as the public editor.
     // Only AI proposals and general chat require an authenticated session.
@@ -2105,7 +2113,18 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   );
 
   const isStaticChatWorkspace = view === 'briefing' || view === 'preview' || view === 'execution';
+  const openCommercialInChat = () => {
+    if (!isVisible('ad-video')) return;
+    setCreationWindowMinimized(false);
+    setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
+    setAdTeamActivatedNotice(false);
+    setAdVideoPrompt(current => ({ id: current.id, text: '' }));
+    setAdVideoImageBatch(current => ({ id: current.id, files: [] }));
+    setAdPreselect({ productId: null, brandId: null });
+    router.replace('/space?view=ad-video&tool=commercial');
+  };
   const selectCreationTool = (tool: ChatCreationTool) => {
+    if (tool === 'commercial') { openCommercialInChat(); return; }
     if (tool === 'influencer') { openInfluencerInChat(); return; }
     if (tool === 'albums') { if (isVisible('studio')) setAlbumPickerOpen(true); return; }
     if (tool === 'lookup') { if (isVisible('brand-launch')) setBrandLookupOpen(true); return; }
@@ -2126,11 +2145,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const creationSurface = chatCreationSurface(view, creationWindowActive, conversationMessages.length);
   const isWelcomeChat = creationSurface === 'welcome';
   const creationActions = {
-    brand: isVisible('brand-launch'), influencer: isVisible('influencer'), albums: isVisible('studio'),
+    brand: isVisible('brand-launch'), influencer: isVisible('influencer'), commercial: isVisible('ad-video'), albums: isVisible('studio'),
     disabled: routing || homeUploading || creationWindowActive, onSelect: selectCreationTool,
   };
-  const creationWindowTitle = view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
+  const creationWindowTitle = commercialChat ? 'Vídeo publicitário' : view === 'site-studio' ? 'Site' : view === 'influencer' ? 'Influencer IA' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
+    if (commercialChat) { setAdVideoPrompt(current => ({ id: current.id, text: '' })); setAdVideoImageBatch(current => ({ id: current.id, files: [] })); }
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -2357,7 +2377,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     </section>
                   )}
 
-                  {view === 'ad-video' && (
+                  {view === 'ad-video' && !commercialChat && (
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Time Publicitário dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Time Publicitário…</p></div>}>
                         <AdVideoStudio
@@ -2464,6 +2484,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                 <CreationWorkspaceWindow title={creationWindowTitle} minimized={creationWindowMinimized}
                   onMinimize={() => setCreationWindowMinimized(true)} onClose={closeCreationWindow}
                   site={view === 'site-studio'} footer={windowCommand}>
+                  {commercialChat && (
+                    <section className="mx-auto w-full max-w-3xl space-y-4 p-4" aria-label="Vídeo publicitário no chat">
+                      <BrandVideoExample kind="commercial" />
+                      {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
+                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
+                      </Suspense> : <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => setQuickAuthOpen(true)}>Entrar para criar meu vídeo</button>}
+                    </section>
+                  )}
                   {view === 'influencer' && influencerTeam && (
                     <>
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
