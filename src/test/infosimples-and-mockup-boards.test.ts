@@ -44,7 +44,7 @@ import { brandBriefSchema, normalizeNameOptions } from '@/lib/brand-launch/domai
 import { createMemoryBrandRepository } from '@/lib/brand-launch/repository';
 import { buildFallbackNames } from '@/lib/brand-launch/name-generator.server';
 import { runTrademarkAnalysisForRun } from '@/lib/brand-launch/pipeline.server';
-import { BRAND_MOCKUP_BOARDS, getBrandMockupBoard } from '@/lib/brand-launch/mockup-boards';
+import { BRAND_MOCKUP_BOARDS, getBrandMockupBoard, pendingBrandMockupBoards } from '@/lib/brand-launch/mockup-boards';
 import { applyBrandToMockupBoardWithNanoBanana } from '@/lib/brand-launch/nano-banana-assets.server';
 import { integrationRegistry } from '@/lib/integration-registry';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -292,3 +292,14 @@ describe('Infosimples INPI / Marcas API + 9 Brand Mockup Boards', () => {
   });
 });
 
+
+describe('Mockup batch continuation', () => {
+  it('only includes unfinished boards and never regenerates all complete boards', () => {
+    const first = BRAND_MOCKUP_BOARDS[0];
+    const saved = [{ boardId: first.id, aiImageUrl: 'https://example.test/board.png' }];
+    expect(pendingBrandMockupBoards([])).toHaveLength(BRAND_MOCKUP_BOARDS.length);
+    expect(pendingBrandMockupBoards(saved).map(board => board.id)).not.toContain(first.id);
+    expect(pendingBrandMockupBoards([{ boardId: first.id, aiImageUrl: null }])).toHaveLength(BRAND_MOCKUP_BOARDS.length);
+    expect(pendingBrandMockupBoards(BRAND_MOCKUP_BOARDS.map(board => ({ boardId: board.id, aiImageUrl: 'https://example.test/board.png' })))).toEqual([]);
+  });
+});

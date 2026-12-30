@@ -13817,3 +13817,16 @@
 
 
 
+
+/* Knowledge library: actionable empty states and comfortable tap targets. */
+.kbm-row-detail { border: 0; background: transparent; color: inherit; text-align: left; cursor: pointer; min-height: 44px; padding: 0; }
+.kbm-row-detail:focus-visible, .kbm-icon-action:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; border-radius: 6px; }
+.kbm-empty .kbm-btn-primary { margin-top: 10px; }
+@media (max-width: 640px) {
+  .kbm-header-controls { width: 100%; }
+  .kbm-header-controls .kbm-search { flex: 1 1 100%; min-width: 0; height: 44px; }
+  .kbm-btn-primary, .kbm-ghost-btn { min-height: 44px; height: auto; }
+  .kbm-icon-action { width: 44px; height: 44px; flex-shrink: 0; }
+  .kbm-row { gap: 8px; padding: 8px; }
+  .kbm-row-status { max-width: 85px; white-space: normal; overflow-wrap: anywhere; }
+}

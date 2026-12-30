@@ -18,6 +18,28 @@ async function open() {
   return screen.getByRole('dialog', {name: 'Adicionar conhecimento'});
 }
 describe('Knowledge ingestion status', () => {
+  it('distinguishes failed loading from an empty library and retries', async () => {
+    mocks.workspace.mockRejectedValueOnce(new Error('offline')).mockResolvedValueOnce({ categories: DEFAULT_KNOWLEDGE_CATEGORIES, documents: [], products: [], brands: [], history: [], mostUsed: [], signedUrls: {} });
+    render(<KnowledgeLibraryPanel/>);
+    expect(await screen.findByRole('alert')).toHaveTextContent('Não foi possível carregar sua Biblioteca');
+    expect(screen.queryByText('Nada cadastrado nesta seção')).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name:'Tentar novamente'}));
+    await screen.findByText('Nada cadastrado nesta seção');
+    expect(mocks.workspace).toHaveBeenCalledTimes(2);
+  });
+  it('offers a clear recovery from an empty search and a contextual add action', async () => {
+    mocks.workspace.mockResolvedValue({ categories: DEFAULT_KNOWLEDGE_CATEGORIES, documents: [], products: [], brands: [], history: [], mostUsed: [], signedUrls: {} });
+    render(<KnowledgeLibraryPanel/>);
+    const search = await screen.findByRole('textbox', {name:'Buscar na Biblioteca'});
+    fireEvent.change(search, {target:{value:'inexistente'}});
+    expect(screen.getByText('Nenhum resultado encontrado')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', {name:'Limpar filtros'}));
+    expect(search).toHaveValue('');
+    fireEvent.click(screen.getByRole('tab', {name:'Produtos'}));
+    fireEvent.click(screen.getByRole('button', {name:'Adicionar primeiro item'}));
+    expect(screen.getByRole('dialog', {name:'Adicionar conhecimento'})).toBeInTheDocument();
+  });
+
   it('does not report success if the server persists an errored note', async () => {
     mocks.ingest.mockResolvedValue({status: 'erro', warnings: ['Falha de extração']});
     const dialog = await open();

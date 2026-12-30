@@ -141,6 +141,11 @@ export const BRAND_MOCKUP_BOARDS: readonly BrandMockupBoardSpec[] = [
   },
 ] as const;
 
+/** Only unfinished boards belong to the bulk creation action. */
+export function pendingBrandMockupBoards(saved: readonly { boardId?: string | null; aiImageUrl?: string | null }[]): BrandMockupBoardSpec[] {
+  return BRAND_MOCKUP_BOARDS.filter(board => !saved.some(item => item.boardId === board.id && item.aiImageUrl));
+}
+
 export function getBrandMockupBoard(boardId: string): BrandMockupBoardSpec | undefined {
   return BRAND_MOCKUP_BOARDS.find((b) => b.id === boardId);
 }

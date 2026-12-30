@@ -137,7 +137,7 @@ export function LogoStudioPanel({
 
   const handleFileUpload = (file: File | undefined) => {
     if (!file) return;
-    if (!file.type.startsWith('image/')) {
+    if (!['image/png', 'image/jpeg', 'image/webp'].includes(file.type)) {
       setError('Envie um arquivo de imagem (PNG, JPG ou WebP) como referência.');
       return;
     }
@@ -146,6 +146,7 @@ export function LogoStudioPanel({
       return;
     }
     const reader = new FileReader();
+    reader.onerror = () => setError('Não foi possível ler a imagem de referência. Tente outra foto.');
     reader.onload = () => {
       if (typeof reader.result === 'string') {
         setReferencePreview(reader.result);
@@ -314,10 +315,10 @@ export function LogoStudioPanel({
           </span>
           <div>
             <strong className="block text-[13.5px] font-semibold tracking-[-0.015em]">
-              Estúdio de Logotipos · Nano Banana IA
+              Crie ou refine seu logo
             </strong>
             <span className="text-[11px] text-white/50">
-              3 propostas autorais, refinamento iterativo por texto, referência visual e versões salvas
+              Crie três opções, escolha a favorita e ajuste os detalhes.
             </span>
           </div>
         </div>
@@ -327,22 +328,22 @@ export function LogoStudioPanel({
             type="button"
             disabled={busy}
             onClick={() => setShowSystemSync((v) => !v)}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1.5 text-[11px] font-medium text-white/80 ring-1 ring-white/[0.1] transition hover:bg-white/[0.12] hover:text-white"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white/[0.06] px-3 py-2 text-xs font-medium text-white/80 ring-1 ring-white/[0.1] transition hover:bg-white/[0.12] hover:text-white"
           >
-            <Palette size={12} /> Cores &amp; Fontes da Marca
+            <Palette size={12} /> Cores e fontes
           </button>
           <button
             type="button"
             disabled={busy}
             onClick={() => void handleGenerate3Proposals()}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-3.5 py-1.5 text-[11.5px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-45"
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-3.5 py-2 text-sm font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-45"
           >
             {busyMode === 'proposals' ? (
               <Loader2 size={12} className="animate-spin" />
             ) : (
               <Sparkles size={12} />
             )}
-            {busyMode === 'proposals' ? 'Criando 3 propostas…' : 'Gerar 3 propostas originais'}
+            {busyMode === 'proposals' ? 'Criando 3 propostas…' : 'Gerar 3 propostas de logo'}
           </button>
         </div>
       </div>
@@ -513,15 +514,15 @@ export function LogoStudioPanel({
             <input
               ref={fileInputRef}
               type="file"
-              accept="image/*"
+              accept="image/png,image/jpeg,image/webp"
               className="hidden"
-              onChange={(e) => handleFileUpload(e.target.files?.[0])}
+              onChange={(e) => { handleFileUpload(e.target.files?.[0]); e.target.value = ""; }}
             />
             <button
               type="button"
               disabled={busy}
               onClick={() => fileInputRef.current?.click()}
-              className="inline-flex items-center gap-1 rounded-full bg-white/[0.07] px-2.5 py-1 text-[11px] text-white/80 ring-1 ring-white/[0.1] hover:bg-white/[0.14]"
+              className="inline-flex min-h-11 items-center gap-1 rounded-xl bg-white/[0.07] px-3 py-2 text-xs text-white/80 ring-1 ring-white/[0.1] hover:bg-white/[0.14]"
             >
               <ImagePlus size={12} />
               {referencePreview ? 'Trocar referência' : 'Enviar imagem de referência'}
@@ -566,12 +567,13 @@ export function LogoStudioPanel({
             value={instruction}
             onChange={(e) => setInstruction(e.target.value)}
             placeholder='Ex.: "Deixe esse logo mais sofisticado, minimalista e com aparência de marca de luxo"'
-            className="min-w-[220px] flex-1 rounded-full bg-white/[0.05] px-4 py-2 text-xs text-white placeholder:text-white/35 ring-1 ring-white/[0.1] focus:outline-none focus:ring-white/30"
+            aria-label="O que você quer ajustar no logo?"
+            className="min-h-11 min-w-0 basis-[220px] flex-1 rounded-xl bg-white/[0.05] px-4 py-2 text-sm text-white placeholder:text-white/35 ring-1 ring-white/[0.1] focus:outline-none focus:ring-white/30"
           />
           <button
             type="submit"
-            disabled={busy || instruction.trim().length < 3}
-            className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 disabled:opacity-40"
+            disabled={busy || variationLimitReached || instruction.trim().length < 3}
+            className="inline-flex min-h-11 items-center gap-1.5 rounded-xl bg-white px-4 py-2 text-sm font-semibold text-[#0A0A0C] transition hover:bg-white/90 disabled:opacity-40"
           >
             {busyMode === 'refine' ? <Loader2 size={12} className="animate-spin" /> : <Send size={12} />}
             {busyMode === 'refine' ? 'Refinando…' : 'Refinar logo'}
@@ -583,7 +585,7 @@ export function LogoStudioPanel({
             <button
               key={chip}
               type="button"
-              disabled={busy}
+              disabled={busy || variationLimitReached}
               onClick={() => void handleRefine(chip)}
               className="rounded-full bg-white/[0.04] px-2.5 py-1 text-[10.5px] text-white/65 ring-1 ring-white/[0.07] transition hover:bg-white/[0.1] hover:text-white"
             >

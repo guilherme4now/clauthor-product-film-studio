@@ -8,6 +8,7 @@ const PRIMARY = [
   ['mockups', 'Mockups', Layers],
   ['website', 'Site', Globe],
   ['influencer', 'UGC', Video],
+  ['commercial', 'Vídeo publicitário', Film],
 ] as const;
 
 const SECONDARY = [
@@ -37,17 +38,17 @@ export function BrandToolNavigation({ active, influencerEnabled, officialLogo, i
   };
   const activeSecondary = SECONDARY.find(([id]) => id === active);
   return <nav aria-label="Soluções da marca" className="min-w-0 space-y-1.5">
-    <div role="group" aria-label="Ferramentas da marca" className={`grid min-w-0 grid-cols-2 gap-1.5 ${influencerEnabled ? 'min-[380px]:grid-cols-6 sm:grid-cols-5' : 'sm:grid-cols-4'}`}>
-      {PRIMARY.filter(([id]) => id !== 'influencer' || influencerEnabled).map(([id, label, Icon], index) => (
+    <div role="group" aria-label="Ferramentas da marca" className={`grid min-w-0 grid-cols-2 gap-1.5 ${influencerEnabled ? 'min-[420px]:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'}`}>
+      {PRIMARY.filter(([id]) => id !== 'influencer' || influencerEnabled).map(([id, label, Icon]) => (
         <button key={id} type="button" aria-pressed={active === id} aria-label={status[id] ? `${label}, ${status[id]}` : label}
           onClick={() => onSelect(id)}
-          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${influencerEnabled ? (index === 4 ? 'col-span-2 min-[380px]:col-span-3 sm:col-span-1' : index === 3 ? 'min-[380px]:col-span-3 sm:col-span-1' : 'min-[380px]:col-span-2 sm:col-span-1') : ''} ${active === id ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40 hover:bg-white/[0.08]'}`}>
+          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${active === id ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40 hover:bg-white/[0.08]'}`}>
           <span className="flex flex-wrap items-center justify-center gap-1.5"><Icon size={16} strokeWidth={1.8} className={active === id ? 'shrink-0 text-red-300' : 'shrink-0 text-white/65'} aria-hidden="true" /><span>{label}</span></span>
           {status[id] && <span className="max-w-full text-[10px] font-normal text-white/70">{status[id]}</span>}
         </button>
       ))}
     </div>
-    <button type="button" aria-pressed={active === 'commercial'} onClick={() => onSelect('commercial')} className={`flex min-h-11 w-full items-center justify-center gap-2 rounded-lg border px-3 py-2 text-sm font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-white ${active === 'commercial' ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40'}`}><Film size={16} className="text-red-300" aria-hidden="true" />Vídeo publicitário</button>
+
     {active === 'artes' && campaignActivity === 'batch' && <p role="status" className="rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2 text-xs leading-relaxed text-amber-100">O lote está em andamento. Ao trocar de ferramenta, ele será pausado após a arte atual. Volte às postagens para conferir e retomar.</p>}
     <details className="group rounded-lg">
       <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 text-xs font-medium text-white/75 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white [&::-webkit-details-marker]:hidden">
