@@ -72,6 +72,35 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
   const [resetMode, setResetMode] = useState(isResetMode);
   const recoveryRequested = useRef(isResetMode());
   const [forgotMode, setForgotMode] = useState(false);
+  const [mfaFactor, setMfaFactor] = useState<string | null>(null);
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaUnavailable, setMfaUnavailable] = useState(false);
+
+  const checkAssurance = useCallback(async () => {
+    try {
+      const { data, error } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+      if (error || !data) throw new Error('assurance_unavailable');
+      if (data.nextLevel === 'aal2' && data.currentLevel !== 'aal2') {
+        const { data: factors, error: factorsError } = await supabase.auth.mfa.listFactors();
+        const factor = factors?.totp.find((item) => item.status === 'verified');
+        if (factorsError || !factor) throw new Error('factor_unavailable');
+        setMfaUnavailable(false);
+        setMfaFactor(factor.id);
+        setLoading(false);
+        setSaving(false);
+        return false;
+      }
+      setMfaFactor(null);
+      setMfaUnavailable(false);
+      return true;
+    } catch {
+      setMfaUnavailable(true);
+      setErrorMessage('Não foi possível conferir a proteção da sua conta. Tente novamente.');
+      setLoading(false);
+      setSaving(false);
+      return false;
+    }
+  }, []);
   const [termsAccepted, setTermsAccepted] = useState(true);
   const [form, setForm] = useState({ email: '', password: '', phone: '', fullName: '', companyName: '', companySegment: '', companySize: '', goals: [] as string[], tools: [] as string[], priorityProblem: '' });
 
@@ -125,6 +154,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
         setLoading(false);
         return;
       }
+      if (!await checkAssurance() || !mounted) return;
       if (onAuthenticated) {
         onAuthenticated();
         return;
@@ -157,7 +187,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       mounted = false;
       listener.subscription.unsubscribe();
     };
-  }, [hydrateDraft, onAuthenticated, redirectTo, router]);
+  }, [hydrateDraft, onAuthenticated, redirectTo, router, checkAssurance]);
 
   const updateField = (field: keyof typeof form, value: string) => setForm((current) => ({ ...current, [field]: value }));
   const toggleOption = (field: 'goals' | 'tools', value: string) => setForm((current) => ({ ...current, [field]: current[field].includes(value) ? current[field].filter((item) => item !== value) : [...current[field], value] }));
@@ -169,6 +199,7 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       // ignore storage errors
     }
     setUserId(id);
+    if (!await checkAssurance()) return;
     try {
       await callEnsureProfile({ data: { fullName: form.fullName.trim() || undefined } });
     } catch {
@@ -179,6 +210,24 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
       return;
     }
     router.replace(redirectTo);
+  };
+
+  const handleMfa = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!mfaFactor || !/^\d{6}$/.test(mfaCode)) return;
+    setSaving(true);
+    setErrorMessage('');
+    try {
+      const { error } = await supabase.auth.mfa.challengeAndVerify({ factorId: mfaFactor, code: mfaCode });
+      if (error) throw error;
+      const { data } = await supabase.auth.getSession();
+      if (!data.session) throw new Error('session_unavailable');
+      setMfaCode('');
+      await resumeAfterAuth(data.session.user.id);
+    } catch {
+      setErrorMessage('Código inválido ou expirado. Confira o aplicativo autenticador e tente novamente.');
+      setSaving(false);
+    }
   };
 
   const handleAuth = async (event: FormEvent<HTMLFormElement>) => {
@@ -384,7 +433,22 @@ export function AuthPanel({ redirectTo = '/space', onAuthenticated }: AuthPanelP
           aria-labelledby="auth-title"
           className="rounded-2xl border border-white/10 bg-[#111114] p-6 shadow-2xl shadow-black/60 sm:p-7"
         >
-          {resetMode ? (
+          {mfaUnavailable || mfaFactor ? (
+            <form className="space-y-4" onSubmit={handleMfa}>
+              <div className="text-center">
+                <LockKeyhole className="mx-auto mb-3 text-white/80" size={26} />
+                <h1 id="auth-title" className="text-lg font-semibold">Verificação em duas etapas</h1>
+                <p className="mt-2 text-xs text-white/60">Confirme sua identidade para acessar sua conta.</p>
+              </div>
+              {mfaFactor && !mfaUnavailable && <label className="block text-xs text-white/70">
+                Código do aplicativo autenticador
+                <input className="mt-2 w-full rounded-xl border border-white/20 bg-white/5 px-4 py-3 text-center text-sm tracking-widest" value={mfaCode} onChange={e => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))} inputMode="numeric" autoComplete="one-time-code" maxLength={6} required />
+              </label>}
+              {errorMessage && <p role="alert" className="text-xs text-red-400">{errorMessage}</p>}
+              {mfaUnavailable ? <button type="button" className="w-full rounded-xl bg-white px-4 py-3 text-sm font-semibold text-black" onClick={() => void resumeAfterAuth(userId)}>Tentar novamente</button> : <button type="submit" disabled={saving || mfaCode.length !== 6} className="w-full rounded-xl bg-white px-4 py-3 text-sm font-semibold text-black disabled:opacity-40">{saving ? 'Verificando…' : 'Confirmar e entrar'}</button>}
+              <button type="button" className="w-full text-xs text-white/70" onClick={async () => { const { error } = await supabase.auth.signOut(); if (error) { setErrorMessage('Não foi possível sair. Tente novamente.'); return; } setMfaUnavailable(false); setMfaFactor(null); setMfaCode(''); setResetMode(false); setSaving(false); setErrorMessage(''); }}>Voltar ao login</button>
+            </form>
+          ) : resetMode ? (
             <>
               <div className="mb-5 text-center">
                 <h1 id="auth-title" className="text-lg font-semibold tracking-tight">

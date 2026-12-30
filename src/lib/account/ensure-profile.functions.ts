@@ -39,12 +39,13 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
     const selectCols =
       'full_name, company_name, company_segment, company_size, role, plan, tokens_used, tokens_limit, credits';
 
-    const { data: existing } = await admin
+    const { data: existing, error: readError } = await admin
       .from('company_profiles')
       .select(selectCols)
       .eq('id', userId)
       .maybeSingle();
 
+    if (readError) throw new Error('account_profile_unavailable');
     if (existing) {
       const row = existing as EnsuredCompanyProfile;
       const used = Number(row.tokens_used ?? 0);
@@ -57,10 +58,16 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
           .from('company_profiles')
           .update({ tokens_limit: nextLimit })
           .eq('id', userId)
+          .eq('tokens_limit', limit)
+          .eq('tokens_used', used)
           .select(selectCols)
           .maybeSingle();
         if (toppedUp) return toppedUp as EnsuredCompanyProfile;
-        return { ...row, tokens_limit: nextLimit };
+        // A concurrent purchase or debit may have changed the snapshot. Re-read,
+        // never overwrite or return an imaginary balance.
+        const { data: current, error: currentError } = await admin.from('company_profiles').select(selectCols).eq('id', userId).maybeSingle();
+        if (!currentError && current) return current as EnsuredCompanyProfile;
+        throw new Error('account_balance_unavailable');
       }
       return row;
     }
@@ -83,7 +90,7 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
           onboarding_completed: true,
           tokens_limit: TOKENS_PER_ALBUM_PHOTO,
         },
-        { onConflict: 'id' },
+        { onConflict: 'id', ignoreDuplicates: true },
       )
       .select(selectCols)
       .maybeSingle();
@@ -92,16 +99,9 @@ export const ensureUserProfile = createServerFn({ method: 'POST' })
       return created as EnsuredCompanyProfile;
     }
 
-    // Safe non-blocking fallback object if DB read lags momentarily
-    return {
-      full_name: fallbackName,
-      company_name: fallbackName || 'Meu Espaço Clauthor',
-      company_segment: 'Outro',
-      company_size: 'Só eu',
-      role: 'member',
-      plan: 'free',
-      tokens_used: 0,
-      tokens_limit: TOKENS_PER_ALBUM_PHOTO,
-      credits: 0,
-    };
+    if (!error) {
+      const { data: raced, error: racedError } = await admin.from('company_profiles').select(selectCols).eq('id', userId).maybeSingle();
+      if (!racedError && raced) return raced as EnsuredCompanyProfile;
+    }
+    throw new Error('account_profile_unavailable');
   });

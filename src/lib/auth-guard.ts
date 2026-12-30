@@ -4,7 +4,7 @@ import { useRouter } from '@/lib/next-compat/navigation';
 import { supabase } from '@/lib/supabase';
 
 export type UserRole = 'member' | 'admin' | null;
-export type AuthState = 'loading' | 'unauthenticated' | 'authenticated';
+export type AuthState = 'loading' | 'unauthenticated' | 'authenticated' | 'mfa_required';
 
 export interface AuthResult {
   state: AuthState;
@@ -25,7 +25,7 @@ const AUTH_CACHE_TTL_MS = 60_000;
 
 if (typeof window !== 'undefined') {
   supabase.auth.onAuthStateChange((event) => {
-    if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED') {
+    if (event === 'SIGNED_OUT' || event === 'SIGNED_IN' || event === 'USER_UPDATED' || event === 'MFA_CHALLENGE_VERIFIED') {
       cachedAuth = null;
     }
   });
@@ -46,6 +46,15 @@ export async function resolveAuth(): Promise<AuthResult> {
   if (!sessionData.session) {
     cachedAuth = null;
     return { state: 'unauthenticated', userId: null, role: null, onboardingCompleted: null };
+  }
+  const { data: assurance, error: assuranceError } = await supabase.auth.mfa.getAuthenticatorAssuranceLevel();
+  if (assuranceError || !assurance) {
+    cachedAuth = null;
+    throw new Error('account_assurance_unavailable');
+  }
+  if (assurance.nextLevel === 'aal2' && assurance.currentLevel !== 'aal2') {
+    cachedAuth = null;
+    return { state: 'mfa_required', userId: null, role: null, onboardingCompleted: null };
   }
   const userId = sessionData.session.user.id;
   const { data: profile } = await supabase
@@ -111,6 +120,12 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | 'optional' | null 
       }
       if (cancelled || version !== requestVersion) return;
 
+      if (result.state === 'mfa_required') {
+        setAuth(result);
+        router.replace('/login');
+        return;
+      }
+
       if (result.state === 'unauthenticated') {
         setAuth(result);
         if (requiredRole !== 'optional') {
@@ -131,7 +146,7 @@ export function useAuthGuard(requiredRole: 'admin' | 'user' | 'optional' | null 
 
     const { data: listener } = supabase.auth.onAuthStateChange((event, session) => {
       if (cancelled) return;
-      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED') {
+      if (event === 'SIGNED_IN' || event === 'SIGNED_OUT' || event === 'TOKEN_REFRESHED' || event === 'USER_UPDATED' || event === 'MFA_CHALLENGE_VERIFIED') {
         cachedAuth = null;
         // Invalidate previous in-flight requests immediately on a session change.
         ++requestVersion;

@@ -985,6 +985,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       supabase.from('whatsapp_connections').select('status').eq('user_id', userId).maybeSingle(),
       fetchWorkspaceAccess().catch(() => null),
     ]);
+    if ((await supabase.auth.getSession()).data.session?.user.id !== userId) return;
     if (accessResult) setWorkspaceAccess(accessResult);
     let resolvedProfile = profileResult.data as Profile | null;
     if (!resolvedProfile && !profileResult.error) {
@@ -992,23 +993,11 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         const ensured = await ensureUserProfile({ data: {} });
         resolvedProfile = ensured as Profile;
       } catch {
-        if (!resolvedProfile) {
-          const emailPrefix =
-            sessionData.session.user.email?.split('@')[0]?.replace(/[._-]+/g, ' ').trim() || '';
-          resolvedProfile = {
-            full_name: emailPrefix,
-            company_name: emailPrefix || 'Meu Espaço Clauthor',
-            company_segment: 'Outro',
-            company_size: 'Só eu',
-            role: 'member',
-            plan: 'free',
-            tokens_used: 0,
-            tokens_limit: 0,
-            credits: 0,
-          };
-        }
+        // Never display a fabricated quota when the authenticated profile could not be created.
+        resolvedProfile = null;
       }
     }
+    if ((await supabase.auth.getSession()).data.session?.user.id !== userId) return;
     setProfile(resolvedProfile);
     setRuns(
       mergeHistoryRuns(
@@ -1949,10 +1938,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     });
   }, []);
 
-  if (auth.state === 'loading') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
+  if (auth.state === 'loading' || auth.state === 'mfa_required') return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
   if (loading) return <div className="ds-empty" style={{ minHeight: '60vh' }}><div className="ds-skeleton" style={{ width: 48, height: 48, borderRadius: 12 }} /><p>Carregando</p></div>;
   if (error && !profile) return <div className="ds-empty"><p>{error}</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Voltar</button></div>;
-  if (!profile) return <div className="ds-empty"><p>Cadastro incompleto.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => navigate('/login')}>Continuar</button></div>;
+  if (!profile) return <div className="ds-empty"><p>Não foi possível consultar os dados e o saldo da sua conta.</p><button className="ds-btn ds-btn-secondary ds-btn-sm" style={{ marginTop: 12 }} onClick={() => { setLoading(true); void loadWorkspace(); }}>Tentar novamente</button></div>;
 
   const openStudioAlbumInChat = (albumId: string, label: string) => {
     if (!isVisible('studio')) { setError('Esta funcionalidade não está disponível no momento.'); return; }

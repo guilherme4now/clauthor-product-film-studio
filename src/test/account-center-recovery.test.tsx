@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocks = vi.hoisted(() => ({
   createServiceClient: vi.fn(),
@@ -141,6 +141,27 @@ describe('Minha Conta – recovery without changing the wallet', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(profileQuery.eq).toHaveBeenCalledWith('id', userId);
     expect(detailsQuery.eq).toHaveBeenCalledWith('user_id', userId);
+  });
+
+  it('requires server-side AAL2 when the account has a verified factor', async () => {
+    const { context } = makeContext();
+    const original = await context.supabase.auth.getUser();
+    context.supabase.auth.getUser.mockResolvedValue({ ...original, data: { user: { ...original.data.user, factors: [{ status: 'verified' }] } } } as never);
+    await expect(overview({ ...context, claims: { aal: 'aal1' } })).rejects.toThrow('account_second_factor_required');
+    expect(mocks.createServiceClient).not.toHaveBeenCalled();
+    expect(await overview({ ...context, claims: { aal: 'aal2' } })).toMatchObject({ user: { mfaEnabled: true } });
+  });
+
+  it('preserves unsaved profile text during a background credits update', async () => {
+    const { context } = makeContext();
+    renderAccount();
+    await screen.findByText('Brand Kit de user-account-test');
+    const name = screen.getByDisplayValue(profile.full_name);
+    fireEvent.change(name, { target: { value: 'Nome ainda não salvo' } });
+    const initialReads = context.supabase.auth.getUser.mock.calls.length;
+    await act(async () => { window.dispatchEvent(new CustomEvent('clauthor:credits-updated')); });
+    await waitFor(() => expect(context.supabase.auth.getUser.mock.calls.length).toBeGreaterThan(initialReads));
+    expect(screen.getByDisplayValue('Nome ainda não salvo')).toBeInTheDocument();
   });
 
   it('recovers from the failure of a secondary query and history, keeping the confirmed balance', async () => {

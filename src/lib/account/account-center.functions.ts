@@ -168,6 +168,21 @@ async function withReadDeadline<T>(read: () => PromiseLike<T>, timeoutMs: number
   }
 }
 
+// Account read/write endpoints enforce the verified second factor independently of the UI.
+type AssuranceContext = { userId: string; claims?: { aal?: unknown }; supabase: { auth: { getUser: () => PromiseLike<{ data: { user: { id: string; factors?: Array<{ status: string }> } | null }; error: unknown }> } } };
+function assertAccountAssurance(context: AssuranceContext, user: { id: string; factors?: Array<{ status: string }> } | null) {
+  if (!user || user.id !== context.userId) throw new Error('account_identity_unavailable');
+  if (user.factors?.some(factor => factor.status === 'verified') && context.claims?.aal !== 'aal2') {
+    throw new Error('account_second_factor_required');
+  }
+}
+
+async function requireAccountAssurance(context: AssuranceContext) {
+  const result = await withReadDeadline(() => context.supabase.auth.getUser(), 10_000);
+  if (result.error) throw new Error('account_identity_unavailable');
+  assertAccountAssurance(context, result.data.user);
+}
+
 export const getAccountCenterOverview = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
@@ -184,6 +199,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       console.warn('[account-center] authenticated identity unavailable');
       throw new Error('account_identity_unavailable');
     }
+    assertAccountAssurance(context, authUser);
     if (profileRes.error || !profile || profile.id !== userId ||
         ![profile.tokens_limit, profile.tokens_used, profile.tokens_reserved, profile.credits].every(Number.isFinite)) {
       console.warn('[account-center] account profile or balance unavailable');
@@ -696,6 +712,7 @@ export const updateAccountProfile = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => updateProfileSchema.parse(input))
   .handler(async ({ data, context }) => {
+    await requireAccountAssurance(context);
     const userId = context.userId;
     const admin = createServiceClient();
 
@@ -773,6 +790,7 @@ export const createStripeBillingPortalSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => billingPortalSchema.parse(input))
   .handler(async ({ data, context }) => {
+    await requireAccountAssurance(context);
     const userId = context.userId;
     const secretKey = await loadStripeSecretKey();
     if (!secretKey) {
@@ -865,6 +883,7 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => planCheckoutSchema.parse(input))
   .handler(async ({ data, context }) => {
+    await requireAccountAssurance(context);
     const {readDynamicPricingCatalog}=await import('@/lib/billing/plans-store.server');
     const catalog=await readDynamicPricingCatalog(true);
     if(catalog.paymentConfig.officialGateway!=='stripe'&&!catalog.paymentConfig.stripeFallbackEnabled) return {ok:false as const,message:'Use Mercado Pago para contratar seu plano.'};
@@ -922,10 +941,11 @@ export const createPlanUpgradeCheckoutSession = createServerFn({ method: 'POST' 
 export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
+    await requireAccountAssurance(context);
     const userId = context.userId;
     const admin = createServiceClient();
 
-    const [authRes, profileRes, subsRes, runsRes, ticketsRes, legalRes, eventsRes] = await Promise.all([
+    const [authRes, profileRes, subsRes, runsRes, ticketsRes, legalRes, eventsRes, reelsKitRes, reelsRes, videosRes, squadRunsRes] = await Promise.all([
       admin.auth.admin.getUserById(userId),
       admin.from('company_profiles').select('*').eq('id', userId).maybeSingle(),
       admin.from('user_squad_subscriptions').select('*').eq('user_id', userId),
@@ -933,16 +953,22 @@ export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
       admin.from('support_tickets').select('*').eq('user_id', userId),
       admin.from('legal_acceptances').select('*').eq('user_id', userId),
       admin.from('subscription_events').select('*').eq('profile_id', userId),
+      admin.from('reels_brand_kits').select('*').eq('user_id', userId),
+      admin.from('reels_projects').select('*').eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
+      admin.from('video_generations').select('id,campaign_id,created_at,duration_seconds,credits_cost,status,updated_at').eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
+      admin.from('squad_runs').select('id,status,created_at,request_text,final_output,total_tokens').eq('user_id', userId).order('created_at', { ascending: false }).limit(500),
     ]);
 
     if (authRes.error || authRes.data?.user?.id !== userId || profileRes.error ||
-        subsRes.error || runsRes.error || ticketsRes.error || legalRes.error || eventsRes.error) {
+        subsRes.error || runsRes.error || ticketsRes.error || legalRes.error || eventsRes.error ||
+        reelsKitRes.error || reelsRes.error || videosRes.error || squadRunsRes.error) {
       throw new Error('account_export_unavailable');
     }
 
     return {
       ok: true as const,
       exportedAt: new Date().toISOString(),
+      scope: 'Dados principais, registros recentes de uso e projetos Reels. Não inclui arquivos binários, Brand Studio completo, Base de Conhecimento ou arquivos locais de conversas. Solicite uma exportação complementar pelo Suporte.',
       data: {
         account: {
           id: userId,
@@ -950,6 +976,7 @@ export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
           created_at: authRes.data?.user?.created_at ?? null,
           last_sign_in_at: authRes.data?.user?.last_sign_in_at ?? null,
           account_details: authRes.data?.user?.user_metadata?.account_details ?? null,
+          chat_continuity: authRes.data?.user?.user_metadata?.clauthor_continuity ?? null,
         },
         profile: profileRes.data ?? null,
         subscriptions: subsRes.data ?? [],
@@ -957,6 +984,10 @@ export const exportPersonalDataLgpd = createServerFn({ method: 'POST' })
         support_tickets: ticketsRes.data ?? [],
         legal_acceptances: legalRes.data ?? [],
         timeline_events: eventsRes.data ?? [],
+        reels_brand_kit: reelsKitRes.data ?? [],
+        reels_projects: reelsRes.data ?? [],
+        video_history: videosRes.data ?? [],
+        squad_runs: squadRunsRes.data ?? [],
       },
     };
   });
@@ -970,6 +1001,7 @@ export const requestAccountDeletionLgpd = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => deletionSchema.parse(input))
   .handler(async ({ data, context }) => {
+    await requireAccountAssurance(context);
     const userId = context.userId;
     const admin = createServiceClient();
 
@@ -1009,6 +1041,7 @@ export const createAccountSupportTicket = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
   .inputValidator((input: unknown) => supportTicketSchema.parse(input))
   .handler(async ({ data, context }) => {
+    await requireAccountAssurance(context);
     const userId = context.userId;
     const admin = createServiceClient();
 
