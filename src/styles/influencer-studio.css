@@ -169,3 +169,27 @@
 .infl-repair-card .infl-dropzone:hover, .infl-repair-card .infl-dropzone.is-dragover { border-color: var(--signal); }
 .infl-repair-card .infl-dropzone-copy { display: flex; flex-direction: column; gap: 4px; align-items: center; }
 .infl-script-delivery { padding: 14px 0; border-top: 1px solid var(--border); border-bottom: 1px solid var(--border); }
+
+/* Recovery is a single task, not a second dashboard. */
+.infl-repair-card.infl-repair-compact { padding: 18px; gap: 12px; border-color: var(--border); max-width: 640px; margin-inline: auto; width: 100%; }
+.infl-repair-compact .infl-repair-intro { align-items: center; gap: 12px; }
+.infl-repair-compact .infl-repair-icon { background: var(--surface-2); color: var(--text-2); }
+.infl-repair-compact .infl-repair-intro h3 { font-size: 19px; margin-bottom: 4px; }
+.infl-repair-compact .infl-repair-note { display: flex; align-items: center; gap: 6px; margin-top: 7px; font-size: 12px; }
+.infl-repair-compact .infl-repair-note svg { flex-shrink: 0; color: var(--success); }
+.infl-repair-compact .infl-dropzone { min-height: 105px; flex-direction: row; gap: 12px; }
+.infl-repair-compact .infl-dropzone-copy { align-items: flex-start; text-align: left; }
+.infl-repair-compact .infl-retry-photo { width: 100%; }
+.infl-repair-compact .infl-repair-back { background: none; border: 0; color: var(--text-2); min-height: 44px; text-decoration: underline; text-underline-offset: 3px; font-size: 13px; cursor: pointer; }
+.infl-repair-progress { display: flex; align-items: center; gap: 8px; color: var(--text-2); font-size: 13px; }
+.infl-script-body { min-width: 0; }
+.infl-script-body > summary { cursor:pointer; color:var(--text-2); min-height:44px; padding-block:12px; font-size:13px; }
+.infl-script-body[open] > summary { margin-bottom: 10px; }
+.infl-chat-shell .infl-chat-header { display:flex; align-items:center; gap:12px; justify-content:space-between; flex-wrap:wrap; }
+.infl-chat-shell .infl-chat-header > div { flex:1 1 200px; min-width:0; }
+.infl-chat-shell .infl-chat-header .infl-header-new { padding:9px 12px; min-height:44px; flex-shrink:0; font-size:13px; }
+.infl-review-workspace { max-width: 760px; margin-inline:auto; width:100%; }
+@media(max-width:560px) {
+  .infl-repair-card.infl-repair-compact { padding: 14px; }
+  .infl-chat-shell .infl-chat-header .infl-header-new { font-size:12px; }
+}

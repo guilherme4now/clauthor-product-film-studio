@@ -1,3 +1,4 @@
+import { toJpegOrPng } from '@/lib/influencer-draft';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
 import { VideoQualityReview } from '@/components/shared/video-quality-review';
@@ -162,8 +163,12 @@ export function AdVideoStudio({
   const [objective, setObjective] = useState<string>('vender');
   const [audience, setAudience] = useState<string>('');
   const [cta, setCta] = useState<string>('');
+  const [photoPreparing, setPhotoPreparing] = useState(false);
+  const photoLock = useRef(false);
+  const [photoBroken, setPhotoBroken] = useState(false);
   const [productImages, setProductImages] = useState<UploadedProductImage[]>([]);
   const [dragOver, setDragOver] = useState(false);
+  useEffect(() => { setPhotoBroken(false); }, [brandContext?.productPreviewUrl]);
 
   // Subtle progressive drawers (closed by default = Menos é Mais)
   const [stylesOpen, setStylesOpen] = useState(false);
@@ -210,29 +215,27 @@ export function AdVideoStudio({
   }, [initialProductId, initialBrandId]);
 
   const handleProductImageFiles = useCallback(async (files: FileList | File[] | null) => {
-    if (!files || files.length === 0) return;
+    if (!files?.length || photoLock.current) return;
+    photoLock.current = true;
+    setPhotoPreparing(true);
     setErrorText('');
     const next: UploadedProductImage[] = [];
-    for (const file of Array.from(files).slice(0, 3)) {
-      if (quickCommercial && !['image/jpeg', 'image/png'].includes(file.type)) { setErrorText('Escolha uma foto JPG ou PNG.'); continue; }
-      if (!file.type.startsWith('image/')) continue;
-      if (file.size > 8 * 1024 * 1024) {
-        setErrorText(`"${file.name}" excede 8 MB.`);
-        continue;
+    try {
+      for (const file of Array.from(files).slice(0, quickCommercial ? 1 : 3)) {
+        if (!file.type.startsWith('image/')) { setErrorText('Escolha uma imagem JPG, PNG ou WebP.'); continue; }
+        if (file.size > 8 * 1024 * 1024) { setErrorText(`"${file.name}" excede 8 MB.`); continue; }
+        const normalized = quickCommercial ? await toJpegOrPng(file) : file;
+        if (normalized.size > 8 * 1024 * 1024) throw new Error('A imagem preparada excede 8 MB. Escolha uma foto menor.');
+        const dataUrl = await readFileDataUrl(normalized);
+        next.push({ id: crypto.randomUUID(), name: normalized.name, mimeType: normalized.type, base64: dataUrl, previewUrl: dataUrl });
       }
-      const dataUrl = await readFileDataUrl(file);
-      next.push({
-        id: crypto.randomUUID(),
-        name: file.name,
-        mimeType: file.type,
-        base64: dataUrl,
-        previewUrl: dataUrl,
-      });
-    }
-    if (next.length > 0) {
-      setProductImages((prev) => quickCommercial ? next.slice(0, 1) : [...prev, ...next].slice(0, 3));
-      setStage('canvas');
-    }
+      if (next.length) {
+        setPhotoBroken(false);
+        setProductImages(prev => quickCommercial ? next.slice(0,1) : [...prev,...next].slice(0,3));
+        setStage('canvas');
+      }
+    } catch (error) { setErrorText(error instanceof Error ? error.message : 'Não foi possível preparar a foto.'); }
+    finally { photoLock.current = false; setPhotoPreparing(false); }
   }, [quickCommercial]);
 
   useEffect(() => {
@@ -255,6 +258,7 @@ export function AdVideoStudio({
       existingProjectId?: string;
     }) => {
       const effectivePrompt = (options?.overridePrompt ?? standalonePrompt).trim();
+      if (photoLock.current || (simpleCommercial && photoBroken)) { setErrorText('Verifique a foto do produto antes de criar o roteiro.'); return; }
       if (brandContext && !brandContext.productPreviewUrl) {
         setErrorText('Adicione a foto do produto em Minha marca.');
         return;
@@ -348,7 +352,7 @@ export function AdVideoStudio({
       standalonePrompt,
       brandContext,
       quickCommercial,
-      simpleCommercial,
+      simpleCommercial, photoBroken,
       selectedProductId,
       selectedBrandId,
       productImages,
@@ -562,7 +566,7 @@ export function AdVideoStudio({
         type="file"
         hidden
         multiple={!quickCommercial}
-        accept={quickCommercial ? "image/png,image/jpeg" : "image/png,image/jpeg,image/webp"}
+        accept="image/png,image/jpeg,image/webp"
         onChange={(e) => {
           void handleProductImageFiles(e.target.files);
           e.target.value = '';
@@ -674,23 +678,27 @@ export function AdVideoStudio({
       {/* ──────────────── STAGE 1: MINIMALIST DIRECTOR CANVAS ──────────────── */}
       {stage === 'canvas' && !busy && (
         <div className="vc-canvas">
-          {simpleCommercial ? <div className="space-y-3 rounded-xl border border-white/15 p-4">
-            <div className="flex flex-wrap items-center gap-3">
-              {(brandContext?.productPreviewUrl || productImages[0]?.previewUrl) && <img src={brandContext?.productPreviewUrl || productImages[0]?.previewUrl} alt="Foto do produto da marca" className="h-20 w-20 rounded-lg bg-black object-contain" />}
-              <div className="min-w-0 flex-1">
-                <p className="text-sm font-semibold">{(brandContext?.productPreviewUrl || productImages[0]?.previewUrl) ? 'Sua foto está pronta' : 'Adicione a foto do produto'}</p>
-                <p className="mt-1 text-xs text-white/70">A IA adapta a direção automaticamente. Vídeo vertical de 8 segundos.</p>
-              </div>
-              <button type="button" className="vc-pill-btn !min-h-11" onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()}>{(brandContext?.productPreviewUrl || productImages[0]?.previewUrl) ? 'Trocar foto' : 'Enviar foto'}</button>
+          {simpleCommercial ? <section aria-label="Foto do produto" className="mx-auto w-full max-w-[620px] space-y-4 px-1 py-2">
+            <div className="flex items-center gap-3 text-xs font-medium text-white/65" aria-label="Etapas de criação">
+              <span className="font-semibold text-white">Foto</span><span>→</span><span>Roteiro</span><span>→</span><span>Vídeo</span>
             </div>
-            <details className="group">
-              <summary className="min-h-11 cursor-pointer py-3 text-sm text-white/75">Personalizar direção (opcional)</summary>
-              <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={900} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
+            <div><h2 className="text-xl font-semibold tracking-tight text-white">Seu produto, em cena.</h2><p className="mt-1 text-sm text-white/70">Vídeo publicitário vertical · 8 segundos</p></div>
+            {(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) && !photoBroken ? <div className="flex items-center gap-3 rounded-xl border border-white/15 p-3">
+              <img src={brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl} onError={() => setPhotoBroken(true)} alt="Foto do produto" className="h-24 w-20 shrink-0 rounded-lg bg-black object-contain"/>
+              <div className="min-w-0 flex-1"><p className="text-sm font-semibold text-white">Foto adicionada</p><p className="mt-1 text-xs text-white/65">A IA usará esta referência visual.</p></div>
+              <button type="button" className="vc-pill-btn !min-h-11" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()}>Trocar</button>
+            </div> : <button type="button" disabled={photoPreparing} onClick={brandContext ? brandContext.onManageMedia : () => imageInputRef.current?.click()} className="flex min-h-32 w-full flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/35 bg-white/[0.035] p-4 text-center hover:bg-white/[0.07]">
+              {photoPreparing ? <LoaderCircle size={24} className="ms-spinner"/> : <ImagePlus size={24} className="text-white/85"/>}
+              <strong className="text-sm text-white">{photoPreparing ? 'Preparando sua foto…' : photoBroken ? 'Trocar foto indisponível' : 'Enviar foto do produto'}</strong>
+              <span className="text-xs text-white/60">{brandContext ? 'Selecione a foto em Minha marca' : 'JPG, PNG ou WebP · até 8 MB'}</span>
+            </button>}
+            <details className="group border-b border-white/10">
+              <summary className="min-h-11 cursor-pointer py-3 text-sm text-white/75">Direção criativa (opcional)</summary>
+              <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input mb-3 w-full" rows={2} maxLength={900} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
             </details>
-            {standalonePrompt && <p className="text-xs text-white/65">Sua direção adicional foi incluída.</p>}
-            <button type="button" className="vc-primary-cta !min-h-11 w-full justify-center" disabled={busy || !(brandContext?.productPreviewUrl || productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
-            <p className="text-xs text-white/65">O roteiro usa a cota de IA. A renderização custa {INFLUENCER_VIDEO_CREDITS_COST} créditos de vídeo.</p>
-          </div> : <>
+            <button type="button" className="vc-primary-cta !min-h-12 w-full justify-center" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
+            <p className="text-center text-xs text-white/65">Você revisa o roteiro antes de gerar. Vídeo: {INFLUENCER_VIDEO_CREDITS_COST} créditos.</p>
+          </section> : <>
           {/* Obsidian Viewfinder Dropzone */}
           <div
             className={`vc-viewfinder ${dragOver ? 'is-drag' : ''} ${productImages.length > 0 ? 'has-media' : ''}`}
@@ -1058,6 +1066,7 @@ export function AdVideoStudio({
           )}
 
           {/* Clean Editorial Header + Single Luminous Approve Button */}
+          {simpleCommercial && <div className="flex flex-wrap items-center gap-2 px-1 pb-3 text-xs text-white/65"><span className="text-emerald-300">Foto pronta</span><span>→</span><span className="font-semibold text-white">Revisar roteiro</span><span>→</span><span>Gerar vídeo</span></div>}
           <div className="vc-story-head">
             <div className="vc-story-title">
               {activeProductPreview && (

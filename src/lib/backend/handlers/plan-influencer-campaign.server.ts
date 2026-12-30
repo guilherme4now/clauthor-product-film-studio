@@ -1,3 +1,4 @@
+import { readReferenceImage } from './shared/video-reference.server';
 import { isSharedBrandProductPath, isProjectMediaPath } from '@/lib/branding/brand-project-media';
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion, type GeminiChatMessage } from '@lovable.dev/ai-gateway';
 import { createServiceClient, type AnyClient } from "../clients.server";
@@ -19,7 +20,6 @@ const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{
 const FORMAT_RATIOS: Record<string, string> = { vertical: "9:16", horizontal: "16:9" };
 const ALLOWED_DURATIONS = [8];
 const STALE_PLANNING_MS = 5 * 60 * 1000;
-const STORAGE_BUCKET = "squad-attachments";
 const GEMINI_MODEL = "google/gemini-3.8-flash";
 
 interface Brief {
@@ -82,17 +82,6 @@ function parseBrief(raw: unknown): Brief | null {
   if (typeof durationSeconds !== "number" || !ALLOWED_DURATIONS.includes(durationSeconds)) return null;
   if (typeof style !== "string" || style.length > 200) return null;
   return { description: description.trim(), format, durationSeconds, style: style.trim() };
-}
-
-async function signedImageUrl(
-  admin: AnyClient,
-  userId: string,
-  path: string | null,
-): Promise<string | null> {
-  if (!path || !path.startsWith(`${userId}/`)) return null;
-  const { data, error } = await admin.storage.from(STORAGE_BUCKET).createSignedUrl(path, 300);
-  if (error || !data?.signedUrl) return null;
-  return data.signedUrl;
 }
 
 function flattenPlannerMessages(
@@ -218,13 +207,18 @@ export async function handler(req: Request): Promise<Response> {
       if (!draft.product?.confirmed || !draft.product_image_path?.startsWith(`${user.id}/`)) {
         return json({error:"Confirme o produto e envie a foto real antes de preparar o roteiro."},400);
       }
-      // Fail before allocating credits when an official reference is unavailable.
-      const [productUrl, faceUrl] = await Promise.all([
-        signedImageUrl(admin,user.id,draft.product_image_path),
-        signedImageUrl(admin,user.id,official.referencePath),
-      ]);
-      if (!productUrl || !faceUrl) return json({error:"A foto do produto ou da influencer oficial não está disponível. Revise as referências."},400);
     }
+    const [productRead, faceRead] = await Promise.all([
+      readReferenceImage(admin,user.id,draft.product_image_path,authorization),
+      (official?.referencePath ?? draft.reference_image_path)
+        ? readReferenceImage(admin,user.id,official?.referencePath ?? draft.reference_image_path,authorization)
+        : Promise.resolve(null),
+    ]);
+    if (!productRead.ok) return json({error:'Não foi possível verificar a foto do produto. Volte à foto e tente recuperar ou trocar a imagem antes de criar o roteiro.'},400);
+    if (faceRead && !faceRead.ok) return json({error:'Não foi possível verificar a foto da apresentadora. Revise a imagem antes de criar o roteiro.'},400);
+    const asDataUrl = (media: { mimeType?: string; bytesBase64Encoded?: string }) => `data:${media.mimeType};base64,${media.bytesBase64Encoded}`;
+    const productImage = asDataUrl(productRead.media);
+    const referenceImage = faceRead?.ok ? asDataUrl(faceRead.media) : null;
     const persistedBrief = official ? {
       ...brief, brandProjectId: official.projectId, brandIdentityRevision: official.revision,
       productImagePath: draft.product_image_path,
@@ -262,12 +256,6 @@ export async function handler(req: Request): Promise<Response> {
     }
 
     try {
-      const [productImage, referenceImage] = await Promise.all([
-        signedImageUrl(admin, user.id, draft.product_image_path),
-        signedImageUrl(admin, user.id, official?.referencePath ?? draft.reference_image_path),
-      ]);
-
-      if (official && (!productImage || !referenceImage)) throw new Error("Referências oficiais indisponíveis.");
       const userContent: PlannerUserContent = [
         {
           type: "text",

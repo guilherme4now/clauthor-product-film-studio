@@ -247,11 +247,18 @@ export function InfluencerPlanStep({
     return (
         <div className="infl-review-workspace">
         {!demoMode && reference.state === 'failed' && (reference.problem ? <InfluencerReferenceRepair key={reference.problem.code + referenceRevision}
-          problem={reference.problem} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
+          problem={reference.problem} onRetry={verifyReference} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
           onSave={onReplaceReference && (!productRepairOnly || reference.problem.code === 'PRODUCT_IMAGE') ? async (kind, path) => {
             const saved = await onReplaceReference(kind, path);
-            if (saved) { setReference({state:'checking'}); setReferenceRevision(value => value + 1); }
-            return saved;
+            if (!saved) return false;
+            if (productRepairOnly && kind === 'product') {
+              const result = await validateInfluencerVideoReference(campaign.id, videoDuration, true);
+              if (result.ready) { setReference({state:'ready'}); return true; }
+              if (result.problem?.code === 'FACE_IMAGE') { setReference({state:'failed',problem:result.problem,message:result.message}); return true; }
+              return false;
+            }
+            setReference({state:'checking'}); setReferenceRevision(value => value + 1);
+            return true;
           } : undefined} /> : <div className="infl-repair-card" role="alert"><p>{reference.message}</p><button className="infl-primary-action" onClick={() => void verifyReference()}>Verificar novamente</button></div>)}
         <InfluencerPlanResult
           plan={campaign.plan}
@@ -268,6 +275,7 @@ export function InfluencerPlanStep({
           creditError={creditLoadError}
           hasProductImage={hasProductImage}
           referenceReady={reference.state === 'ready'}
+          recoveringReference={reference.state === 'failed' && !demoMode}
           referenceChecking={reference.state === 'checking' && !demoMode}
         />
       </div>

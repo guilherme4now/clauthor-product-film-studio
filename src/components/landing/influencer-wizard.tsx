@@ -473,6 +473,13 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     </div>
   );
 
+  const startNewVideo = () => {
+            if (!window.confirm('Criar outro vídeo? O projeto salvo anterior será preservado.')) return;
+            setDraft(emptyDraft()); setMode('express'); setSelectedAvatarId(AVATAR_PRESETS[0].id);
+            setUseOwnFace(false); setAvatarEdits({}); setEditingAvatar(false); setSelectedStyleId(COMMERCIAL_STYLES[0].id);
+            setVideoDirection(''); setPrefillBrief(null); setErrors([]); setMessage('');
+            };
+
   const renderBody = () => {
     if (phase === 'loading') {
       return (
@@ -522,14 +529,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             }}>Tentar novamente</button></p>}
           </div>
         )}
-        {!brandContext && step === 3 && activity.video?.state !== 'generating' && (
-          <button type="button" className="btn-ghost infl-new-video" disabled={busy} onClick={() => {
-            if (!window.confirm('Criar outro vídeo? O projeto salvo anterior será preservado.')) return;
-            setDraft(emptyDraft()); setMode('express'); setSelectedAvatarId(AVATAR_PRESETS[0].id);
-            setUseOwnFace(false); setAvatarEdits({}); setEditingAvatar(false); setSelectedStyleId(COMMERCIAL_STYLES[0].id);
-            setVideoDirection(''); setPrefillBrief(null); setErrors([]); setMessage('');
-          }}>Novo vídeo</button>
-        )}
+        {!isWorkspace && !brandContext && step === 3 && activity.video?.state !== 'generating' && <button type="button" className="btn-ghost infl-new-video" disabled={busy} onClick={startNewVideo}>Novo vídeo</button>}
         {!brandContext && step < 3 && (
           <div className="infl-mode-switch" role="tablist" aria-label="Modo de criação">
             <button
@@ -884,9 +884,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         <header className="infl-chat-header">
           {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
-            <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu comercial com UGC'}</strong>
+            <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu vídeo UGC'}</strong>
             <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Escolha uma foto, uma apresentadora e a direção do seu vídeo.'}</p>
           </div>
+          {!brandContext && step === 3 && activity.video?.state !== 'generating' && <button type="button" className="infl-secondary-action infl-header-new" disabled={busy} onClick={startNewVideo}>Novo vídeo</button>}
         </header>
         {onUseSavedBrand && !brandContext && phase === 'editing' && step === 1 && !busy && !draft.id && !draft.productImagePath && !draft.referenceImagePath && !Object.values(draft.product).some(value => typeof value === 'string' && value.trim()) && (
           <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
