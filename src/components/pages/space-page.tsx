@@ -2494,9 +2494,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   )}
                   {view === 'influencer' && influencerTeam && (
                     <>
-                      <div className="mx-auto w-full max-w-3xl px-4 pt-4">
+                      {influencerStep < 3 && <div className="mx-auto w-full max-w-3xl px-4 pt-4">
                         <BrandVideoExample kind="influencer" />
-                      </div>
+                      </div>}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Influencer IA…</p></div>}>
                         <InfluencerWizard
                           team={influencerTeam}

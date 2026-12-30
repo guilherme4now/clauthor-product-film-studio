@@ -2,10 +2,10 @@ import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks=vi.hoisted(()=>({
   getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
-  user:vi.fn(),from:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),video:vi.fn(),direct:vi.fn(),
+  user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),video:vi.fn(),direct:vi.fn(),
 }));
 vi.mock('@/lib/branding/brand-influencer-identity.server',()=>({loadBrandInfluencerIdentity:mocks.getIdentity,loadBrandInfluencerVersion:mocks.getVersion}));
-vi.mock('@/lib/backend/clients.server',()=>({createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
+vi.mock('@/lib/backend/clients.server',()=>({createUserClient:()=>({storage:{from:()=>({download:mocks.userDownload})}}),createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
 vi.mock('@/lib/backend/handlers/shared/supabase-http.server',()=>({userResponseFor:mocks.user}));
 vi.mock('@/lib/ai/usage-guard.server',()=>({acquireAiQuota:mocks.acquire,releaseAiQuota:vi.fn(),settleAiQuota:vi.fn()}));
 vi.mock('@/lib/ai/ai-failover.server',()=>({shouldPreferGoogleAIStudio:vi.fn().mockResolvedValue(false),generateChatWithFailover:vi.fn(),downloadDirectGoogleVeoVideo:vi.fn(),loadBackupAICredentials:vi.fn(),pollDirectGoogleVeoJob:vi.fn(),startDirectGoogleVeoJob:mocks.direct}));
@@ -38,6 +38,7 @@ beforeEach(()=>{
   mocks.download.mockImplementation(async(path:string)=>path===draft.product_image_path?{data:{arrayBuffer:async()=>new Uint8Array([255,216,255]).buffer,type:'image/jpeg'},error:null}:{data:null,error:{message:'not found'}});
   mocks.rpc.mockImplementation(async(name:string)=>({data:name==='start_video_generation'?id:null,error:null}));
   mocks.direct.mockResolvedValue(null);
+  mocks.userDownload.mockResolvedValue({data:null,error:{message:'not found'}});
   mocks.acquire.mockResolvedValue({ok:true,reservation:{}});
 });
 describe('Guards de campanha oficial antes de créditos',()=>{
@@ -54,6 +55,34 @@ describe('Guards de campanha oficial antes de créditos',()=>{
     expect(response.status).toBe(400);
     expect(await response.json()).toMatchObject({error:expect.stringContaining('foto oficial')});
     expect(mocks.getVersion).toHaveBeenCalledWith('owner','brand-a',revision);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+});
+
+describe('Read-only image check before generating', () => {
+  beforeEach(()=>{campaign.brief={format:'vertical'};draft.reference_image_path=null;});
+  const payload=()=>({action:'validate-reference',campaignId:id,durationSeconds:8});
+  it('checks the stored JPG and does not reserve credits or call video provider',async()=>{
+    const r=await videoHandler(request(payload())); expect(await r.json()).toEqual({ready:true});
+    expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.video).not.toHaveBeenCalled();
+  });
+  it('recovers an owner-scoped read under the authenticated storage policy',async()=>{
+    mocks.download.mockResolvedValue({data:null,error:{message:'denied'}});
+    mocks.userDownload.mockResolvedValue({data:{arrayBuffer:async()=>new Uint8Array([255,216,255]).buffer},error:null});
+    const r=await videoHandler(request(payload())); expect(await r.json()).toEqual({ready:true});
+    expect(mocks.userDownload).toHaveBeenCalledWith(draft.product_image_path);
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('returns actionable reference error for incompatible actual bytes before reservation',async()=>{
+    mocks.download.mockResolvedValue({data:{arrayBuffer:async()=>new Uint8Array([82,73,70,70,0,0,0,0,87,69,66,80]).buffer,type:'image/jpeg'},error:null});
+    const r=await videoHandler(request({campaignId:id,durationSeconds:8}));
+    expect(r.status).toBe(400);expect(await r.json()).toMatchObject({code:'PRODUCT_IMAGE',reason:'format',noCharge:true});
+    expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('rejects a non-owner path before any download',async()=>{
+    draft.product_image_path='other/influencer/photo.jpg';
+    const r=await videoHandler(request(payload()));expect(await r.json()).toMatchObject({code:'PRODUCT_IMAGE',noCharge:true});
+    expect(mocks.download).not.toHaveBeenCalled();expect(mocks.userDownload).not.toHaveBeenCalled();
     expect(mocks.rpc).not.toHaveBeenCalled();
   });
 });

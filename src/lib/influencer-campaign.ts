@@ -167,11 +167,36 @@ export async function getCreditPricing(requireConfigured = false): Promise<Recor
   return Object.keys(result).length > 0 ? result : CREDIT_COSTS;
 }
 
+export type ReferenceProblem = { code: 'PRODUCT_IMAGE' | 'FACE_IMAGE'; message: string };
+export async function validateInfluencerVideoReference(campaignId: string, durationSeconds: number): Promise<{ ready: true } | { ready: false; problem?: ReferenceProblem; message: string }> {
+  const { data, error } = await invokeFunction('generate-influencer-video', {body: {action: 'validate-reference', campaignId, durationSeconds}});
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const result = await error.context.json().catch(() => null);
+      if (result?.noCharge === true && (result.code === 'PRODUCT_IMAGE' || result.code === 'FACE_IMAGE') && typeof result.error === 'string') {
+        return {ready:false, problem:{code:result.code,message:result.error}, message:result.error};
+      }
+      if (typeof result?.error === 'string') return {ready:false,message:result.error};
+    }
+    return {ready:false,message:'Não foi possível verificar as fotos. Tente verificar novamente.'};
+  }
+  return data?.ready === true ? {ready:true} : {ready:false,message:'Não foi possível confirmar as fotos.'};
+}
+
 export async function generateVideo(campaignId: string, durationSeconds: number): Promise<{ generationId: string }> {
   const { data, error } = await invokeFunction("generate-influencer-video", {
     body: { campaignId, durationSeconds },
   });
-  if (error) throw new Error(await readFunctionError(error));
+  if (error) {
+    if (error instanceof FunctionsHttpError) {
+      const body = await error.context.json().catch(() => null);
+      if (body?.noCharge === true && (body.code === 'PRODUCT_IMAGE' || body.code === 'FACE_IMAGE')) {
+        throw Object.assign(new Error(body.error || 'A foto precisa ser corrigida.'), { referenceProblem: {code:body.code, message:body.error} as ReferenceProblem });
+      }
+      throw new Error(typeof body?.error === 'string' ? body.error : 'Não foi possível preparar o vídeo. Tente novamente.');
+    }
+    throw new Error(await readFunctionError(error));
+  }
   const response = data as { generationId?: unknown } | null;
   if (!response || typeof response.generationId !== "string") {
     throw new Error("A resposta do servidor veio incompleta. Tente novamente.");

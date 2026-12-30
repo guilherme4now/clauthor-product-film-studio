@@ -5,7 +5,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-libra
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 const mocks = vi.hoisted(() => ({
   url: vi.fn(), upload: vi.fn(), remove: vi.fn(), loadCampaign: vi.fn(), requestPlan: vi.fn(),
-  loadVideos: vi.fn(), getCredits: vi.fn(), getPricing: vi.fn(),
+  validate:vi.fn(), loadVideos: vi.fn(), getCredits: vi.fn(), getPricing: vi.fn(),
   loadDraft: vi.fn(), saveDraft: vi.fn(),
 }));
 vi.mock('@/lib/supabase', () => ({supabase:{auth:{getSession:async () => ({data:{session:{user:{id:'user-a'}}}})}}}));
@@ -25,7 +25,7 @@ vi.mock('@/lib/influencer-campaign', () => ({
   CREDIT_COSTS: {8: 3}, STYLE_SUGGESTIONS: [], VIDEO_DURATIONS: [8],
   VIDEO_FORMATS: [{value: 'vertical', label: 'Vertical', hint: 'Reels'}],
   loadLatestCampaign: mocks.loadCampaign, requestCampaignPlan: mocks.requestPlan,
-  loadVideoGenerations: mocks.loadVideos, getUserCredits: mocks.getCredits, getCreditPricing: mocks.getPricing,
+  validateInfluencerVideoReference:mocks.validate, loadVideoGenerations: mocks.loadVideos, getUserCredits: mocks.getCredits, getCreditPricing: mocks.getPricing,
 }));
 vi.mock('@/components/landing/influencer-video-step', () => ({InfluencerVideoStep: () => <div>Vídeo</div>}));
 vi.mock('@/components/landing/influencer-plan-result', () => ({InfluencerPlanResult: () => <div>Roteiro pronto</div>}));
@@ -50,6 +50,8 @@ beforeEach(() => {
   mocks.upload.mockResolvedValue('new-path');
   mocks.remove.mockResolvedValue(undefined);
   mocks.getCredits.mockResolvedValue(25);
+  mocks.validate.mockResolvedValue({ready:true});
+  mocks.loadVideos.mockResolvedValue([]);
   mocks.getPricing.mockResolvedValue({8:9});
   mocks.loadCampaign.mockResolvedValue(null);
   mocks.loadDraft.mockResolvedValue(null);
@@ -130,6 +132,25 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     expect(await screen.findByText('Roteiro pronto')).toBeInTheDocument();
     expect(mocks.requestPlan).toHaveBeenCalledTimes(1);
     expect(mocks.requestPlan).toHaveBeenCalledWith('draft-a', brief);
+  });
+
+  it('recovers the same saved product script from a server reference failure without generating a new script', async () => {
+    mocks.loadCampaign.mockResolvedValue({id:'campaign-a',status:'completed',plan:{},brief});
+    mocks.validate.mockResolvedValueOnce({ready:false,problem:{code:'PRODUCT_IMAGE',message:'Não foi possível acessar a foto do produto salva.'},message:'Foto indisponível'});
+    const replace = vi.fn().mockResolvedValue(true);
+    render(<InfluencerPlanStep {...planProps} onReplaceReference={replace}/>);
+    expect(await screen.findByText('Vamos corrigir a foto do produto')).toBeInTheDocument();
+    const input = screen.getByLabelText('Nova foto do mesmo produto');
+    fireEvent.change(input,{target:{files:[new File(['image'],'new.jpg',{type:'image/jpeg'})]}});
+    const img = await screen.findByRole('img',{name:'Nova foto do mesmo produto'});
+    fireEvent.load(img);
+    const button=screen.getByRole('button',{name:'Salvar e verificar foto'});
+    await waitFor(()=>expect(button).toBeEnabled());
+    fireEvent.click(button);
+    await waitFor(()=>expect(replace).toHaveBeenCalledWith('product','new-path'));
+    await waitFor(()=>expect(screen.queryByText('Vamos corrigir a foto do produto')).not.toBeInTheDocument());
+    expect(mocks.validate).toHaveBeenCalledTimes(2);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
   });
 
   it('restores the saved brief without a generation request and does not advertise an unverified price', async () => {

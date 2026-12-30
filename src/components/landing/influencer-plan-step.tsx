@@ -1,8 +1,9 @@
 
-import { useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { LoaderCircle, Sparkles } from 'lucide-react';
 import { TextAreaField, TextField } from './influencer-fields';
 import { InfluencerPlanResult } from './influencer-plan-result';
+import { InfluencerReferenceRepair } from './influencer-reference-repair';
 import { InfluencerVideoStep } from './influencer-video-step';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import {
@@ -15,6 +16,8 @@ import {
   loadLatestCampaign,
   loadVideoGenerations,
   requestCampaignPlan,
+  validateInfluencerVideoReference,
+  type ReferenceProblem,
   type Campaign,
   type CampaignBrief,
   type VideoFormat,
@@ -32,6 +35,8 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
   prefillBrief?: CampaignBrief | null;
   savedBrief?: CampaignBrief | null;
+  onReplaceReference?: (kind: 'product' | 'reference', path: string) => Promise<boolean>;
+  onRepairSetup?: (brief: CampaignBrief) => void;
 }
 
 type View = 'loading' | 'form' | 'working' | 'result' | 'generate' | 'error';
@@ -61,6 +66,7 @@ export function InfluencerPlanStep({
   onCreditsChange,
   prefillBrief = null,
   savedBrief = null,
+  onReplaceReference, onRepairSetup,
 }: Props) {
   const [view, setView] = useState<View>('loading');
   const [brief, setBrief] = useState<CampaignBrief>(EMPTY_BRIEF);
@@ -74,6 +80,26 @@ export function InfluencerPlanStep({
   const [creditLoading, setCreditLoading] = useState(false);
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
+  const [reference, setReference] = useState<{state:'checking'|'ready'|'failed'; problem?: ReferenceProblem; message?:string}>({state:'checking'});
+  const [referenceRevision, setReferenceRevision] = useState(0);
+  const referenceRequest = useRef(0);
+  const videoDuration = campaign?.brief?.durationSeconds ?? brief.durationSeconds;
+  const verifyReference = useCallback(async () => {
+    if (!campaign?.id || demoMode) return;
+    const request = ++referenceRequest.current;
+    setReference({state:'checking'});
+    try {
+      const result = await validateInfluencerVideoReference(campaign.id, videoDuration);
+      if (request !== referenceRequest.current) return;
+      setReference(result.ready ? {state:'ready'} : {state:'failed',problem:result.problem,message:result.message});
+    } catch { if (request === referenceRequest.current) setReference({state:'failed',message:'Não foi possível verificar as fotos. Tente novamente.'}); }
+  }, [campaign?.id, videoDuration, demoMode]);
+  useEffect(() => {
+    if (view !== 'result') return;
+    void verifyReference();
+    return () => { referenceRequest.current++; };
+  }, [view, verifyReference, referenceRevision]);
+
   const stepRef = useRef<HTMLDivElement | null>(null);
   const planAction = useRef(false);
 
@@ -95,6 +121,7 @@ export function InfluencerPlanStep({
         description: `Criar um vídeo apresentando ${productName || 'o produto'} e seus principais diferenciais.`,
       });
     }
+    setReference({state:'checking'});
     setView('form');
   };
 
@@ -176,12 +203,11 @@ export function InfluencerPlanStep({
     } finally { planAction.current = false; }
   };
 
-  const videoDuration = campaign?.brief?.durationSeconds ?? brief.durationSeconds;
   const videoCost = videoPricing[videoDuration] ?? null;
   const handleApproveAndGenerate = () => {
     const reviewerApproved = campaign?.plan?.revisora?.aprovado === true;
     if (
-      !campaign || demoMode || !reviewerApproved || creditLoading ||
+      !campaign || demoMode || !reviewerApproved || creditLoading || reference.state !== 'ready' ||
       creditsAvailable === null || videoCost === null || creditsAvailable < videoCost
     ) return;
     setAutoStartVideo(true);
@@ -218,6 +244,14 @@ export function InfluencerPlanStep({
 
   if (view === 'result' && campaign?.plan) {
     return (
+        <div className="infl-review-workspace">
+        {!demoMode && reference.state === 'failed' && (reference.problem ? <InfluencerReferenceRepair key={reference.problem.code + referenceRevision}
+          problem={reference.problem} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
+          onSave={onReplaceReference ? async (kind, path) => {
+            const saved = await onReplaceReference(kind, path);
+            if (saved) { setReference({state:'checking'}); setReferenceRevision(value => value + 1); }
+            return saved;
+          } : undefined} /> : <div className="infl-repair-card" role="alert"><p>{reference.message}</p><button className="infl-primary-action" onClick={() => void verifyReference()}>Verificar novamente</button></div>)}
         <InfluencerPlanResult
           plan={campaign.plan}
           brief={campaign.brief ?? brief}
@@ -232,7 +266,10 @@ export function InfluencerPlanStep({
           creditLoading={creditLoading}
           creditError={creditLoadError}
           hasProductImage={hasProductImage}
+          referenceReady={reference.state === 'ready'}
+          referenceChecking={reference.state === 'checking' && !demoMode}
         />
+      </div>
     );
   }
 
@@ -243,7 +280,8 @@ export function InfluencerPlanStep({
           accent={accent}
           initialDuration={campaign.brief?.durationSeconds ?? brief.durationSeconds}
           autoStart={autoStartVideo}
-          onBack={() => setView('result')}
+          onBack={() => { setAutoStartVideo(false); setView('result'); }}
+          onRepairReference={() => { setAutoStartVideo(false); setView('result'); }}
         onDone={onFinish}
         chatMode={chatMode}
         onActivityChange={onActivityChange}

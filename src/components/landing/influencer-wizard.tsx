@@ -493,7 +493,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     }
 
     return (
-      <div ref={bodyRef}>
+      <div ref={bodyRef} className={step === 3 ? "infl-stage-review" : "infl-stage-setup"}>
         {brandContext && (
           <div className="infl-saved-box">
             <div className="infl-saved-head">
@@ -522,7 +522,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             }}>Tentar novamente</button></p>}
           </div>
         )}
-        {!brandContext && step === 3 && (
+        {!brandContext && step === 3 && activity.video?.state !== 'generating' && (
           <button type="button" className="btn-ghost infl-new-video" disabled={busy} onClick={() => {
             if (!window.confirm('Criar outro vídeo? O projeto salvo anterior será preservado.')) return;
             setDraft(emptyDraft()); setMode('express'); setSelectedAvatarId(AVATAR_PRESETS[0].id);
@@ -553,7 +553,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           </div>
         )}
 
-        {mode === 'custom' && renderStepper()}
+        {mode === 'custom' && step < 3 && renderStepper()}
         {renderErrors()}
         {brandContext && step === 1 && <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : 'Usar foto do produto da minha marca'}</button>}
 
@@ -571,6 +571,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             onCreditsChange={onCreditsChange}
             prefillBrief={prefillBrief}
             savedBrief={draft.product.expressBrief ?? null}
+            onReplaceReference={!brandContext ? async (kind, path) => {
+              if (kind === 'reference' && !draft.influencer.realPersonAuthorized) return false;
+              const saved = await persist({...draft, currentStep:3, ...(kind === 'product' ? {productImagePath:path} : {referenceImagePath:path})});
+              return Boolean(saved);
+            } : undefined}
+            onRepairSetup={(brief) => { setPrefillBrief(brief); setDraft(current => ({...current,currentStep:1})); setErrors([]); }}
           />
         ) : mode === 'express' ? (
           <div className="infl-express infl-express-v2">
@@ -845,8 +851,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           </div>
         )}
 
-        {draft.id && !brandContext && (
-          <div className="infl-danger">
+        {draft.id && !brandContext && activity.video?.state !== 'generating' && (
+          <div className={`infl-danger${confirmDelete ? ' is-confirming' : ' is-quiet'}`}>
             {confirmDelete ? (
               <>
                 <span>Apagar este rascunho e as imagens enviadas?</span>
@@ -877,8 +883,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         <header className="infl-chat-header">
           {(!embedded || brandContext) && <button type="button" className="btn-ghost" onClick={onClose}><ArrowLeft size={15} /> Voltar</button>}
           <div>
-            <strong>{step === 3 ? 'Roteiro e vídeo' : 'Criar vídeo'}</strong>
-            <p>{brandContext ? brandContext.brandName : 'Comercial de 8 segundos · revise antes de gerar'}</p>
+            <strong>{step === 3 ? (draft.product.name || 'Seu vídeo') : 'Crie seu comercial com Influencer IA'}</strong>
+            <p>{brandContext ? brandContext.brandName : step === 3 ? 'Roteiro e vídeo · 8 segundos' : 'Escolha uma foto, uma apresentadora e a direção do seu vídeo.'}</p>
           </div>
         </header>
         {onUseSavedBrand && !brandContext && phase === 'editing' && step === 1 && !busy && !draft.id && !draft.productImagePath && !draft.referenceImagePath && !Object.values(draft.product).some(value => typeof value === 'string' && value.trim()) && (

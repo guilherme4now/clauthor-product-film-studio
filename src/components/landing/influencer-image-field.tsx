@@ -14,10 +14,11 @@ interface Props {
   path: string | null;
   onChange: (path: string | null) => void;
   required?: boolean;
+  allowRemove?: boolean;
   onStatusChange?: (status: ImagePreviewStatus) => void;
 }
 
-export function InfluencerImageField({ kind, label, hint, path, onChange, required = false, onStatusChange }: Props) {
+export function InfluencerImageField({ kind, label, hint, path, onChange, required = false, allowRemove = true, onStatusChange }: Props) {
   const inputId = useId();
   const input = useRef<HTMLInputElement>(null);
   const operation = useRef(false);
@@ -129,7 +130,7 @@ export function InfluencerImageField({ kind, label, hint, path, onChange, requir
               <>
                 {status === 'unavailable' && <button type="button" className="infl-preview-btn" onClick={() => setRetry((n) => n + 1)}><RefreshCw size={14} /> Tentar novamente</button>}
                 <button type="button" className="infl-preview-btn" onClick={() => input.current?.click()}><RefreshCw size={14} /> Trocar</button>
-                <button type="button" className="infl-preview-btn is-danger" onClick={handleRemove} aria-label="Remover imagem"><Trash2 size={14} /> Remover</button>
+                {allowRemove && <button type="button" className="infl-preview-btn is-danger" onClick={handleRemove} aria-label="Remover imagem"><Trash2 size={14} /> Remover</button>}
               </>
             )}
           </div>

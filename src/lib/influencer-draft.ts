@@ -226,24 +226,47 @@ export async function deleteDraft(draft: InfluencerDraft): Promise<void> {
   }
 }
 
-/** The video model only accepts JPEG or PNG, so any other image (WebP, HEIC…) is re-encoded as JPEG. */
-async function toJpegOrPng(file: File): Promise<File> {
-  if (file.type === 'image/jpeg' || file.type === 'image/png') return file;
-  const bitmap = await createImageBitmap(file).catch(() => null);
-  if (!bitmap) throw new Error('Não consegui ler essa imagem. Envie uma foto em JPG ou PNG.');
-  const canvas = document.createElement('canvas');
-  canvas.width = bitmap.width;
-  canvas.height = bitmap.height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Não consegui converter a imagem. Envie uma foto em JPG ou PNG.');
-  ctx.fillStyle = '#ffffff';
-  ctx.fillRect(0, 0, canvas.width, canvas.height);
-  ctx.drawImage(bitmap, 0, 0);
-  bitmap.close();
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
-  if (!blob) throw new Error('Não consegui converter a imagem. Envie uma foto em JPG ou PNG.');
-  const base = file.name.replace(/\.[^.]+$/, '') || 'imagem';
-  return new File([blob], `${base}.jpg`, { type: 'image/jpeg' });
+/** Decode every upload, even if the browser claims JPEG/PNG. Normalize WebP,
+ * mislabeled and oversized images before exposing them to the video provider. */
+export async function toJpegOrPng(file: File): Promise<File> {
+  const header = new Uint8Array(await file.slice(0, 12).arrayBuffer());
+  const jpeg = header[0] === 0xff && header[1] === 0xd8 && header[2] === 0xff;
+  const png = header[0] === 0x89 && header[1] === 0x50 && header[2] === 0x4e && header[3] === 0x47;
+  let bitmap: ImageBitmap | HTMLImageElement | null = typeof createImageBitmap === 'function' ? await createImageBitmap(file).catch(() => null) : null;
+  let previewUrl: string | undefined;
+  if (!bitmap) {
+    // Browser compatibility: some mobile browsers do not implement createImageBitmap.
+    previewUrl = URL.createObjectURL(file);
+    const image = new Image();
+    bitmap = await new Promise<HTMLImageElement | null>(resolve => {
+      const timer = setTimeout(() => resolve(null), 10000);
+      image.onload = () => { clearTimeout(timer); resolve(image); };
+      image.onerror = () => { clearTimeout(timer); resolve(null); };
+      image.src = previewUrl!;
+    });
+  }
+  if (!bitmap) { if (previewUrl) URL.revokeObjectURL(previewUrl); throw new Error('A imagem não pôde ser aberta. Escolha outra foto em JPG, PNG ou WebP.'); }
+  try {
+    if (!bitmap.width || !bitmap.height) throw new Error('A imagem está vazia. Escolha outra foto.');
+    const mime = jpeg ? 'image/jpeg' : png ? 'image/png' : null;
+    const base = file.name.replace(/\.[^.]+$/, '') || 'imagem';
+    const largestSide = Math.max(bitmap.width, bitmap.height);
+    if (mime && largestSide <= 4096 && file.size <= MAX_IMAGE_SIZE) {
+      return new File([file], `${base}.${mime === 'image/png' ? 'png' : 'jpg'}`, { type: mime });
+    }
+    const scale = Math.min(1, 4096 / largestSide);
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.max(1, Math.round(bitmap.width * scale));
+    canvas.height = Math.max(1, Math.round(bitmap.height * scale));
+    const ctx = canvas.getContext('2d');
+    if (!ctx) throw new Error('Não consegui converter a imagem. Envie uma foto em JPG ou PNG.');
+    ctx.fillStyle = '#ffffff';
+    ctx.fillRect(0, 0, canvas.width, canvas.height);
+    ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+    const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/jpeg', 0.92));
+    if (!blob || blob.type !== 'image/jpeg' || blob.size > MAX_IMAGE_SIZE) throw new Error('Não consegui preparar a imagem. Envie uma foto menor em JPG ou PNG.');
+    return new File([blob], `${base}.jpg`, { type: 'image/jpeg' });
+  } finally { if ('close' in bitmap) bitmap.close(); if (previewUrl) URL.revokeObjectURL(previewUrl); }
 }
 
 export async function uploadInfluencerImage(original: File, kind: 'product' | 'reference'): Promise<string> {
@@ -252,7 +275,7 @@ export async function uploadInfluencerImage(original: File, kind: 'product' | 'r
   const file = await toJpegOrPng(original);
 
   const userId = await currentUserId();
-  const ext = (file.name.split('.').pop() || 'jpg').toLowerCase().replace(/[^a-z0-9]/g, '') || 'jpg';
+  const ext = file.type === 'image/png' ? 'png' : 'jpg';
   const path = `${userId}/influencer/${kind}-${Date.now()}-${crypto.randomUUID()}.${ext}`;
 
   const { error } = await supabase.storage

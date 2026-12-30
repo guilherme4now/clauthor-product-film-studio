@@ -1,6 +1,6 @@
 
 import { useEffect, useRef, useState } from 'react';
-import { AlertCircle, CheckCircle2, Download, Film, LoaderCircle, X } from 'lucide-react';
+import { AlertCircle, CheckCircle2, Download, Film, LoaderCircle } from 'lucide-react';
 import {
   CREDIT_COSTS,
   VIDEO_DURATIONS,
@@ -24,6 +24,7 @@ interface Props {
   autoStart?: boolean;
   onBack: () => void;
   onDone: () => void;
+  onRepairReference?: () => void;
   chatMode?: boolean;
   onActivityChange?: (activity: InfluencerWorkspaceActivity) => void;
   onCreditsChange?: (credits: number) => void;
@@ -39,7 +40,7 @@ function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
 }
 
-export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, onBack, onDone, chatMode = false, onActivityChange, onCreditsChange }: Props) {
+export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDEO_DURATIONS[0], autoStart = false, onBack, onDone, onRepairReference, chatMode = false, onActivityChange, onCreditsChange }: Props) {
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState('');
   const [phase, setPhase] = useState<Phase>('pick');
@@ -51,6 +52,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const completedVideoRef = useRef<HTMLVideoElement | null>(null);
   const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
+  const [referenceFailure, setReferenceFailure] = useState(false);
   const [statusMessage, setStatusMessage] = useState('');
   const [activeGenerationId, setActiveGenerationId] = useState<string | null>(null);
   const requestLock = useRef(false);
@@ -191,6 +193,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     if (requestLock.current) return;
     requestLock.current = true;
     setFailure('');
+    setReferenceFailure(false);
     setStatusMessage('');
     setActiveGenerationId(null);
     setTiming({ startedAt: Date.now(), endedAt: null });
@@ -202,6 +205,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       await waitForVideo(generationId);
     } catch (err) {
       if (!mountedRef.current) return;
+      const referenceError = err instanceof Error && 'referenceProblem' in err;
+      if (referenceError) {
+        setReferenceFailure(true); setFailure(errorText(err)); setPhase('failed'); stopTimer(); return;
+      }
       const gens = await refreshHistory();
       if (!mountedRef.current) return;
       const active = gens?.find(g => g.status === 'processing' || g.status === 'queued');
@@ -353,20 +360,19 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
 
   if (phase === 'failed' && timing) {
     const errorContent = (
-      <div className="infl-step">
-        <div className="infl-plan-banner" style={{ color: 'var(--error)' }}>
-          <X size={18} />
-          <span>Não foi possível gerar o vídeo</span>
+      <section className="infl-repair-card infl-failed-video" aria-label="Recuperar vídeo">
+        <div className="infl-repair-intro">
+          <div className="infl-repair-icon"><AlertCircle size={24}/></div>
+          <div><h3>{referenceFailure ? 'A foto precisa de um ajuste' : 'Não conseguimos concluir o vídeo'}</h3>
+          <p role="alert">{failure}</p>
+          <p className="infl-repair-note">{referenceFailure ? 'O roteiro foi preservado. Nenhuma nova geração foi iniciada.' : 'Seu roteiro continua salvo. Confira o saldo e histórico antes de fazer um novo pedido.'}</p></div>
         </div>
-        <p className="infl-message" role="status">{failure}</p>
-        <p className="infl-plan-notice">Em caso de falha confirmada, confira o histórico e o saldo antes de tentar novamente.</p>
-        <div className="infl-actions">
-          <button className="btn-ghost" onClick={onBack}>Voltar ao roteiro</button>
-          <button className="btn-primary" onClick={() => { setPhase('pick'); setTiming(null); }} style={{ background: accent }}>
-            Tentar novamente
-          </button>
+        <div className="infl-repair-footer">
+          <button type="button" className="btn-ghost" onClick={onBack}>Voltar ao roteiro</button>
+          {referenceFailure && onRepairReference ? <button className="infl-primary-action" onClick={onRepairReference}>Corrigir foto</button> :
+          <button className="infl-primary-action" onClick={() => { setPhase('pick'); setTiming(null); }}>Revisar e tentar novamente</button>}
         </div>
-      </div>
+      </section>
     );
     return chatMode ? errorContent : (
       <div className="infl-live-layout">
