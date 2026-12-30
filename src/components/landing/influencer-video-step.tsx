@@ -12,6 +12,7 @@ import {
   loadVideoGenerations,
   type VideoGeneration,
 } from '@/lib/influencer-campaign';
+import { VideoQualityReview } from '@/components/shared/video-quality-review';
 import { VideoProgressPanel } from '@/components/landing/influencer-video-progress';
 import type { InfluencerWorkspaceActivity } from '@/lib/influencer-activity';
 import { loadGlobalBrandKit } from '@/lib/brand-kit-store';
@@ -47,6 +48,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [generations, setGenerations] = useState<VideoGeneration[]>([]);
   const [duration, setDuration] = useState<number>(initialDuration);
   const [videoUrl, setVideoUrl] = useState<string | null>(null);
+  const completedVideoRef = useRef<HTMLVideoElement | null>(null);
   const [showWatermark, setShowWatermark] = useState(false);
   const [failure, setFailure] = useState('');
   const [statusMessage, setStatusMessage] = useState('');
@@ -304,6 +306,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       <div className="infl-step infl-clean-video-step">
         <div className="infl-clean-video-stage">
           <video
+            ref={completedVideoRef}
             src={videoUrl}
             controls
             playsInline
@@ -316,6 +319,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
           )}
         </div>
 
+        <VideoQualityReview key={videoUrl} source={videoUrl} player={completedVideoRef} expectedSeconds={duration} />
         <div className="infl-clean-video-controls">
           <label className="infl-watermark-toggle">
             <input
