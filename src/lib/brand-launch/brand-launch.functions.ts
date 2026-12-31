@@ -39,7 +39,7 @@ import {
 import { analyzeTrademarkResultsWithAi } from './trademark-ai.server';
 import { checkBrandDomains } from './domain-check.server';
 import { SYMBOL_STYLES } from './visual-identity';
-import { WEBSITE_THEMES, type WebsiteBlock } from './website';
+import { preserveLiveWebsite, WEBSITE_THEMES, type WebsiteBlock } from './website';
 import { editWebsiteViaChat, enhanceWebsiteWithAi } from './website-ai.server';
 import { getPhotoApiStatus } from './stock-photos.server';
 import { brandApiKeyManager } from './api-keys.server';
@@ -690,7 +690,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
       layoutPreset: data.layoutPreset,
       extras,
     });
-    if (data.layoutPreset) return baseSite;
+    if (data.layoutPreset || baseSite.version > 1) return baseSite;
     try {
       const run = await repo.getRun(context.userId, data.id);
       const dna = run ? await repo.getBrandDna(context.userId, run.projectId) : null;
@@ -700,7 +700,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
           try {
             const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId, extras);
             await settleAiQuota(quota.reservation, 2200);
-            const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
+            const saved = await repo.saveWebsite(context.userId, run.projectId, preserveLiveWebsite(baseSite,enhanced));
             if (saved) return saved;
           } catch {
             await releaseAiQuota(quota.reservation);
@@ -751,6 +751,14 @@ export const updateWebsiteFn = createServerFn({ method: 'POST' })
     });
   });
 
+/** Canonical hosting access for native and imported site editors. */
+export const getNativeHostingAccessFn=createServerFn({method:'POST'})
+  .middleware([requireSupabaseAuth])
+  .handler(async({context})=>{
+    const {readNativeSiteAccess}=await import('./native-site-hosting.server');
+    return {...await readNativeSiteAccess(context.userId),basicCheckoutEnabled:process.env.SITE_BASIC_HOSTING_CHECKOUT_ENABLED==='true'};
+  });
+
 /** Publishes the website at /site/:slug. A requested custom domain is metadata only. */
 export const publishWebsiteFn = createServerFn({ method: 'POST' })
   .middleware([requireSupabaseAuth])
@@ -768,6 +776,13 @@ export const publishWebsiteFn = createServerFn({ method: 'POST' })
       customDomain: data.customDomain,
     });
   });
+
+export const prepareNativeDomainFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>idSchema.extend({hostname:z.string().max(120)}).parse(input))
+  .handler(async({data,context})=>(await import('./native-domain.server')).prepareNativeDomain(getBrandRepository(),context.userId,data.id,data.hostname));
+export const verifyNativeDomainFn=createServerFn({method:'POST'}).middleware([requireSupabaseAuth])
+  .inputValidator((input:unknown)=>idSchema.parse(input))
+  .handler(async({data,context})=>(await import('./native-domain.server')).verifyNativeDomain(getBrandRepository(),context.userId,data.id));
 
 /** Verifies whether a customer's custom domain has a CNAME record pointing to sites.clauthor.site via public DoH. */
 export const verifyCustomDomainDnsFn = createServerFn({ method: 'POST' })
@@ -857,7 +872,8 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
         referenceSummary: data.referenceSummary,
         desiredStructure: data.desiredStructure,
       });
-      const saved = await repo.saveWebsite(context.userId, run.projectId, enhanced);
+      const saved = await repo.saveWebsite(context.userId, run.projectId, preserveLiveWebsite(site,enhanced));
+      if(!saved)throw new Error('Não foi possível salvar o rascunho.');
       await settleAiQuota(quota.reservation, 2200);
       await repo.audit(context.userId, 'brand.website.enhanced', run.projectId, { version: saved?.version });
       return saved;
@@ -889,7 +905,8 @@ export const editWebsiteChatFn = createServerFn({ method: 'POST' })
     try {
       const { website, summary } = await editWebsiteViaChat(site, dna, data.instruction);
       await settleAiQuota(quota.reservation, 1600);
-      const saved = await repo.saveWebsite(context.userId, run.projectId, website);
+      const saved = await repo.saveWebsite(context.userId, run.projectId, preserveLiveWebsite(site,website));
+      if(!saved)throw new Error('Não foi possível salvar o rascunho.');
       await repo.audit(context.userId, 'brand.website.chat_edited', run.projectId, {
         version: saved?.version,
         theme: saved?.theme,
@@ -1299,7 +1316,7 @@ export const propagateBrandSystemFn = createServerFn({ method: 'POST' })
         updatedAt: new Date().toISOString(),
         version: existingWebsite.version + 1,
       };
-      await repo.saveWebsite(context.userId, data.projectId, updatedWebsite);
+      updatedWebsite = await repo.saveWebsite(context.userId, data.projectId, preserveLiveWebsite(existingWebsite,updatedWebsite));
     }
 
     await repo.audit(context.userId, 'brand.system.propagated', data.projectId, {

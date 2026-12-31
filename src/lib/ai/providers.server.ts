@@ -98,6 +98,10 @@ export interface MusicProvider {
 export interface StorageProvider {
   readJson<T>(path: string, fallback: T): Promise<T>;
   writeJson(path: string, value: unknown): Promise<void>;
+  /** Strict state reads distinguish missing objects from transient failures. */
+  readJsonStrict?<T>(path: string, fallback: T): Promise<T>;
+  /** Cross-worker create-only lock. Never steal a lock while another writer may be active. */
+  withExclusiveWrite?<T>(path: string, action: () => Promise<T>): Promise<T>;
   uploadBinary(path: string, bytes: Uint8Array, contentType: string): Promise<void>;
   downloadBinary(path: string): Promise<{ bytes: Uint8Array; contentType: string } | null>;
   removeFiles(paths: string[]): Promise<void>;
@@ -592,6 +596,34 @@ export const storageProvider: StorageProvider = {
     }
   },
 
+  async readJsonStrict<T>(path: string, fallback: T): Promise<T> {
+    const {data,error}=await createServiceClient().storage.from(STORAGE_BUCKET).download(path);
+    if (error) {
+      const code=String((error as {statusCode?:string|number}).statusCode ?? '');
+      if(code==='404'||/object not found/i.test(error.message)) return fallback;
+      throw new Error('Não foi possível recuperar os dados. Nenhuma alteração foi gravada.');
+    }
+    if(!data) throw new Error('Dados temporariamente indisponíveis.');
+    return JSON.parse(await data.text()) as T;
+  },
+  async withExclusiveWrite<T>(path:string,action:()=>Promise<T>):Promise<T>{
+    const bucket=createServiceClient().storage.from(STORAGE_BUCKET);
+    const lock=path+'.write-lock';
+    for(let attempt=0;attempt<20;attempt++){
+      const result=await bucket.upload(lock,new TextEncoder().encode(JSON.stringify({token:crypto.randomUUID(),createdAt:new Date().toISOString()})),{contentType:'application/json',upsert:false});
+      if(!result.error){
+        try{return await action();}
+        finally {
+          const released=await bucket.remove([lock]);
+          if(released.error)throw new Error('Gravação não pôde ser desbloqueada. Aguarde a revisão antes de tentar novamente.');
+        }
+      }
+      const code=String((result.error as {statusCode?:string|number}).statusCode??'');
+      if(code!=='409'&&!/already exists|duplicate/i.test(result.error.message))throw new Error('Gravação segura indisponível. Nenhuma alteração foi iniciada.');
+      await new Promise(resolve=>setTimeout(resolve,250));
+    }
+    throw new Error('Outro processo está salvando seus dados. Tente novamente mais tarde.');
+  },
   async writeJson(path: string, value: unknown): Promise<void> {
     const admin = createServiceClient();
     const bytes = new TextEncoder().encode(JSON.stringify(value));

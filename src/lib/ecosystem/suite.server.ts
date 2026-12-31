@@ -188,6 +188,7 @@ export async function createCrmLead(
     estimatedValue?: number;
     source?: 'site' | 'whatsapp' | 'manual';
   },
+  options: {requireDurable?:boolean} = {},
 ): Promise<CrmLead> {
   const now = new Date().toISOString();
   const value = Math.max(0, Number(input.estimatedValue ?? 0) || 0);
@@ -212,6 +213,7 @@ export async function createCrmLead(
     if (!error && data) return mapLeadRow(data as Record<string, unknown>);
   }
 
+  if(options.requireDurable)throw new Error('CRM temporariamente indisponível.');
   const lead: CrmLead = {
     id: crypto.randomUUID(),
     ownerUserId: userId,

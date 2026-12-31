@@ -1,13 +1,13 @@
-export const BRAND_ENTRY_TOOLS = ['complete', 'logo', 'mockups', 'posts', 'website', 'influencer'] as const;
+export const BRAND_ENTRY_TOOLS = ['complete', 'logo', 'mockups', 'posts', 'website', 'influencer', 'commercial'] as const;
 export type BrandEntryTool = typeof BRAND_ENTRY_TOOLS[number];
 export const BRAND_ENTRY_LABELS: Record<BrandEntryTool, string> = {
-  complete: 'Marca completa', mockups: 'Mockups', posts: '15 postagens', influencer: 'UGC', website: 'Site', logo: 'Logo',
+  complete: 'Marca completa', mockups: 'Mockups', posts: '15 postagens', influencer: 'UGC', website: 'Site', logo: 'Logo', commercial: 'Vídeo publicitário',
 };
 export function parseBrandEntryTool(value: string | null | undefined): BrandEntryTool {
   return BRAND_ENTRY_TOOLS.find(tool => tool === value) ?? 'complete';
 }
-export function brandEntryCategory(tool: BrandEntryTool): 'marca' | 'artes' | 'influencer' | 'website' | 'mockups' {
-  return tool === 'mockups' ? 'mockups' : tool === 'posts' ? 'artes' : tool === 'influencer' ? 'influencer' : tool === 'website' ? 'website' : 'marca';
+export function brandEntryCategory(tool: BrandEntryTool): 'marca' | 'artes' | 'influencer' | 'website' | 'mockups' | 'commercial' {
+  return tool === 'commercial' ? 'commercial' : tool === 'mockups' ? 'mockups' : tool === 'posts' ? 'artes' : tool === 'influencer' ? 'influencer' : tool === 'website' ? 'website' : 'marca';
 }
 /** Explicit new creation clears only this account/tab's resume pointers.
  * A reload never calls this; previously saved projects remain in history.

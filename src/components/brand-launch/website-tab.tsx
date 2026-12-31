@@ -1,3 +1,4 @@
+import { PublishSiteModal } from './publish-site-modal';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 import { NativeSiteTemplateGallery } from '@/components/templates/native-site-template-gallery';
 import type { NativeSitePreset } from '@/lib/brand-launch/website-presets';
@@ -115,6 +116,7 @@ export function WebsiteTab({
   const [servicesRaw, setServicesRaw] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
   const [notice, setNotice] = useState('');
+  const [publishOpen,setPublishOpen]=useState(false);
   const [upgradePrompt, setUpgradePrompt] = useState<string | null>(null);
 
   useEffect(() => {
@@ -233,18 +235,19 @@ export function WebsiteTab({
     }
   };
 
-  const handlePublish = async () => {
+  const handlePublish = async (opts:{subdomain:string;customDomain:string}) => {
     setBusy('publish');
     setNotice('');
     onError('');
     try {
-      const pub = await publishFn({ data: { id: run.id, subdomain, customDomain } });
+      const pub = await publishFn({ data: { id: run.id, ...opts } });
       await refresh();
       setNotice(
         `Site publicado e disponível ao vivo em /site/${pub.subdomain} (endereço de exibição: ${publishedSiteUrl(pub.subdomain, pub.customDomain)}).`,
       );
     } catch (e) {
       onError(e instanceof Error ? e.message : 'Erro ao publicar site.');
+      throw e;
     } finally {
       setBusy(null);
     }
@@ -562,7 +565,7 @@ export function WebsiteTab({
             type="button"
             className={btnPrimary}
             disabled={busy !== null}
-            onClick={() => void handlePublish()}
+            onClick={() => setPublishOpen(true)}
           >
             {busy === 'publish' ? (
               <Loader2 size={15} className="animate-spin" aria-hidden="true" />
@@ -572,15 +575,17 @@ export function WebsiteTab({
             {website.published ? 'Atualizar publicação' : 'Publicar site'}
           </button>
         </div>
+        {publishOpen&&<PublishSiteModal open runId={run.id} onClose={()=>setPublishOpen(false)} website={{...website,subdomain,customDomain}} onConfirmPublish={handlePublish}/>}
+        {website.publishedRevision&&<p className="text-xs text-amber-200">Alterações no rascunho. O site ao vivo permanece na última versão publicada.</p>}
         {website.published && (
           <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-emerald-300">
             <p className="flex items-center gap-1.5">
               <CheckCircle2 size={14} aria-hidden="true" />
-              Site ativo em: <strong>/site/{website.subdomain}</strong> (
-              {publishedSiteUrl(website.subdomain, website.customDomain)})
+              Site ativo em: <strong>/site/{website.publishedRevision?.subdomain??website.subdomain}</strong> (
+              {publishedSiteUrl(website.publishedRevision?.subdomain??website.subdomain)})
             </p>
             <a
-              href={`/site/${website.subdomain}`}
+              href={`/site/${website.publishedRevision?.subdomain??website.subdomain}`}
               target="_blank"
               rel="noopener noreferrer"
               className="inline-flex items-center gap-1.5 rounded-full border border-emerald-400/35 bg-emerald-500/15 px-3 py-1 font-semibold text-emerald-100 hover:bg-emerald-500/25"

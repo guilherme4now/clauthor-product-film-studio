@@ -1448,6 +1448,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setNotice(`Site publicado ao vivo em /site/${pub.subdomain} (${publishedSiteUrl(pub.subdomain, pub.customDomain)})`);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro ao publicar.');
+      throw err;
     } finally {
       setBusyLabel(null);
     }
@@ -1665,7 +1666,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             </h1>
             <div className="mt-5 grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Escolha o que criar">
               {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => {
-                const Icon = { complete: Sparkles, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video }[tool];
+                const Icon = { complete: Sparkles, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video, commercial: Video }[tool];
                 const selected = entryTool === tool;
                 return (
                   <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool)}
@@ -3199,7 +3200,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.06] px-3 py-1 font-mono text-[11px] text-white/70 ring-1 ring-white/[0.06]">
                           <Globe size={11} strokeWidth={1.6} className="text-white/45" aria-hidden="true" />
                           {data.website.published
-                            ? `/site/${data.website.subdomain}`
+                            ? `/site/${data.website.publishedRevision?.subdomain??data.website.subdomain}`
                             : `Prévia · ${data.website.subdomain}`}
                         </span>
                       </div>
@@ -3401,11 +3402,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           ) : (
                             <Globe size={13} strokeWidth={1.8} />
                           )}
-                          {data.website.published ? 'Domínio & Publicação' : 'Publicar site · R$ 49'}
+                          {data.website.published ? 'Domínio & Publicação' : 'Publicar site'}
                         </button>
                         {data.website.published && (
                           <a
-                            href={`/site/${data.website.subdomain}`}
+                            href={`/site/${data.website.publishedRevision?.subdomain??data.website.subdomain}`}
                             target="_blank"
                             rel="noopener noreferrer"
                             className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-3.5 py-2 text-xs font-medium text-emerald-200 ring-1 ring-emerald-400/30 transition hover:bg-emerald-500/25"
@@ -3515,6 +3516,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     </div>
                     {publishModalOpen && <Suspense fallback={<BrandToolLoading />}>
                       <PublishSiteModal
+                      runId={data.run.id}
                       open={publishModalOpen}
                       onClose={() => setPublishModalOpen(false)}
                       website={data.website}

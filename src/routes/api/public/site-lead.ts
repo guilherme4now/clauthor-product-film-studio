@@ -39,13 +39,12 @@ export const Route = createFileRoute('/api/public/site-lead')({
         }
 
         const { getServerBrandRepository } = await import('@/lib/brand-launch/supabase-repository.server');
-        const { dispatchEcosystemLead } = await import('@/lib/ecosystem/hub.server');
         const { createCrmLead } = await import('@/lib/ecosystem/suite.server');
         const { sanitizeSiteText } = await import('@/lib/brand-launch/website');
 
         const slug = parsed.data.subdomain.toLowerCase().replace(/[^a-z0-9-]/g, '');
         const found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
-        if (!found || found.website.importedSite?.basicHosting) {
+        if (!found || found.website.importedSite?.basicHosting || found.website.nativeHosting?.kind==='basic') {
           return Response.json({ ok: false, error: 'Site não encontrado ou ainda não publicado.' }, { status: 404 });
         }
 
@@ -59,7 +58,12 @@ export const Route = createFileRoute('/api/public/site-lead')({
           capturedAt: new Date().toISOString(),
         };
 
-        if (found.ownerUserId) {
+        if (!found.ownerUserId) return Response.json({ok:false,error:'Não foi possível identificar o responsável pelo site.'},{status:503});
+        if(found.website.nativeHosting?.kind==='crm'){
+          const {readSitePublicationAccess}=await import('@/lib/templates/site-publication-access.server');
+          if(await readSitePublicationAccess(found.ownerUserId)!=='active')return Response.json({ok:false,error:'Contato temporariamente indisponível.'},{status:503});
+        }
+        try {
           await createCrmLead(found.ownerUserId, {
             brandName: cleanLead.brandName,
             subdomain: cleanLead.subdomain,
@@ -67,16 +71,16 @@ export const Route = createFileRoute('/api/public/site-lead')({
             contact: cleanLead.contact,
             message: cleanLead.message,
             source: 'site',
-          });
+          },{requireDurable:true});
+        } catch {
+          return Response.json({ok:false,error:'Não foi possível salvar seu contato. Tente novamente.'},{status:503});
         }
-
-        const dispatch = await dispatchEcosystemLead(cleanLead);
 
         return Response.json(
           {
             ok: true,
             brand: cleanLead.brandName,
-            routedTo: [...(found.ownerUserId ? ['clauthor_crm'] : []), ...dispatch.routedTo],
+            routedTo: ['clauthor_crm'],
           },
           { status: 200 },
         );

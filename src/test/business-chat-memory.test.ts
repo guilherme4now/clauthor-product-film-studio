@@ -6,9 +6,10 @@ const mocks = vi.hoisted(() => ({
   dna: vi.fn(),
   slots: vi.fn(),
   query: vi.fn(),
+  website:vi.fn(), identity:vi.fn(), mockups:vi.fn(),
 }));
 vi.mock('@/lib/brand-launch/supabase-repository.server', () => ({
-  getServerBrandRepository: () => ({ getProject: mocks.project, getBrandDna: mocks.dna }),
+  getServerBrandRepository: () => ({ getProject: mocks.project, getBrandDna: mocks.dna,getWebsite:mocks.website,getVisualIdentity:mocks.identity,listMockups:mocks.mockups }),
 }));
 vi.mock('@/lib/branding/brand-project-media.server', () => ({ listBrandProjectMediaSlots: mocks.slots }));
 vi.mock('@/lib/knowledge/knowledge-service.server', () => ({ clauthorKnowledgeService: { queryKnowledge: mocks.query } }));
@@ -23,6 +24,9 @@ beforeEach(() => {
     typography: { headings: 'Inter', body: 'Inter' }, usageRules: [],
   });
   mocks.slots.mockResolvedValue(['product']);
+  mocks.website.mockResolvedValue({published:true,publishedRevision:{published:true}});
+  mocks.identity.mockResolvedValue({});
+  mocks.mockups.mockResolvedValue([{},{}]);
   mocks.query.mockResolvedValue({ found: true, compiledContext: 'Catálogo vinculado' });
 });
 
@@ -37,6 +41,8 @@ describe('owner verified business chat memory', () => {
     expect(memory.brandContext).toEqual({ brandName: 'Café', primaryColor: '#123456' });
     expect(memory.projectContext).toContain('Clientes do bairro');
     expect(memory.projectContext).toContain('Foto do produto');
+    expect(memory.projectContext).toContain('publicado; alterações em rascunho');
+    expect(memory.projectContext).toContain('"mockups":2');
     expect(memory.knowledgeContext).toBe('Catálogo vinculado');
   });
   it('denies a project belonging to a different owner before loading any assets', async () => {

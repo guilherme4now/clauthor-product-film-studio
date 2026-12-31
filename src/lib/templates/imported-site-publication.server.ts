@@ -1,9 +1,10 @@
+import {verifyCustomerDomainDns} from './customer-domain-verification.server';
 import type { BasicHostingBinding } from '@/lib/billing/site-hosting-offer';
 import type { BrandRepository } from '@/lib/brand-launch/repository';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { sanitizeSubdomain, type WebsiteProject } from '@/lib/brand-launch/website';
 import { IMPORTED_SITE_TEMPLATES } from './imported-site-templates';
-import { importedPublishSchema, normalizeCustomerDomain, SITE_CNAME_TARGET, SITE_DNS_TXT_PREFIX, type ImportedSiteDomain, type ImportedSitePublication } from './imported-site-publication';
+import { importedPublishSchema, normalizeCustomerDomain, type ImportedSiteDomain, type ImportedSitePublication } from './imported-site-publication';
 import type { SitePublicationAccess } from './site-publication-access.server';
 import type { z } from 'zod';
 
@@ -68,31 +69,19 @@ export async function prepareImportedDomain(repo:BrandRepository,userId:string,r
   if(!saved)throw new Error('Não foi possível salvar o domínio.');
   return domain;
 }
-type DnsAnswer={name?:string;type?:number;data?:string};
-async function lookupDns(host:string,type:'TXT'|'CNAME',fetcher=fetch):Promise<DnsAnswer[]> {
-  const res=await fetcher('https://cloudflare-dns.com/dns-query?name='+encodeURIComponent(host)+'&type='+type,{headers:{Accept:'application/dns-json'},signal:AbortSignal.timeout(5000)});
-  if(!res.ok)throw new Error('Consulta DNS indisponível. Tente novamente.');
-  const json=await res.json() as {Status?:number;Answer?:DnsAnswer[]};
-  if(json.Status!==0&&json.Status!==3)throw new Error('Não foi possível consultar o DNS.');
-  return json.Answer||[];
-}
 export async function verifyImportedDomain(repo:BrandRepository,userId:string,runId:string,fetcher=fetch){
   const {run,site,publication}=await getOwnedImportedSite(repo,userId,runId);
   if(!site.published)throw new Error('Publique o site primeiro.');
   const domain=publication.domain;
   if(!domain)throw new Error('Informe o domínio primeiro.');
-  const txtName=SITE_DNS_TXT_PREFIX+domain.hostname;
-  const canon=(s?:string)=>String(s||'').toLowerCase().replace(/\.$/,'');
-  const [txt,cname]=await Promise.all([lookupDns(txtName,'TXT',fetcher),lookupDns(domain.hostname,'CNAME',fetcher)]);
-  const ownershipVerified=txt.some(r=>r.type===16&&canon(r.name)===txtName&&String(r.data||'').replace(/^"|"$/g,'')===domain.token);
-  const cnameVerified=cname.some(r=>r.type===5&&canon(r.name)===domain.hostname&&canon(r.data)===SITE_CNAME_TARGET);
-  const checked={...domain,dnsVerified:ownershipVerified&&cnameVerified,checkedAt:new Date().toISOString()};
+  const result=await verifyCustomerDomainDns(domain,fetcher);
+  const checked=result.domain;
   const latest=await getOwnedImportedSite(repo,userId,runId);
   if(latest.publication.domain?.token!==domain.token)throw new Error('O domínio mudou. Verifique novamente.');
   const saved=await repo.saveWebsite(userId,run.projectId,{...latest.site,importedSite:{...latest.publication,domain:checked}});
   if(!saved)throw new Error('Não foi possível salvar a verificação.');
   // DNS and ownership are not certificate provisioning. Do not set customDomain/live URL.
-  return {domain:checked,ownershipVerified,cnameVerified,httpsActive:false as const};
+  return result;
 }
 
 export async function unpublishImportedSite(repo:BrandRepository,userId:string,runId:string){

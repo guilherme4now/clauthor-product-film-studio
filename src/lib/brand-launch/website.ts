@@ -1,4 +1,5 @@
-import type { ImportedSitePublication } from '@/lib/templates/imported-site-publication';
+import type { BasicHostingBinding } from '@/lib/billing/site-hosting-offer';
+import type { ImportedSiteDomain, ImportedSitePublication } from '@/lib/templates/imported-site-publication';
 /**
  * Block-based Agency Website Builder for Brand Launch (pure, no I/O).
  * Generates structured, editable sections from BrandDNA + VisualIdentity + Mockups
@@ -103,6 +104,11 @@ export type WebsiteProject = {
   theme: WebsiteTheme;
   layoutPreset?: NativeSitePresetId;
   importedSite?: ImportedSitePublication;
+  /** Native hosting entitlement is assigned only by the server at publication. */
+  domainProof?: ImportedSiteDomain;
+  nativeHosting?: {kind:'basic'; binding:BasicHostingBinding}|{kind:'crm'};
+  /** Live revision is frozen while an owner edits the native draft. */
+  publishedRevision?: Omit<WebsiteProject,'publishedRevision'>;
   subdomain: string;
   customDomain: string;
   published: boolean;
@@ -124,6 +130,18 @@ export type WebsiteProject = {
   updatedAt: string;
   version: number;
 };
+
+/** Legacy published records remain readable; native edits keep the old revision online. */
+export function getLiveWebsite(site:WebsiteProject|null|undefined):WebsiteProject|null {
+  if(!site?.published)return null;
+  return site.publishedRevision??site;
+}
+export function preserveLiveWebsite(current:WebsiteProject|null|undefined,draft:WebsiteProject):WebsiteProject {
+  const live=getLiveWebsite(current);
+  if(!live||current?.importedSite)return draft;
+  const {publishedRevision: _nested,...revision}=live;
+  return {...draft,published:true,publishedAt:live.publishedAt,publishedRevision:structuredClone(revision)};
+}
 
 /** Strips HTML tags and control chars so user/AI text never injects markup into the site. */
 export function sanitizeSiteText(value: string, maxLen = 600): string {
@@ -903,7 +921,7 @@ export function exportWebsiteHtml(
               ${eye ? `<p class="eyebrow">${eye}</p>` : ''}
               <h2>${t}</h2>
               <p class="sec-sub">${sub}</p>
-              ${!visitorActionsEnabled ? `<form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';">` : `<form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;if(ok)ok.style.display='none';fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).then(function(r){return r.json().then(function(data){if(!r.ok||!data.ok)throw new Error('Falha');});}).then(function(){if(ok){ok.textContent='Mensagem recebida!';ok.style.display='block';}f.reset();}).catch(function(){if(ok){ok.textContent='Não foi possível enviar. Seus dados continuam preenchidos; tente novamente.';ok.style.display='block';}}).finally(function(){if(btn)btn.disabled=false;});">`}
+              ${site.nativeHosting?.kind==='basic' ? waBtn : `${!visitorActionsEnabled ? `<form class="contact-form" onsubmit="event.preventDefault();this.querySelector('.form-ok').style.display='block';">` : `<form class="contact-form" data-subdomain="${escapeXml(site.subdomain)}" onsubmit="event.preventDefault();var f=this,ok=f.querySelector('.form-ok'),btn=f.querySelector('button[type=submit]');if(btn)btn.disabled=true;if(ok)ok.style.display='none';fetch('/api/public/site-lead',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({subdomain:f.dataset.subdomain,name:f.elements.leadName.value,contact:f.elements.leadContact.value,message:f.elements.leadMessage.value})}).then(function(r){return r.json().then(function(data){if(!r.ok||!data.ok)throw new Error('Falha');});}).then(function(){if(ok){ok.textContent='Mensagem recebida!';ok.style.display='block';}f.reset();}).catch(function(){if(ok){ok.textContent='Não foi possível enviar. Seus dados continuam preenchidos; tente novamente.';ok.style.display='block';}}).finally(function(){if(btn)btn.disabled=false;});">`}
                 <div class="form-row">
                   <input name="leadName" type="text" required placeholder="Seu nome" aria-label="Seu nome" />
                   <input name="leadContact" type="text" required placeholder="Seu e-mail ou WhatsApp" aria-label="Seu e-mail ou WhatsApp" />
@@ -914,7 +932,7 @@ export function exportWebsiteHtml(
                   ${waBtn}
                 </div>
                 <p class="form-ok" role="status" style="display:none">${opts.demoMode ? 'Formulário de demonstração — nenhuma mensagem foi enviada.' : !visitorActionsEnabled ? 'Prévia do formulário — nenhuma mensagem foi enviada.' : ''}</p>
-              </form>
+              </form>`}
               ${email ? `<p class="contact-email">${email}</p>` : ''}
             </div>
           </div>

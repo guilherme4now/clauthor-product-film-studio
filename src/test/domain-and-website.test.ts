@@ -119,7 +119,7 @@ describe('block-based website generator & publisher (Phase 5)', () => {
 
     expect(await repo.getPublishedWebsiteBySubdomain('veloce-fit')).toBeNull();
 
-    const published = await publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' });
+    const published = await publishWebsiteForRun(repo, 'u1', run.id, { subdomain: 'veloce-fit' }, async()=>({kind:'crm'}));
     expect(published.published).toBe(true);
     expect(published.publishedAt).toBeTruthy();
     expect(await repo.getWebsite('u2', project.id)).toBeNull();
@@ -132,7 +132,7 @@ describe('block-based website generator & publisher (Phase 5)', () => {
     const other = await repo.createProjectAndRun('u2', brief);
     await repo.saveBrandDna('u2', other.project.id, dna);
     await generateWebsiteForRun(repo, 'u2', other.run.id);
-    await expect(publishWebsiteForRun(repo, 'u2', other.run.id, { subdomain: 'veloce-fit' })).rejects.toThrow('endereço já está em uso');
+    await expect(publishWebsiteForRun(repo, 'u2', other.run.id, { subdomain: 'veloce-fit' }, async()=>({kind:'crm'}))).rejects.toThrow('endereço já está em uso');
     expect((await repo.getPublishedWebsiteBySubdomain('veloce-fit'))?.projectId).toBe(project.id);
     expect((await repo.getWebsite('u2', other.project.id))?.published).toBe(false);
   });

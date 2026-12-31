@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from 'vitest';
+const hosting=vi.hoisted(()=>vi.fn(async()=>({kind:'crm' as const})));
+vi.mock('@/lib/brand-launch/native-site-hosting.server',()=>({authorizeNativeSitePublication:hosting}));
 vi.mock('@/lib/branding/brand-project-media.server', () => ({ loadBrandProjectMediaData: vi.fn(async () => ({})) }));
 import { ApiKeyManager } from '@/lib/brand-launch/api-keys.server';
 import { WebhookManager, signWebhookPayload } from '@/lib/brand-launch/webhooks.server';
@@ -117,6 +119,8 @@ describe('Brand Launch Public API /api/v1 (Phase 6)', () => {
     expect((await call('POST', `brands/${created.brandId}/generate-identity`, {})).status).toBe(200);
     expect((await call('POST', `brands/${created.brandId}/generate-mockups`)).status).toBe(200);
     expect((await call('POST', `brands/${created.brandId}/generate-website`, { theme: 'dark_luxury' })).status).toBe(200);
+    hosting.mockRejectedValueOnce(new Error('Ative a hospedagem antes de publicar.'));
+    expect((await call('POST', `brands/${created.brandId}/publish`, {subdomain:'marca-fitness'})).status).not.toBe(200);
     expect((await call('POST', `brands/${created.brandId}/publish`, { subdomain: 'marca0x' })).status).toBe(200);
     expect((await call('GET', `brands/${created.brandId}/assets`)).status).toBe(200);
     expect((await call('GET', `brands/${created.brandId}/brand-book`)).status).toBe(200);

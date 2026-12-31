@@ -10,9 +10,15 @@ export const Route = createFileRoute('/site/$slug')({
         const slug = (params.slug ?? '').trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
         let found = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
 
-        if (found?.website.importedSite?.basicHosting) {
+        const basic=found?.website.importedSite?.basicHosting ?? (found?.website.nativeHosting?.kind==='basic'?found.website.nativeHosting.binding:undefined);
+        if (basic) {
           const { isBasicSiteOnline } = await import('@/lib/templates/basic-site-hosting.server');
-          if (!await isBasicSiteOnline(found.website.importedSite.basicHosting)) found = null;
+          if (!await isBasicSiteOnline(basic)) found = null;
+        }
+
+        if(found?.website.nativeHosting?.kind==='crm'){
+          const {readSitePublicationAccess}=await import('@/lib/templates/site-publication-access.server');
+          if(!found.ownerUserId||await readSitePublicationAccess(found.ownerUserId)!=='active')found=null;
         }
 
         if (!found) {
@@ -67,7 +73,7 @@ export const Route = createFileRoute('/site/$slug')({
           status: 200,
           headers: {
             'Content-Type': 'text/html; charset=utf-8',
-            'Cache-Control': 'public, max-age=60',
+            'Cache-Control': 'no-store',
             'X-Content-Type-Options': 'nosniff',
             'Referrer-Policy': 'strict-origin-when-cross-origin',
           },

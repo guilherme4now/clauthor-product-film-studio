@@ -2,6 +2,7 @@ import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository
 import { clauthorKnowledgeService } from '@/lib/knowledge/knowledge-service.server';
 import { listBrandProjectMediaSlots } from '@/lib/branding/brand-project-media.server';
 import { BRAND_PROJECT_MEDIA_LABELS } from '@/lib/branding/brand-project-media';
+import { getLiveWebsite } from '@/lib/brand-launch/website';
 import type { GeneralChatRequest } from './general-assistant';
 
 export type BusinessChatMemory = {
@@ -22,9 +23,12 @@ export async function resolveBusinessChatMemory(userId: string, message: string,
     const repo = getServerBrandRepository();
     const project = await repo.getProject(userId, projectId);
     if (!project || project.userId !== userId) throw new Error('A marca selecionada não está disponível nesta conta.');
-    const [dna, slots] = await Promise.all([
+    const [dna, slots, website, identity, mockups] = await Promise.all([
       repo.getBrandDna(userId, projectId),
       listBrandProjectMediaSlots(userId, projectId).catch(() => null),
+      repo.getWebsite(userId,projectId).catch(()=>undefined),
+      repo.getVisualIdentity(userId,projectId).catch(()=>undefined),
+      repo.listMockups(userId,projectId).catch(()=>undefined),
     ]);
     const name = bounded(dna?.brandName || dna?.name || project.title, 120);
     const primaryColor = dna?.colorPalette.find(color => color.role === 'primary')?.hex;
@@ -47,6 +51,11 @@ export async function resolveBusinessChatMemory(userId: string, message: string,
       tipografia: dna ? { titulos: bounded(dna.typography.headings, 100), texto: bounded(dna.typography.body, 100) } : null,
       regras: dna?.usageRules.slice(0, 10).map(r => bounded(r, 200)) ?? [],
       arquivosCadastrados: slots?.map(slot => BRAND_PROJECT_MEDIA_LABELS[slot]) ?? null,
+      criações: {
+        identidadeVisual:identity===undefined?'indisponível':identity?'criada':'não criada',
+        mockups:mockups?.length??null,
+        site:website===undefined?'indisponível':!website?'não criado':website.publishedRevision?'publicado; alterações em rascunho':getLiveWebsite(website)?'publicado':'rascunho',
+      },
     }).slice(0, 7000);
   }
   try {

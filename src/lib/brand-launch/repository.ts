@@ -3,7 +3,7 @@ import type { DomainCheckResult } from './domain-check';
 import type { BrandMockup } from './mockups';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
-import type { WebsiteProject } from './website';
+import { getLiveWebsite, type WebsiteProject } from './website';
 import type {
   BrandBrief,
   BrandNameOption,
@@ -344,10 +344,11 @@ export function createMemoryBrandRepository(): BrandRepository & { auditLog: Arr
     async getPublishedWebsiteBySubdomain(subdomain) {
       const target = subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
       if (!target) return null;
-      for (const [projectId, site] of websitesMap.entries()) {
-        if (site.published && site.subdomain.toLowerCase() === target) {
+      for (const [projectId, stored] of websitesMap.entries()) {
+        const site=getLiveWebsite(stored);
+        if (site?.subdomain.toLowerCase() === target) {
           return {
-            website: { ...site },
+            website: structuredClone(site),
             identity: identities.get(projectId) ?? null,
             mockups: structuredClone(mockupsMap.get(projectId) ?? []),
             ownerUserId: projects.get(projectId)?.userId,

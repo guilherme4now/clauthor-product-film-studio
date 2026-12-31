@@ -32,6 +32,7 @@ import { checkBrandDomains } from './domain-check.server';
 import type { DomainCheckResult } from './domain-check';
 import {
   generateWebsiteFromBrand,
+  preserveLiveWebsite,
   sanitizeSiteText,
   sanitizeSubdomain,
   type WebsiteBlock,
@@ -498,7 +499,7 @@ export async function generateWebsiteForRun(
         availableImages: shared.location || shared.product ? [shared.location ?? shared.product!] : opts.extras?.availableImages,
       },
     });
-    const saved = await repo.saveWebsite(userId, run.projectId, { ...site, ...(shared.logo ? {officialLogoDataUrl:shared.logo} : {}), ...(shared.location || shared.product ? {heroImageCredit: 'Foto fornecida pela marca', heroImageAlt: `Foto da marca ${dna.name}`} : {}), ...(shared.product && shared.location ? {aboutImageUrl:shared.product, aboutImageAlt: `Produto da marca ${dna.name}`} : {}) });
+    const saved = await repo.saveWebsite(userId, run.projectId, preserveLiveWebsite(prev,{ ...site, ...(prev ? {blocks:prev.blocks,conciergeEnabled:prev.conciergeEnabled,nativeHosting:prev.nativeHosting,domainProof:prev.domainProof,officialLogoDataUrl:prev.officialLogoDataUrl,...(!shared.location&&!shared.product?{heroImageUrl:prev.heroImageUrl,heroImageCredit:prev.heroImageCredit,heroImageAlt:prev.heroImageAlt,aboutImageUrl:prev.aboutImageUrl,aboutImageAlt:prev.aboutImageAlt}:{})} : {}), ...(shared.logo ? {officialLogoDataUrl:shared.logo} : {}), ...(shared.location || shared.product ? {heroImageCredit: 'Foto fornecida pela marca', heroImageAlt: `Foto da marca ${dna.name}`} : {}), ...(shared.product && shared.location ? {aboutImageUrl:shared.product, aboutImageAlt: `Produto da marca ${dna.name}`} : {}) }));
     if (!saved) throw new Error('Não foi possível salvar o site.');
     await repo.updateStep(userId, runId, 'website', {
       status: 'completed',
@@ -558,7 +559,7 @@ export async function updateWebsiteForRun(
     blocks: sanitizedBlocks,
     updatedAt: now(),
   };
-  const saved = await repo.saveWebsite(userId, run.projectId, updated);
+  const saved = await repo.saveWebsite(userId, run.projectId, preserveLiveWebsite(current,updated));
   if (!saved) throw new Error('Não foi possível salvar as alterações do site.');
   return saved;
 }
@@ -568,6 +569,8 @@ export async function publishWebsiteForRun(
   userId: string,
   runId: string,
   opts: { subdomain?: string; customDomain?: string } = {},
+  authorize: (ownerId:string,projectId:string)=>Promise<NonNullable<WebsiteProject['nativeHosting']>> =
+    async (ownerId,projectId)=>(await import('./native-site-hosting.server')).authorizeNativeSitePublication(ownerId,projectId),
 ): Promise<WebsiteProject> {
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
@@ -578,8 +581,12 @@ export async function publishWebsiteForRun(
   const subdomain = opts.subdomain ? sanitizeSubdomain(opts.subdomain) : current.subdomain;
   const occupied = await repo.getPublishedWebsiteBySubdomain(subdomain);
   if (occupied && occupied.projectId !== run.projectId) throw new Error('Este endereço já está em uso. Escolha outro.');
+  const nativeHosting=await authorize(userId,run.projectId);
+  const {publishedRevision:_oldRevision,...draft}=current;
   const published: WebsiteProject = {
-    ...current,
+    ...draft,
+    nativeHosting,
+    conciergeEnabled:nativeHosting.kind==='basic'?false:current.conciergeEnabled,
     subdomain,
     customDomain: opts.customDomain !== undefined ? sanitizeSiteText(opts.customDomain, 120) : current.customDomain,
     published: true,

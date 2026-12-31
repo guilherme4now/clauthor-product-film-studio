@@ -68,7 +68,12 @@ export const Route = createFileRoute('/api/public/site-chat')({
         const published = slug ? await getServerBrandRepository().getPublishedWebsiteBySubdomain(slug) : null;
         if (!published) return Response.json({ok:false,reply:'Atendimento indisponível: o site ainda não está publicado.'},{status:404});
         if (published.website.conciergeEnabled===false) return Response.json({ok:false,reply:'O atendimento por IA está desativado neste site.'},{status:403});
-        if (published?.website.importedSite?.basicHosting) return Response.json({ok:false,reply:'O plano de hospedagem básica não inclui atendimento por IA.'},{status:403});
+        if (published.website.importedSite?.basicHosting||published.website.nativeHosting?.kind==='basic') return Response.json({ok:false,reply:'O plano de hospedagem básica não inclui atendimento por IA.'},{status:403});
+
+        if(published.website.nativeHosting?.kind==='crm'){
+          const {readSitePublicationAccess}=await import('@/lib/templates/site-publication-access.server');
+          if(!published.ownerUserId||await readSitePublicationAccess(published.ownerUserId)!=='active')return Response.json({ok:false,reply:'Atendimento temporariamente indisponível.'},{status:403});
+        }
 
         // Trust only published, enabled content; ignore visitor-supplied inline brand context.
         const w=published.website;

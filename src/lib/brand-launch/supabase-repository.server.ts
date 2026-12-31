@@ -31,7 +31,7 @@ import { createMemoryBrandRepository, type BrandRepository } from './repository'
 import { createStorageBrandRepository } from './storage-repository.server';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
-import type { WebsiteProject } from './website';
+import { getLiveWebsite, type WebsiteProject } from './website';
 
 const nowIso = () => new Date().toISOString();
 
@@ -595,13 +595,15 @@ export function createSupabaseBrandRepository(): BrandRepository {
 
     async saveWebsite(userId, projectId, website) {
       const client = db();
+      if(!await this.getProject(userId,projectId))return null;
+      const live=getLiveWebsite(website);
       const { error } = await client.from('website_projects').upsert(
         {
           project_id: projectId,
           user_id: userId,
-          subdomain: website.subdomain,
-          custom_domain: website.customDomain?.trim() || null,
-          published_at: website.published ? (website.publishedAt ?? nowIso()) : null,
+          subdomain: live?.subdomain ?? website.subdomain,
+          custom_domain: (live?.customDomain ?? website.customDomain)?.trim() || null,
+          published_at: live ? (live.publishedAt ?? nowIso()) : null,
           blocks: website,
           updated_at: nowIso(),
         },
@@ -617,13 +619,13 @@ export function createSupabaseBrandRepository(): BrandRepository {
       const client = db();
       const { data } = await client
         .from('website_projects')
-        .select('project_id, blocks, published_at')
+        .select('project_id, user_id, blocks, published_at')
         .eq('subdomain', target)
         .not('published_at', 'is', null)
         .maybeSingle();
       if (!data || !data.blocks || Array.isArray(data.blocks)) return null;
-      const website = data.blocks as WebsiteProject;
-      if (!website.published) return null;
+      const website = getLiveWebsite(data.blocks as WebsiteProject);
+      if (!website || website.subdomain!==target) return null;
 
       const [{ data: idRow }, { data: mockupRows }] = await Promise.all([
         client
@@ -649,6 +651,7 @@ export function createSupabaseBrandRepository(): BrandRepository {
       return {
         website,
         projectId: data.project_id,
+        ownerUserId: data.user_id,
         identity: (idRow?.payload as VisualIdentity | undefined) ?? null,
         mockups,
       };
@@ -713,19 +716,16 @@ export function createAutoBrandRepository(): BrandRepository {
       return probe.target === 'supa' ? supa : probe.target === 'storage' ? storageRepo : memory;
     }
     const hasSupabaseEnv = Boolean(env('SUPABASE_URL')?.trim() && env('SUPABASE_SERVICE_ROLE_KEY')?.trim());
-    if (!hasSupabaseEnv || process.env.VITEST) {
+    if (process.env.VITEST || (!hasSupabaseEnv && process.env.NODE_ENV !== 'production')) {
       probe = { target: 'memory', expiresAt: Date.now() + 60_000 };
       return memory;
     }
-    try {
-      const { error } = await createServiceClient().from('brand_projects').select('id').limit(1);
-      const target = !error ? 'supa' : 'storage';
-      probe = { target, expiresAt: Date.now() + 60_000 };
-      return target === 'supa' ? supa : storageRepo;
-    } catch {
-      probe = { target: 'storage', expiresAt: Date.now() + 60_000 };
-      return storageRepo;
-    }
+    if(!hasSupabaseEnv)throw new Error('Armazenamento de marcas indisponível.');
+    const { error } = await createServiceClient().from('brand_projects').select('id').limit(1);
+    if(error && error.code!=='42P01' && error.code!=='PGRST205')throw new Error('Armazenamento da marca temporariamente indisponível. Tente novamente.');
+    const target=error?'storage':'supa';
+    probe={target,expiresAt:Date.now()+60_000};
+    return target==='supa'?supa:storageRepo;
   }
 
   return {

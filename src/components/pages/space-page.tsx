@@ -399,7 +399,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   // This secondary action lives inside the creation window, not in the
   // welcome cards. The original Site and Influencer launchers remain unchanged.
-  const openSavedBrandForTool = (tool: 'complete' | 'website' | 'influencer') => {
+  const openSavedBrandForTool = (tool: 'complete' | 'website' | 'influencer' | 'commercial') => {
     if (!isVisible('brand-launch') || auth.state !== 'authenticated') return;
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -2579,6 +2579,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   {commercialChat && (
                     <section className="mx-auto w-full max-w-5xl space-y-3 px-4 py-3" aria-label="Vídeo publicitário no chat">
                       <BrandVideoExample kind="commercial" />
+                      {auth.state==='authenticated'&&isVisible('brand-launch')&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 p-3"><span className="text-sm">Já cadastrou sua empresa? Reutilize a foto e a identidade.</span><button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={()=>openSavedBrandForTool('commercial')}>Usar marca existente</button></div>}
                       {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
                         <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
                       </Suspense> : <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => setQuickAuthOpen(true)}>Entrar para criar meu vídeo</button>}

@@ -28,7 +28,7 @@ import type { BrandMockup } from './mockups';
 import type { BrandRepository } from './repository';
 import type { NameTrademarkReport } from './trademark-search';
 import type { VisualIdentity } from './visual-identity';
-import type { WebsiteProject } from './website';
+import { getLiveWebsite, type WebsiteProject } from './website';
 
 type AuditRecord = {
   event: string;
@@ -110,30 +110,27 @@ function normalizeStore(raw: Partial<UserBrandStore> | null | undefined): UserBr
   };
 }
 
+const testAdapterLocks=new WeakMap<StorageProvider,Map<string,Promise<void>>>();
 export function createStorageBrandRepository(storage: StorageProvider = storageProvider): BrandRepository {
-  // Serialize read-modify-write mutations per user within an isolate to avoid lost updates.
-  const userLocks = new Map<string, Promise<void>>();
-
-  async function withUserLock<T>(userId: string, fn: () => Promise<T>): Promise<T> {
-    const prev = userLocks.get(userId) ?? Promise.resolve();
-    let release!: () => void;
-    const next = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    userLocks.set(userId, prev.then(() => next));
-    await prev;
-    try {
-      return await fn();
-    } finally {
-      release();
-      if (userLocks.get(userId) === next) {
-        userLocks.delete(userId);
-      }
-    }
+  const locks=testAdapterLocks.get(storage)??new Map<string,Promise<void>>();
+  testAdapterLocks.set(storage,locks);
+  async function withLock<T>(key:string,fn:()=>Promise<T>):Promise<T>{
+    if(storage.withExclusiveWrite)return storage.withExclusiveWrite(key,fn);
+    const previous=locks.get(key)??Promise.resolve();
+    let release!:()=>void;
+    const current=new Promise<void>(resolve=>release=resolve);
+    const next=previous.then(()=>current);
+    locks.set(key,next);
+    await previous;
+    try{return await fn();}
+    finally{release();if(locks.get(key)===next)locks.delete(key);}
   }
-
+  const withUserLock=<T>(userId:string,fn:()=>Promise<T>)=>withLock(userBrandStorePath(userId),fn);
+  async function readState<T>(path:string,fallback:T):Promise<T>{
+    return storage.readJsonStrict?storage.readJsonStrict(path,fallback):storage.readJson(path,fallback);
+  }
   async function readUserStore(userId: string): Promise<UserBrandStore> {
-    const raw = await storage.readJson<Partial<UserBrandStore>>(userBrandStorePath(userId), emptyStore());
+    const raw = await readState<Partial<UserBrandStore>>(userBrandStorePath(userId), emptyStore());
     return normalizeStore(raw);
   }
 
@@ -142,27 +139,26 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
     await storage.writeJson(userBrandStorePath(userId), store);
   }
 
-  async function syncPublishedIndex(userId: string, projectId: string, website: WebsiteProject | null): Promise<void> {
-    try {
-      const current = await storage.readJson<{ entries?: PublishedSiteEntry[] }>(PUBLISHED_INDEX_PATH, { entries: [] });
-      const filtered = (Array.isArray(current?.entries) ? current.entries : []).filter(
-        (e) => !(e.userId === userId && e.projectId === projectId),
-      );
-      if (website?.published && website.subdomain) {
-        const cleanSub = website.subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
-        if (cleanSub) {
-          filtered.unshift({
-            subdomain: cleanSub,
-            userId,
-            projectId,
-            updatedAt: nowIso(),
-          });
-        }
+  async function syncPublishedIndex(userId:string,projectId:string,website:WebsiteProject|null,commit?:()=>Promise<void>){
+    return withLock(PUBLISHED_INDEX_PATH,async()=>{
+      const current=await readState<{entries?:PublishedSiteEntry[]}>(PUBLISHED_INDEX_PATH,{entries:[]});
+      const existing=Array.isArray(current?.entries)?current.entries:[];
+      const site=getLiveWebsite(website);
+      if(site&&existing.some(e=>e.subdomain===site.subdomain&&(e.userId!==userId||e.projectId!==projectId))){
+        throw new Error('Este endereço já está em uso. Escolha outro.');
       }
-      await storage.writeJson(PUBLISHED_INDEX_PATH, { entries: filtered.slice(0, 5000) });
-    } catch {
-      // non-blocking index update
-    }
+      const previous=existing.find(e=>e.userId===userId&&e.projectId===projectId&&e.subdomain===site?.subdomain);
+      // Reserve the new address before committing state. Keep the old entry until
+      // the commit succeeds, so a failed index write cannot take the old site down.
+      let reserved=existing;
+      if(site&&!previous){
+        reserved=[{subdomain:site.subdomain,userId,projectId,updatedAt:nowIso()},...existing];
+        await storage.writeJson(PUBLISHED_INDEX_PATH,{entries:reserved});
+      }
+      if(commit)await commit();
+      const filtered=reserved.filter(e=>!(e.userId===userId&&e.projectId===projectId&&e.subdomain!==site?.subdomain));
+      if(filtered.length!==reserved.length)await storage.writeJson(PUBLISHED_INDEX_PATH,{entries:filtered});
+    });
   }
 
   const ownedRun = (store: UserBrandStore, userId: string, runId: string): BrandRun | null => {
@@ -527,12 +523,12 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
         if (website.importedSite && (!/^[a-z0-9-]{3,40}$/.test(website.subdomain) || !website.subdomain.endsWith('-'+projectId.replace(/-/g,'')))) throw new Error('Endereço do site inválido.');
         store.websites[projectId] = structuredClone(website);
         p.updatedAt = nowIso();
-        await writeUserStore(userId, store);
         if (website.importedSite) {
+          await writeUserStore(userId, store);
           const slug = website.subdomain;
           if (website.published) await storage.writeJson(importedPublishedPath(slug), {subdomain:slug,userId,projectId,updatedAt:nowIso()} satisfies PublishedSiteEntry);
           else await storage.removeFiles([importedPublishedPath(slug)]).catch(()=>undefined);
-        } else await syncPublishedIndex(userId, projectId, website);
+        } else await syncPublishedIndex(userId, projectId, website,()=>writeUserStore(userId,store));
         return structuredClone(website);
       });
     },
@@ -540,18 +536,19 @@ export function createStorageBrandRepository(storage: StorageProvider = storageP
     async getPublishedWebsiteBySubdomain(subdomain) {
       const target = subdomain.trim().toLowerCase().replace(/[^a-z0-9-]/g, '');
       if (!target) return null;
-      const direct = /-[0-9a-f]{32}$/.test(target) ? await storage.readJson<PublishedSiteEntry | null>(importedPublishedPath(target), null) : null;
-      const index = direct ? {entries:[direct]} : await storage.readJson<{ entries?: PublishedSiteEntry[] }>(PUBLISHED_INDEX_PATH, { entries: [] });
+      const direct = /-[0-9a-f]{32}$/.test(target) ? await readState<PublishedSiteEntry | null>(importedPublishedPath(target), null) : null;
+      const index = direct ? {entries:[direct]} : await readState<{ entries?: PublishedSiteEntry[] }>(PUBLISHED_INDEX_PATH, { entries: [] });
       const entry = (index.entries ?? []).find((e) => e.subdomain === target);
       if (!entry) return null;
       const store = await readUserStore(entry.userId);
-      const site = store.websites[entry.projectId];
-      if (!site || !site.published || site.subdomain!==target) return null;
+      const site = getLiveWebsite(store.websites[entry.projectId]);
+      if (!site || site.subdomain!==target) return null;
       return {
         website: structuredClone(site),
         identity: store.identities[entry.projectId] ? structuredClone(store.identities[entry.projectId]) : null,
         mockups: structuredClone(store.mockups[entry.projectId] ?? []),
         ownerUserId: entry.userId,
+        projectId: entry.projectId,
       };
     },
 
