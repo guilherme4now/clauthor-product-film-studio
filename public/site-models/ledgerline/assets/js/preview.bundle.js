@@ -5,8 +5,8 @@
  */
 
 const { initBase, onReady } = globalThis.ClauthorSitePreview;
-const gbp = (n, dp = 0) => n.toLocaleString('en-GB', {
-  style: 'currency', currency: 'GBP', minimumFractionDigits: dp, maximumFractionDigits: dp,
+const brl = (n, dp = 0) => n.toLocaleString('pt-BR', {
+  style: 'currency', currency: 'BRL', minimumFractionDigits: dp, maximumFractionDigits: dp,
 })
 
 /* Plan pricing calculator.
@@ -53,9 +53,9 @@ const initCalculator = () => {
       const n = Number(count.value)
       const basket = Number(avg.value)
 
-      if (countOut) countOut.textContent = n.toLocaleString('en-GB')
-      if (avgOut) avgOut.textContent = gbp(basket)
-      if (volume) volume.textContent = gbp(n * basket)
+      if (countOut) countOut.textContent = n.toLocaleString('pt-BR')
+      if (avgOut) avgOut.textContent = brl(basket)
+      if (volume) volume.textContent = brl(n * basket)
 
       const totals = plans.map((p) => ({ plan: p, total: costOf(p, n, basket) }))
       const best = totals.reduce((a, b) => (b.total < a.total ? b : a))
@@ -67,11 +67,11 @@ const initCalculator = () => {
         card.classList.toggle('is-best', isBest)
         const flag = card.querySelector('[data-best]')
         if (flag) flag.hidden = !isBest
-        card.querySelector('[data-total]').textContent = gbp(total)
+        card.querySelector('[data-total]').textContent = brl(total)
         // What the bill works out to as a share of money processed — the number
         // that actually lets you compare two plans priced differently.
         card.querySelector('[data-eff]').textContent =
-          n * basket > 0 ? `${((total / (n * basket)) * 100).toFixed(2)}%` : '—'
+          n * basket > 0 ? `${((total / (n * basket)) * 100).toFixed(2).replace('.', ',')}%` : '—'
       })
 
       if (!note) return
@@ -80,12 +80,12 @@ const initCalculator = () => {
       const up = plans[i + 1] && crossover(plans[i], plans[i + 1], basket)
       const down = plans[i - 1] && crossover(plans[i - 1], plans[i], basket)
 
-      if (down) parts.push(`${plans[i - 1].name} is cheaper below ${down.toLocaleString('en-GB')} payments`)
-      if (up) parts.push(`${plans[i + 1].name} takes over above ${up.toLocaleString('en-GB')}`)
+      if (down) parts.push(`${plans[i - 1].name} custa menos abaixo de ${down.toLocaleString('pt-BR')} pagamentos`)
+      if (up) parts.push(`${plans[i + 1].name} compensa acima de ${up.toLocaleString('pt-BR')}`)
 
       note.textContent = parts.length
-        ? `${best.plan.name} is cheapest for you — ${parts.join(', and ')}, at this average payment.`
-        : `${best.plan.name} is cheapest for you at this average payment.`
+        ? `${best.plan.name} tem o menor custo simulado — ${parts.join(' e ')}, para este pagamento médio.`
+        : `${best.plan.name} tem o menor custo simulado para este pagamento médio.`
     }
 
     ;[count, avg].forEach((el) => el.addEventListener('input', render))

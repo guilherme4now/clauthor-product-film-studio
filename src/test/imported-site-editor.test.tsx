@@ -332,6 +332,7 @@ describe('edição pelo chat',()=>{
     render(<ImportedSiteEditor template={template}/>);
     const iframe=await screen.findByTitle('Prévia personalizada Tavola') as HTMLIFrameElement;
     fireEvent(window,new MessageEvent('message',{source:iframe.contentWindow,origin:'null',data:{type:'cl-site-edit',key:title.key}}));
+    fireEvent.click(screen.getByRole('button',{name:'Editar com IA'}));
     fireEvent.change(screen.getByLabelText('O que deseja mudar?'),{target:{value:'Melhore este título'}});
     fireEvent.click(screen.getByRole('button',{name:'Preparar sugestão deste texto'}));
     expect(proposeSiteTextEdits).not.toHaveBeenCalled();

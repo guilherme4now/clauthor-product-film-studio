@@ -20,6 +20,8 @@ export const siteDraftSchema = z.object({
   facebook:z.string().max(200),
   pages:z.record(z.record(z.string().max(1_500_000))),
   extraSections:z.record(customSiteBlocksSchema).optional(),
+  translatedPages:z.array(z.string().max(80)).max(100).optional(),
+  sections:z.record(z.array(z.object({key:z.string().regex(/^s\d{1,3}$/),hidden:z.boolean()})).max(100).refine(v=>new Set(v.map(s=>s.key)).size===v.length)).optional(),
 });
 export const importedPublishSchema = z.object({
   templateId:z.string().max(40),
@@ -29,7 +31,7 @@ export const importedPublishSchema = z.object({
   if(!IMPORTED_SITE_TEMPLATES.some(t=>t.id===v.templateId))ctx.addIssue({code:'custom',message:'Modelo inválido.'});
   const pages=modelPages(v.templateId);
   if(JSON.stringify(v.draft).length>3_000_000)ctx.addIssue({code:'custom',message:'Site muito grande. Reduza o tamanho das imagens para publicar.'});
-  for(const page of Object.keys(v.draft.extraSections??{}))if(!pages.includes(page))ctx.addIssue({code:'custom',message:'Página de blocos inválida.'});
+  for(const page of [...Object.keys(v.draft.extraSections??{}),...Object.keys(v.draft.sections??{}),...(v.draft.translatedPages??[])])if(!pages.includes(page))ctx.addIssue({code:'custom',message:'Página de blocos inválida.'});
   for(const [page,edits] of Object.entries(v.draft.pages)){
     if(!pages.includes(page)||Object.keys(edits).length>2000){ctx.addIssue({code:'custom',message:'Página ou edição inválida.'});continue;}
     for(const [key,value] of Object.entries(edits)){

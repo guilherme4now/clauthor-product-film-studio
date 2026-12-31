@@ -1404,7 +1404,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     // Only AI proposals and general chat require an authenticated session.
     if (view === 'site-studio' && homeAttachments.length === 0) {
       const command = parseSiteChatCommand(rawTrimmed);
-      const query = extractSiteCatalogQuery(rawTrimmed, !siteComposerName);
+      const query = siteComposerName ? null : extractSiteCatalogQuery(rawTrimmed, true);
+      if(siteComposerName&&!command){
+        setCreationWindowMinimized(false);
+        addConversationMessage('user',rawTrimmed);setFreeText('');
+        addConversationMessage('assistant','Seu site continua aberto. Para editar, experimente “mudar cor para azul”, “traduzir para português”, “trocar imagem”, “adicionar bloco de serviços” ou “IA: melhore os títulos”. Para buscar outro modelo, clique em Modelos.');
+        return;
+      }
       if (command || query !== null) {
         if (command?.kind === 'ai' && auth.state !== 'authenticated') { setQuickAuthOpen(true); return; }
         if (siteEditRequest) return;

@@ -478,3 +478,14 @@
 @media (max-width: 767px) {
   .ms-home-workspace.is-chat-v2 .cts-header-group > .cts-trigger.is-solutions { min-height: 44px; }
 }
+
+/* Site editing uses the full available canvas; toolbar and chat never consume the preview scroll. */
+@media (min-width:768px) {
+  .cl-creation-window[data-site="true"] { width:calc(100vw - 16px); max-width:1920px; height:calc(100dvh - 16px); border-radius:12px; }
+  .cl-creation-window[data-site="true"][data-maximized="true"] { width:100vw; max-width:none; height:100dvh; border-radius:0; }
+  .site-chat-editor-toolbar { padding:8px 12px; }
+}
+.site-chat-controls [data-editor-field] { scroll-margin-top:70px; }
+.site-chat-controls [data-editor-field]:focus-within { border-color:#2563eb; }
+.site-chat-controls label:has(input[type="file"]:focus-visible) { outline:2px solid #93c5fd; outline-offset:3px; }
+.site-chat-controls [aria-pressed="true"] { font-weight:650; }

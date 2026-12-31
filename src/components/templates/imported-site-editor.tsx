@@ -3,18 +3,19 @@ import { WebsiteBlockEditor } from '@/components/brand-launch/website-block-edit
 import { customSiteBlockSchema,type CustomSiteBlock } from '@/lib/templates/custom-site-block';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const ImportedSitePublishPanel=lazy(()=>import('./imported-site-publish-panel').then(m=>({default:m.ImportedSitePublishPanel})));
-import { Download, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2 } from 'lucide-react';
-import { buildImportedSiteZip, fetchModelFile, getEditFields, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2 } from 'lucide-react';
+import { buildImportedSiteZip, fetchModelFile, getEditFields, getSiteSections, orderedSiteSections, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 import { useServerFn } from '@tanstack/react-start';
 import { proposeSiteTextEdits } from '@/lib/templates/site-chat-edit.functions';
-import { applySiteChatCommand, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
+import { applySiteChatCommand, siteTranslationBatches, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
 import { seedCustomSiteDraft } from '@/lib/templates/custom-site-project';
+import { prepareSiteImage } from '@/lib/templates/site-image-upload';
 import { downloadZipArchive } from '@/lib/studio/zip-export';
 
 const field='w-full min-w-0 rounded-lg border border-white/15 bg-[#17171a] px-3 py-2 text-sm text-white placeholder:text-zinc-500';
 const secondary='inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10 disabled:opacity-50';
-const pageLabel=(page:string)=>page==='index.html'?'Início':page.replace('.html','').replace(/-/g,' ');
+const pageLabel=(page:string)=>page==='index.html'?'Início':({pricing:'Preços',menu:'Cardápio',about:'Sobre',contact:'Contato',services:'Serviços',room:'Quarto',shop:'Loja',product:'Produto'}[page.replace('.html','')]??page.replace('.html','').replace(/-/g,' '));
 const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['blocks','Blocos'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
@@ -34,12 +35,18 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const [preview,setPreview]=useState('');
   const loadedPage=useRef('');
   const previewSource=useRef('');
+  const previewHtml=useRef('');
   const [tab,setTab]=useState<Tab>(startPublish?'publish':'brand');
   const [publishOpened,setPublishOpened]=useState(startPublish);
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState('');
   const [mobile,setMobile]=useState(false);
+  const [navigating,setNavigating]=useState(false);
   const [error,setError]=useState('');
+  const [loadFailed,setLoadFailed]=useState(false);
+  const [uploading,setUploading]=useState('');
+  const uploadLock=useRef(false);
+  const [uploadError,setUploadError]=useState('');
   const [notice,setNotice]=useState('');
   const [download,setDownload]=useState('');
   const [retry,setRetry]=useState(0);
@@ -47,14 +54,19 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const panel=useRef<HTMLDivElement>(null);
   const scroll=useRef<Record<string,number>>({});
   const visiblePage=useRef(page);
+  const previewReady=useRef(false);
   const fields=useMemo(()=>{try{return html?getEditFields(html):[];}catch{return [];}},[html]);
   const pages=modelPages(template.id);
+  const nativeSections=useMemo(()=>{try{return html?getSiteSections(html):[];}catch{return [];}},[html]);
+  const sectionItems=orderedSiteSections(nativeSections,draft.sections?.[page]);
+  const updateSections=(next:typeof sectionItems)=>setDraft(current=>({...current,sections:{...current.sections,[page]:next.map(({key,hidden})=>({key,hidden}))}}));
+  const moveSection=(index:number,delta:number)=>{const next=[...sectionItems],target=index+delta;if(!next[target]||next[index].group!==next[target].group)return;[next[index],next[target]]=[next[target],next[index]];updateSections(next);};
   const pageBlocks=draft.extraSections?.[page]??[];
   const selectedBlock=pageBlocks.find(b=>b.id===blockId);
   const setPageBlocks=(blocks:CustomSiteBlock[])=>setDraft(current=>({...current,extraSections:{...current.extraSections,[page]:blocks}}));
   const moveBlock=(delta:number)=>{const i=pageBlocks.findIndex(b=>b.id===blockId),target=i+delta;if(i<0||target<0||target>=pageBlocks.length)return;const next=[...pageBlocks];[next[i],next[target]]=[next[target],next[i]];setPageBlocks(next);};
   const key=siteDraftKey(template.id,brand?.scope);
-  const [mobilePane,setMobilePane]=useState<'edit'|'preview'>('edit');
+  const [mobilePane,setMobilePane]=useState<'edit'|'preview'>(startPublish||startAi?'edit':'preview');
   const [chatNotice,setChatNotice]=useState('');
   const [chatHistory,setChatHistory]=useState<Array<{before:SiteDraft;after:SiteDraft}>>([]);
   const [aiInstruction,setAiInstruction]=useState(()=>startAi&&brief?instructionForBrief(brief):'');
@@ -63,6 +75,13 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const [aiPrompt,setAiPrompt]=useState('');
   const [aiNeedsLogin,setAiNeedsLogin]=useState(false);
   const [aiBusy,setAiBusy]=useState(false);
+  const [aiExpanded,setAiExpanded]=useState(false);
+  const [translation,setTranslation]=useState(false);
+  const translationFields=fields.filter(f=>f.kind==='text'&&!f.readOnly).map(f=>({key:f.key,label:f.label.slice(0,40),value:draft.pages[page]?.[f.key]??f.value})).filter(f=>f.value.trim());
+  const translationBatches=siteTranslationBatches(translationFields.filter(f=>f.value.length<=800));
+  const translationSkipped=translationFields.filter(f=>f.value.length>800).length;
+  const alreadyPortuguese=!!html&&/<html\b[^>]*\blang=["']pt(?:-BR)?["']/i.test(html)&&!Object.keys(draft.pages[page]??{}).some(key=>key.startsWith('t'));
+  const prepareTranslation=()=>{if(alreadyPortuguese){setChatNotice('Este modelo já está em português do Brasil. Clique nos textos para personalizá-los.');setTab('text');setMobilePane('edit');return;}setTab('text');setAiExpanded(true);setAiTarget(null);setTranslation(true);setAiNeedsLogin(false);setAiInstruction('Traduza os textos desta página para português do Brasil, sem inventar preços, fatos, avaliações ou contatos. Preserve nomes próprios e valores originais.');setAiPage(page);setProposal(null);setMobilePane('edit');};
   const aiLock=useRef(false);
   const [proposal,setProposal]=useState<{base:SiteDraft;page:string;changes:SiteTextChange[]}|null>(null);
   const propose=useServerFn(proposeSiteTextEdits);
@@ -75,7 +94,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     const before=latest.current.draft;
     setChatHistory(history=>[...history.slice(-9),{before,after:next}]);
     setDraft(next);setChatNotice('Alteração aplicada. Confira a prévia.');setMobilePane('preview');
-    setProposal(null);setAiInstruction('');
+    setProposal(null);setAiInstruction('');setTranslation(false);
   };
   const undoChat=()=>{
     const last=chatHistory.at(-1);
@@ -88,22 +107,32 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   useEffect(()=>{
     if (!autoSave||!editRequest||handledEdit.current===editRequest.id) return;
     const command=editRequest.command;
-    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai')&&!html&&!error) return;
+    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai'||command.kind==='image'||command.kind==='add-block'||command.kind==='section')&&(!html||loadedPage.current!==template.id+'/'+page)&&!loadFailed) return;
     handledEdit.current=editRequest.id;
     let message:string;
-    if (command.kind==='undo') message=undoChat();
+    if(loadFailed&&command.kind!=='value'&&command.kind!=='undo')message='A página não carregou. Clique em Tentar novamente antes de editar.';
+    else if (command.kind==='undo') message=undoChat();
+    else if(command.kind==='image'){
+      const images=fields.filter(f=>f.kind==='image');
+      const target=command.target.toLowerCase();
+      const matching=target?images.filter(f=>(f.label+' '+f.value).toLowerCase().includes(target)):images;
+      const chosen=matching.length===1?matching[0]:undefined;
+      setTab('image');setQuery('');setSelected(chosen?.key??'');setMobilePane('edit');
+      message=images.length?(chosen?'Imagem selecionada. Clique em Trocar imagem para enviar a foto.':'Escolha a imagem na prévia ou na lista e clique em Trocar imagem.'):'Esta página não tem imagens editáveis. Selecione outra página.';
+    }
     else if (command.kind==='ai') {
       if (!html||!fields.some(f=>f.kind==='text')) message='A página não está pronta para a edição com IA. Tente novamente.';
       else if (aiLock.current) message='Aguarde a proposta de IA atual antes de iniciar outra.';
-      else {setAiTarget(null);setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
+      else if(command.translate){prepareTranslation();message=alreadyPortuguese?'O modelo já está em português do Brasil. Você pode personalizar os textos.':'Preparei a tradução da página atual. Confira o consumo estimado e confirme; você poderá revisar antes de aplicar.';}
+      else {setTab('text');setAiExpanded(true);setTranslation(false);setAiTarget(null);setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
     } else {
-      const result=applySiteChatCommand(command,draft,page,fields);
-      if (result.ok) commitChatDraft(result.draft);
+      const result=applySiteChatCommand(command,draft,page,fields,nativeSections);
+      if (result.ok) {commitChatDraft(result.draft);if(command.kind==='section'){setTab('blocks');}if(command.kind==='add-block'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.at(-1)?.id??'');setMobilePane('edit');}}
       message=result.message;
     }
     setChatNotice(message);
     onEditReply?.(editRequest.id,message);
-  },[autoSave,editRequest,html,error,draft,page,fields,onEditReply]);
+  },[autoSave,editRequest,html,loadFailed,draft,page,fields,onEditReply]);
 
   useEffect(()=>{
     if ((aiInstruction||proposal)&&panel.current) panel.current.scrollTop=0;
@@ -113,26 +142,33 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     if (aiPage!==page) {setAiInstruction('');setChatNotice('A página mudou. Envie novamente seu pedido de IA para a página atual.');return;}
     const base=draft, targetPage=page;
     let budget=3600;
-    const candidates=fields.filter(f=>f.kind==='text'&&(!aiTarget||f.key===aiTarget)).slice(0,40).flatMap(f=>{
+    const candidates=fields.filter(f=>f.kind==='text'&&!f.readOnly&&(!aiTarget||f.key===aiTarget)).slice(0,40).flatMap(f=>{
       if (budget<=0) return [];
       const value=(base.pages[page]?.[f.key]??f.value).slice(0,Math.min(160,budget));budget-=value.length;
       return [{key:f.key,label:f.label.slice(0,40),value}];
     });
-    if (!candidates.length) return;
+    if (translation ? !translationBatches.length : !candidates.length) return;
+    if(translation&&translationSkipped){setChatNotice('Alguns textos são longos demais para tradução automática. Edite-os separadamente antes de traduzir a página.');return;}
     aiLock.current=true;setAiBusy(true);setChatNotice('');setProposal(null);setAiNeedsLogin(false);
     try {
-      if (personalizationBrief||customProjectId) {
+      if (personalizationBrief||customProjectId||translation) {
         const {supabase}=await import('@/lib/supabase');
         const {data}=await supabase.auth.getSession();
         if(!mounted.current)return;
         if(!data.session){setAiNeedsLogin(true);setChatNotice('Entre na sua conta antes de gerar a proposta de IA. Nenhum crédito foi consumido.');return;}
       }
-      const result=await propose({data:{instruction:aiInstruction,brand:(draft.name||template.name).slice(0,120),fields:candidates}});
-      if (!mounted.current) return;
-      if (latest.current.draft!==base||latest.current.page!==targetPage) {setChatNotice('O rascunho mudou durante a geração. Nenhuma proposta foi aplicada.');return;}
-      if (!result.ok) {setChatNotice(result.error);return;}
-      const changes=validateSiteTextChanges(result.changes,candidates);
-      if (!changes) {setChatNotice('Nenhuma proposta válida foi recebida. O rascunho foi preservado.');return;}
+      const changes:SiteTextChange[]=[];
+      const batches=translation?translationBatches:[candidates];
+      for(const batch of batches){
+        if(!mounted.current||latest.current.draft!==base||latest.current.page!==targetPage){if(mounted.current)setChatNotice('O rascunho mudou. Nenhuma proposta foi aplicada.');return;}
+        const result=await propose({data:{instruction:aiInstruction,brand:(draft.name||template.name).slice(0,120),fields:batch,...(translation?{translation:true}:{})}});
+        if(!mounted.current)return;
+        if(latest.current.draft!==base||latest.current.page!==targetPage){setChatNotice('O rascunho mudou durante a geração. Nenhuma proposta foi aplicada.');return;}
+        if(!result.ok){setChatNotice(result.error+(changes.length?' Os lotes anteriores foram processados, mas nenhuma mudança foi aplicada.':''));return;}
+        const validated=validateSiteTextChanges(result.changes,batch,translation?1200:400);
+        if(!validated||(translation&&validated.length!==batch.length)){setChatNotice('A proposta ficou incompleta. Nenhuma mudança foi aplicada.');return;}
+        changes.push(...validated);
+      }
       setProposal({base,page:targetPage,changes});setAiInstruction('');
       setChatNotice('Revise os novos textos antes de aplicar.');
     } catch {
@@ -144,25 +180,25 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const applyProposal=()=>{
     if (!proposal||proposal.base!==draft||proposal.page!==page) {setProposal(null);setChatNotice('O rascunho mudou. Gere uma nova proposta.');return;}
     const entries=Object.fromEntries(proposal.changes.map(c=>[c.key,c.value]));
-    commitChatDraft({...draft,pages:{...draft.pages,[page]:{...draft.pages[page],...entries}}});
+    commitChatDraft({...draft,pages:{...draft.pages,[page]:{...draft.pages[page],...entries}},...(translation?{translatedPages:[...new Set([...(draft.translatedPages??[]),page])]}:{})});
   };
 
 
   useEffect(()=>{
     let active=true;
-    loadedPage.current='';previewSource.current='';
-    setHtml('');setPreview('');setError('');setSelected('');
+    loadedPage.current='';previewSource.current='';previewHtml.current='';setLoadFailed(false);
+    setHtml('');setPreview('');setError('');setUploadError('');setSelected('');setProposal(null);if(!startAi||page!=='index.html'){setAiInstruction('');setTranslation(false);}
     fetchModelFile(template.id,page).then(r=>r.text()).then(raw=>{
       if(!active)return;
       getEditFields(raw);loadedPage.current=template.id+'/'+page;setHtml(raw);
-    }).catch(e=>{if(active)setError(e instanceof Error?e.message:'Não foi possível carregar a página.');});
+    }).catch(e=>{if(active){setLoadFailed(true);setError(e instanceof Error?e.message:'Não foi possível carregar a página.');}});
     return()=>{active=false;};
   },[template.id,page,retry]);
   useEffect(()=>{
     const source=template.id+'/'+page;
     if(!html||loadedPage.current!==source)return;
     const render=()=>{
-      try {setPreview(renderImportedSite(html,template,page,draft,window.location.origin));previewSource.current=source;}
+      try {const next=renderImportedSite(html,template,page,draft,window.location.origin);if(previewHtml.current!==next){previewReady.current=false;previewHtml.current=next;setPreview(next);}previewSource.current=source;}
       catch {setError('Não foi possível atualizar a prévia.');}
     };
     if(previewSource.current!==source){render();return;}
@@ -174,25 +210,27 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     const onMessage=(event:MessageEvent)=>{
       if(event.source!==iframe.current?.contentWindow || event.origin!=='null')return;
       const message=event.data;
-      if(message?.type==='cl-site-scroll' && typeof message.y==='number' && Number.isFinite(message.y)){scroll.current[visiblePage.current]=Math.max(0,message.y);return;}
+      if(message?.type==='cl-site-scroll' && previewReady.current && typeof message.y==='number' && Number.isFinite(message.y)){scroll.current[visiblePage.current]=Math.max(0,message.y);return;}
       if(message?.type==='cl-site-page' && pages.includes(message.page)){setPage(message.page);return;}
       if(message?.type==='cl-site-edit'){
         const item=fields.find(f=>f.key===message.key);
-        if(item){setTab(item.kind);setQuery('');setSelected(item.key);setMobilePane('edit');}
+        if(item){setTab(item.kind);setQuery('');setSelected(item.key);setMobilePane('edit');setAiExpanded(false);}
       }
     };
     window.addEventListener('message',onMessage);
     return()=>window.removeEventListener('message',onMessage);
   },[fields,pages]);
+  useEffect(()=>{iframe.current?.contentWindow?.postMessage({type:'cl-site-mode',navigation:navigating},'*');},[navigating]);
   useEffect(()=>{
     if(!selected)return;
     const item=panel.current?.querySelector<HTMLElement>('[data-editor-field="'+selected+'"]');
     if (item&&panel.current) {
       const a=item.getBoundingClientRect(), b=panel.current.getBoundingClientRect();
       if (a.top<b.top+52||a.bottom>b.bottom) panel.current.scrollTop+=a.top-b.top-60;
+      if(tab==='text')item.querySelector<HTMLTextAreaElement>('textarea:not([readonly])')?.focus({preventScroll:true});
     }
   },[selected,tab,query]);
-  const change=(k:Exclude<keyof SiteDraft,'pages'|'extraSections'>,v:string)=>{
+  const change=(k:Exclude<keyof SiteDraft,'pages'|'extraSections'|'sections'|'translatedPages'>,v:string)=>{
     setDraft(d=>({...d,[k]:v}));setNotice('');setChatNotice('');
   };
   const edit=(key:string,value:string)=>{
@@ -201,14 +239,23 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const resetField=(key:string)=>{
     setDraft(d=>{const entries={...d.pages[page]};delete entries[key];return {...d,pages:{...d.pages,[page]:entries}};});setNotice('');setChatNotice('');
   };
-  const upload=(file:File|undefined,onData:(value:string)=>void)=>{
-    if(!file)return;
-    if(!['image/png','image/jpeg','image/webp'].includes(file.type)||file.size>1_000_000){setError('Escolha PNG, JPG ou WebP de até 1 MB.');return;}
-    setError('');
-    const reader=new FileReader();
-    reader.onload=()=>{if(typeof reader.result==='string')onData(reader.result);};
-    reader.onerror=()=>setError('Não foi possível ler a imagem.');
-    reader.readAsDataURL(file);
+  const upload=async(file:File|undefined,target:string)=>{
+    if(!file||uploadLock.current)return;
+    const targetPage=page;
+    uploadLock.current=true;setUploading(target);setUploadError('');setChatNotice('');
+    try{
+      const snapshot=latest.current.draft;
+      const old=target==='logo'?snapshot.logo:snapshot.pages[targetPage]?.[target]??'';
+      const limit=Math.min(550_000,2_850_000-JSON.stringify(snapshot).length+old.length);
+      const image=await prepareSiteImage(file,limit,target==='logo');
+      if(!mounted.current)return;
+      const current=latest.current.draft;
+      const next=target==='logo'?{...current,logo:image}:{...current,pages:{...current.pages,[targetPage]:{...current.pages[targetPage],[target]:image}}};
+      if(JSON.stringify(next).length>2_950_000)throw new Error('O rascunho atingiu o limite de imagens. Remova uma antes de tentar novamente.');
+      setDraft(next);
+      setNotice('Imagem preparada e atualizada no rascunho.');
+    }catch(e){if(mounted.current)setUploadError(e instanceof Error?e.message:'Não foi possível abrir a foto.');}
+    finally{uploadLock.current=false;if(mounted.current)setUploading('');}
   };
   const save=()=>{
     try{localStorage.setItem(key,JSON.stringify(draft));persistedDraft.current=draft;setNotice('Rascunho salvo neste navegador.');setError('');return true;}
@@ -255,6 +302,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       <select aria-label="Página do site" className={field+' max-w-[180px]'} value={page} onChange={e=>setPage(e.target.value)}>
         {pages.map(p=><option key={p} value={p}>{pageLabel(p)}</option>)}
       </select>
+      <button type="button" className={secondary+(navigating?' bg-white/10':' bg-white text-black')} aria-pressed={navigating} onClick={()=>{setNavigating(v=>!v);setMobilePane('preview');}} title="Alternar entre edição e navegação do site">{navigating?'Navegando':'Editar na prévia'}</button>
       <div className="site-chat-device-controls flex gap-1">
         <button aria-label="Prévia desktop" aria-pressed={!mobile} className={secondary+(!mobile?' bg-white/15':'')} onClick={()=>setMobile(false)}><Monitor size={15}/></button>
         <button aria-label="Prévia celular" aria-pressed={mobile} className={secondary+(mobile?' bg-white/15':'')} onClick={()=>setMobile(true)}><Smartphone size={15}/></button>
@@ -272,31 +320,28 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
-    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[320px_minmax(0,1fr)] md:grid-rows-1 ${autoSave?'site-chat-editor-grid':''}`} data-mobile-pane={mobilePane}>
+    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(310px,360px)_minmax(0,1fr)] md:grid-rows-1 ${autoSave?'site-chat-editor-grid':''}`} data-mobile-pane={mobilePane}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
-          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
+          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
         </div>
-        {autoSave&&<div className="site-chat-command-hint mb-3 rounded-lg border border-white/10 p-3 text-xs text-zinc-300">
-          <p className="font-semibold text-white">Edite pelo chat</p>
-          <p className="mt-1">“Nome: Minha marca” · “Mude a cor para azul” · “IA: melhore os títulos”</p>
-        </div>}
-        {!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
+        {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
+        {tab==='text'&&aiExpanded&&!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
           <p className="text-sm font-semibold">Editar textos com IA</p>
           <p className="text-xs text-zinc-400">Escolha um texto na prévia para editar só ele, ou peça uma melhoria nos textos da página. A estrutura não será alterada.</p>
           <label className="block space-y-1 text-xs text-zinc-300"><span>O que deseja mudar?</span><textarea rows={2} maxLength={1200} className={field} value={aiPrompt} onChange={e=>setAiPrompt(e.target.value)} placeholder="Ex.: deixe o título mais direto e acolhedor"/></label>
-          <button type="button" disabled={!html||aiBusy||!aiPrompt.trim()} className={secondary+' min-h-11 w-full'} onClick={()=>{setAiNeedsLogin(false);setAiTarget(fields.some(f=>f.kind==='text'&&f.key===selected)?selected:null);setAiInstruction(aiPrompt.trim());setAiPage(page);setAiPrompt('');}}>Preparar sugestão {fields.some(f=>f.kind==='text'&&f.key===selected)?'deste texto':'da página'}</button>
+          <button type="button" disabled={!html||aiBusy||!aiPrompt.trim()} className={secondary+' min-h-11 w-full'} onClick={()=>{setTranslation(false);setAiNeedsLogin(false);setAiTarget(fields.some(f=>f.kind==='text'&&f.key===selected)?selected:null);setAiInstruction(aiPrompt.trim());setAiPage(page);setAiPrompt('');}}>Preparar sugestão {fields.some(f=>f.kind==='text'&&f.key===selected)?'deste texto':'da página'}</button>
         </section>}
         {allowAi&&aiInstruction&&<section aria-label="Confirmar proposta de IA" className="mb-3 space-y-2 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Gerar sugestão de textos</p><p className="text-xs text-zinc-300 break-words">{aiInstruction}</p>
-          <p className="text-xs text-zinc-400">Reserva até 2.400 tokens de chat, com consumo conforme uso. {aiTarget?'Somente o texto selecionado':'Até 40 trechos'} de {pageLabel(aiPage)} {aiTarget?'será enviado':'serão enviados'} à IA. Nada será aplicado automaticamente.</p>
+          <p className="text-xs text-zinc-400">{translation?<>Tradução de {translationFields.length} textos editáveis em {translationBatches.length} lotes (reserva de até {(2400*translationBatches.length).toLocaleString('pt-BR')} tokens de chat, consumo conforme uso). Elementos dinâmicos, códigos e outras páginas não são traduzidos automaticamente. {translationSkipped>0&&'Há textos longos que precisam ser editados separadamente.'}</>:<>Reserva até 2.400 tokens de chat, com consumo conforme uso. {aiTarget?'Somente o texto selecionado':'Até 40 trechos'} de {pageLabel(aiPage)} {aiTarget?'será enviado':'serão enviados'} à IA.</>} Nada será aplicado automaticamente.</p>
           {aiNeedsLogin&&<a className={secondary+' min-h-11'} href={'/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'')+'&etapa=ia'} onClick={e=>{if(!save()){e.preventDefault();return;}try{sessionStorage.setItem('clauthor:site-ai-brief:'+template.id,brief||'');}catch{/* draft remains saved */}}}>Entrar para usar IA</a>}
-          <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy||aiNeedsLogin} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
+          <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy||aiNeedsLogin||(translation&&(!translationBatches.length||translationSkipped>0))} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
         </section>}
         {brief && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
           <p className="font-semibold text-white">{customProjectId?'Seu site personalizado':'Personalize para seu negócio'}</p>
           <p className="break-words">{brief}</p><p>{customProjectId?'Estrutura criada a partir da sua descrição. Edite os textos, nome e imagens; publique apenas após revisar.':'Revise o conteúdo e as imagens antes de publicar.'}</p>
-          {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setAiNeedsLogin(false);setAiTarget(null);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
+          {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setTranslation(false);setAiNeedsLogin(false);setAiTarget(null);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
         </div>}
         {allowAi&&proposal&&<section aria-label="Revisar alterações de IA" className="mb-3 space-y-3 rounded-xl border border-white/20 p-3">
           <p className="text-sm font-semibold">Revisar proposta</p>
@@ -304,6 +349,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
           <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold" onClick={applyProposal}>Aplicar alterações</button><button type="button" className={secondary} onClick={()=>setProposal(null)}>Descartar</button></div>
         </section>}
         {tab==='blocks'&&<div className="space-y-3">
+          {sectionItems.length>0&&<section className="space-y-2"><h3 className="text-sm font-semibold">Seções do modelo</h3><p className="text-xs text-zinc-400">Oculte ou reorganize seções vizinhas. Os textos e imagens são preservados.</p>{sectionItems.map((item,i)=><div key={item.key} className="flex items-center gap-1 rounded-lg border border-white/10 p-2"><span className="flex-1 break-words text-xs">{item.label}{item.hidden?' · Oculta':''}</span><button type="button" className={secondary} disabled={sectionItems[i-1]?.group!==item.group} onClick={()=>moveSection(i,-1)} aria-label={'Subir '+item.label}><ArrowUp size={14}/></button><button type="button" className={secondary} disabled={sectionItems[i+1]?.group!==item.group} onClick={()=>moveSection(i,1)} aria-label={'Descer '+item.label}><ArrowDown size={14}/></button><button type="button" className={secondary} onClick={()=>updateSections(sectionItems.map(x=>x.key===item.key?{...x,hidden:!x.hidden}:x))} aria-label={(item.hidden?'Mostrar ':'Ocultar ')+item.label}>{item.hidden?<EyeOff size={14}/>:<Eye size={14}/>}</button></div>)}<button className={secondary} onClick={()=>setDraft(current=>({...current,sections:{...current.sections,[page]:[]}}))}>Restaurar ordem e visibilidade</button></section>}
           <div><h3 className="text-sm font-semibold">Blocos personalizados</h3><p className="text-xs text-zinc-400">Adicione novas seções à página atual, antes do rodapé. Edite manualmente ou peça sugestões de IA.</p></div>
           <AddSiteBlock disabled={pageBlocks.length>=20} onAdd={block=>{setPageBlocks([...pageBlocks,block]);setBlockId(block.id);}}/>
           {pageBlocks.length>0&&<label className="block text-xs text-white/70">Bloco da página<select className={field} value={blockId} onChange={e=>setBlockId(e.target.value)}><option value="">Selecionar bloco</option>{pageBlocks.map(b=><option key={b.id} value={b.id}>{b.title||b.label}{b.enabled?'':' · Oculto'}</option>)}</select></label>}
@@ -314,24 +360,26 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         </div>}
         {tab==='brand'&&<div className="space-y-4">
           <label className="block space-y-1 text-xs text-zinc-300"><span>Nome da marca</span><input className={field} maxLength={120} value={draft.name} placeholder={template.name} onChange={e=>change('name',e.target.value)}/></label>
-          <div className="space-y-1 text-xs text-zinc-300"><label className="flex items-center justify-between gap-2">Cor principal<input type="color" value={draft.color||'#e5484d'} onChange={e=>change('color',e.target.value)} className="h-9 w-16 cursor-pointer rounded-lg bg-transparent"/></label><button onClick={()=>change('color','')} className={secondary}>Cor original</button>{draft.color&&<span className="ml-2">{draft.color}</span>}</div>
+          <div className="space-y-1 text-xs text-zinc-300"><label className="flex items-center justify-between gap-2">Cor principal<input type="color" value={draft.color||'#e5484d'} onChange={e=>change('color',e.target.value)} className="h-9 w-16 cursor-pointer rounded-lg bg-transparent"/></label><button onClick={()=>change('color','')} className={secondary}>Cor original</button>{draft.color&&<span className="ml-2">{draft.color}</span>}<div className="flex flex-wrap gap-2">{['#2563eb','#15803d','#e5484d','#7c3aed','#ea580c','#171717','#b8860b'].map(color=><button type="button" key={color} aria-label={'Usar cor '+color} aria-pressed={draft.color===color} onClick={()=>change('color',color)} className={'rounded-full border '+(draft.color===color?'ring-2 ring-white ring-offset-2 ring-offset-[#101012]':'border-white/20')} style={{background:color,width:35,minHeight:35}}/>)}</div></div>
           <label className="block space-y-1 text-xs text-zinc-300"><span>Tipografia</span><select className={field} value={draft.font} onChange={e=>change('font',e.target.value)}>{SITE_FONTS.map(f=><option key={f}>{f}</option>)}</select></label>
           <div className="space-y-2">
             <span className="block text-xs text-zinc-300">Logo</span>
             {draft.logo&&<img src={draft.logo} alt="Logo atual" className="h-14 max-w-full rounded-lg bg-zinc-700/50 object-contain p-2"/>}
-            <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={e=>{upload(e.target.files?.[0],v=>change('logo',v));e.target.value='';}}/></label>
-            {draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
+            <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,'logo');}}/></label>
+            {uploadError&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
           </div>
-          <button className={secondary} disabled={!!customProjectId&&!html} onClick={reset}>{customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
+          <button className={secondary} disabled={!!uploading||!!customProjectId&&!html} onClick={reset}>{customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
         </div>}
         {(tab==='text'||tab==='image')&&<div className="space-y-3">
-          <p className="text-xs text-zinc-400">Escolha um item na prévia ou procure abaixo. As alterações valem para esta página.</p>
+          <p className="text-xs text-zinc-400">{tab==='image'?'Clique na foto da prévia ou escolha abaixo. Fotos de até 20 MB são compactadas automaticamente.':'Clique no texto da prévia ou procure abaixo. As alterações aparecem automaticamente.'}</p>
+          {uploadError&&tab==='image'&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}
+          {tab==='image'&&!fields.some(f=>f.kind==='image')&&<p className="text-xs text-zinc-400">Nenhuma imagem editável nesta página. Escolha outra página.</p>}
           <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)} placeholder={tab==='text'?'Buscar texto…':'Buscar imagem…'} aria-label="Buscar elemento"/>
-          {fields.filter(f=>f.kind===tab&&(f.label+' '+f.value+' '+(draft.pages[page]?.[f.key]||'')).toLowerCase().includes(query.toLowerCase())).map(f=>{
+          {fields.filter(f=>f.kind===tab&&(f.label+' '+f.value+' '+(draft.pages[page]?.[f.key]||'')).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.key===selected)-Number(a.key===selected)).map(f=>{
             const edited=draft.pages[page]?.[f.key];
             return <div key={f.key} data-editor-field={f.key} className={'rounded-xl border p-2 '+(selected===f.key?'border-[#e5484d]':'border-white/10')}>
-              {f.kind==='text'?<label className="block space-y-1"><span className="block truncate text-[11px] text-zinc-400">{f.value}</span><textarea aria-label={'Editar '+f.value.slice(0,80)} rows={Math.min(4,Math.max(1,Math.ceil(f.value.length/35)))} maxLength={4000} className={field+' resize-y'} value={edited??f.value} onChange={e=>edit(f.key,e.target.value)}/></label>:
-                <div className="flex items-center gap-2"><img src={edited||'/site-models/'+template.id+'/'+f.value} alt={f.label} className="h-14 w-20 rounded object-cover"/><label className="min-w-0 flex-1 cursor-pointer text-xs text-zinc-300"><span className="block truncate">{f.label}</span><span className="mt-1 inline-flex rounded-md border border-white/15 px-2 py-1">Trocar imagem</span><input type="file" className="sr-only" accept="image/png,image/jpeg,image/webp" onChange={e=>{upload(e.target.files?.[0],v=>edit(f.key,v));e.target.value='';}}/></label></div>}
+              {f.kind==='text'?<label className="block space-y-1"><span className="block truncate text-[11px] text-zinc-400">{f.readOnly?'Conteúdo calculado pelo modelo':f.value}</span><textarea aria-label={'Editar '+f.value.slice(0,80)} rows={Math.min(4,Math.max(1,Math.ceil(f.value.length/35)))} maxLength={4000} className={field+' resize-y'} readOnly={f.readOnly} value={edited??f.value} onChange={e=>edit(f.key,e.target.value)}/></label>:
+                <div className="flex items-center gap-2"><img src={edited||(f.value.startsWith('data:')?f.value:'/site-models/'+template.id+'/'+f.value)} alt={f.label} className="h-20 w-24 rounded object-cover"/><label className="min-w-0 flex-1 cursor-pointer text-xs text-zinc-300"><span className="block truncate">{f.label}</span><span className="mt-1 inline-flex min-h-11 items-center rounded-md bg-white px-3 py-2 font-semibold text-black">{uploading===f.key?'Preparando…':'Trocar imagem'}</span><input type="file" aria-label={'Trocar imagem '+f.label} className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,f.key);}}/></label></div>}
               {edited!==undefined&&<button className="mt-1 text-[11px] text-zinc-400 underline" onClick={()=>resetField(f.key)}>Restaurar original</button>}
             </div>;
           })}
@@ -345,7 +393,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         <p className="mt-5 text-[11px] text-zinc-500">{ownerId?'O rascunho local e as versões salvas na nuvem são independentes.':'Rascunho local.'} O ZIP inclui todas as páginas, imagens, scripts e licenças.</p>
       </div>
       <div className="site-chat-preview order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2">
-        {preview?<iframe ref={iframe} title={'Prévia personalizada '+template.name} srcDoc={preview} onLoad={()=>{visiblePage.current=page;iframe.current?.contentWindow?.postMessage({type:'cl-site-restore',y:scroll.current[page]||0},'*');}} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-lg border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>:
+        {preview?<iframe ref={iframe} title={'Prévia personalizada '+template.name} srcDoc={preview} onLoad={()=>{visiblePage.current=page;iframe.current?.contentWindow?.postMessage({type:'cl-site-restore',y:scroll.current[page]||0,key:selected,navigation:navigating},'*');previewReady.current=true;}} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-lg border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>:
           <div className="m-auto text-center text-sm text-zinc-400">{error?<button className={secondary} onClick={()=>setRetry(r=>r+1)}>Tentar novamente</button>:<><Loader2 className="mx-auto mb-2 animate-spin" size={18}/>Carregando página…</>}</div>}
       </div>
     </div>

@@ -1,12 +1,12 @@
 <!doctype html>
-<html lang="en" data-bs-theme="light">
+<html lang="pt-BR" data-bs-theme="light">
 <head>
 <meta name="robots" content="noindex,nofollow">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self' data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Locale — Free Bootstrap 6 Directory Website Template</title>
-<meta name="description" content="Locale is a free Bootstrap 6 directory and listings template — searchable filters, map rail, listing grid and a full detail page.">
+<title>Locale — Guia de estabelecimentos</title>
+<meta name="description" content="Locale — Guia de estabelecimentos. Modelo em português com conteúdo e preços ilustrativos.">
 <!-- Bootstrap 6, bundled in assets/vendor/bootstrap6 (version in the JS bundle header). To load it from jsDelivr instead, replace both paths below with https://cdn.jsdelivr.net/npm/bootstrap@VERSION/dist/... -->
 <link rel="stylesheet" href="../_vendor/bootstrap.min.css">
 <link rel="stylesheet" href="../_vendor/preview-base.css">
@@ -17,7 +17,7 @@
 <a class="visually-hidden-focusable btn-solid theme-primary m-3" href="#results">Skip to results</a>
 
 <header class="site-header">
-  <nav class="navbar lg:navbar-expand" aria-label="Main">
+  <nav class="navbar lg:navbar-expand" aria-label="Principal">
     <div class="container">
       <a class="navbar-brand d-flex align-items-center gap-3 fw-semibold" href="index.html">
         <span class="brand-mark" aria-hidden="true">L</span> Locale
@@ -25,37 +25,37 @@
       <dialog class="drawer drawer-end" tabindex="-1" id="navDrawer" aria-labelledby="navDrawerLabel">
         <div class="drawer-header">
           <h5 class="drawer-title" id="navDrawerLabel">Menu</h5>
-          <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+          <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Fechar"></button>
         </div>
         <div class="drawer-body mb-3 lg:mb-0">
           <ul class="nav navbar-nav me-auto">
-            <li class="nav-item"><a class="nav-link" href="#results">Browse</a></li>
+            <li class="nav-item"><a class="nav-link" href="#results">Explorar</a></li>
             <li class="nav-item">
               <button class="nav-link" type="button" data-bs-toggle="menu" aria-expanded="false">
-                Categories
+                Categorias
                 <svg width="14" height="14" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m3 6 5 5 5-5"/></svg>
               </button>
               <div class="menu">
-                <a class="menu-item" href="#results">Coffee &amp; bakeries</a>
-                <a class="menu-item" href="#results">Restaurants</a>
-                <a class="menu-item" href="#results">Bars</a>
-                <a class="menu-item" href="#results">Shops</a>
+                <a class="menu-item" href="#results">Cafés e padarias</a>
+                <a class="menu-item" href="#results">Restaurantes</a>
+                <a class="menu-item" href="#results">Bares</a>
+                <a class="menu-item" href="#results">Lojas</a>
                 <hr class="menu-divider">
-                <a class="menu-item" href="#results">Services</a>
+                <a class="menu-item" href="#results">Serviços</a>
               </div>
             </li>
-            <li class="nav-item"><a class="nav-link" href="listing.html">Example listing</a></li>
-            <li class="nav-item"><a class="nav-link" href="#guides">Guides</a></li>
+            <li class="nav-item"><a class="nav-link" href="listing.html">Exemplo de cadastro</a></li>
+            <li class="nav-item"><a class="nav-link" href="#guides">Guias</a></li>
           </ul>
         </div>
       </dialog>
       <div class="d-flex align-items-center gap-3 ms-auto">
-        <button class="btn-icon" type="button" id="themeToggle" aria-label="Toggle color mode">
+        <button class="btn-icon" type="button" id="themeToggle" aria-label="Alternar tema">
           <svg class="theme-icon-light" width="18" height="18" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><circle cx="8" cy="8" r="3.25"/><path d="M8 1v1.5M8 13.5V15M15 8h-1.5M2.5 8H1m11-4-1 1M5 11l-1 1m0-8 1 1m6 6 1 1"/></svg>
           <svg class="theme-icon-dark" width="18" height="18" viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="M6 .278a.77.77 0 0 1 .08.858 7.2 7.2 0 0 0-.878 3.46c0 4.021 3.278 7.277 7.318 7.277q.792-.001 1.533-.16a.79.79 0 0 1 .81.316.73.73 0 0 1-.031.893A8.35 8.35 0 0 1 8.344 16C3.734 16 0 12.286 0 7.71 0 4.266 2.114 1.312 5.124.06A.75.75 0 0 1 6 .278"/></svg>
         </button>
-        <a class="btn-solid theme-primary d-none md:d-inline-flex" href="#">Add a listing</a>
-        <button class="btn-icon navbar-toggler" type="button" data-bs-toggle="drawer" data-bs-target="#navDrawer" aria-controls="navDrawer" aria-label="Open navigation">
+        <a class="btn-solid theme-primary d-none md:d-inline-flex" href="#">Cadastrar estabelecimento</a>
+        <button class="btn-icon navbar-toggler" type="button" data-bs-toggle="drawer" data-bs-target="#navDrawer" aria-controls="navDrawer" aria-label="Abrir menu">
           <span class="navbar-toggler-icon" aria-hidden="true"></span>
         </button>
       </div>
@@ -68,8 +68,8 @@
   <img class="hero-bg" src="img/hero.jpg" alt="" width="1800" height="900" loading="eager">
   <div class="container">
     <div class="text-center mb-7">
-      <h1 data-cl-preview-title class="fs-5xl fw-bold mb-4" style="letter-spacing:-.035em;text-wrap:balance">Find the good places in Ghent</h1>
-      <p class="fs-lg fg-2 mb-0">1,240 independent businesses, reviewed by people who actually live here.</p>
+      <h1 data-cl-preview-title class="fs-5xl fw-bold mb-4" style="letter-spacing:-.035em;text-wrap:balance">Encontre os melhores lugares em Gante</h1>
+      <p class="fs-lg fg-2 mb-0">Exemplo de diretório com estabelecimentos e avaliações ilustrativos.</p>
     </div>
 
     <form class="search-bar" role="search" onsubmit="return false">
@@ -77,11 +77,11 @@
         <div class="form-adorn-icon">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 4 4" stroke-linecap="round"/></svg>
         </div>
-        <input type="search" class="form-ghost" placeholder="Coffee, bike repair, ramen…" aria-label="What are you looking for">
+        <input type="search" class="form-ghost" placeholder="Café, bicicletaria, restaurante…" aria-label="O que você procura">
       </div>
 
-      <button class="form-control combobox-toggle" type="button" data-bs-toggle="combobox" data-bs-search="true" data-bs-name="area" data-bs-placeholder="Any area">
-        <span class="combobox-value">Any area</span>
+      <button class="form-control combobox-toggle" type="button" data-bs-toggle="combobox" data-bs-search="true" data-bs-name="area" data-bs-placeholder="Qualquer região">
+        <span class="combobox-value">Qualquer região</span>
         <svg class="combobox-caret" width="10" height="16" viewBox="0 0 10 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M0.46967 5.46967C0.762563 5.17678 1.23744 5.17678 1.53033 5.46967L5 8.93934L8.46967 5.46967C8.76256 5.17678 9.23744 5.17678 9.53033 5.46967C9.82322 5.76256 9.82322 6.23744 9.53033 6.53033L5.53033 10.5303C5.23744 10.8232 4.76256 10.8232 4.46967 10.5303L0.46967 6.53033C0.176777 6.23744 0.176777 5.76256 0.46967 5.46967Z" fill="currentcolor"/></svg>
       </button>
       <div class="menu">
@@ -92,28 +92,28 @@
         <button class="menu-item" type="button" data-bs-value="rabot">Rabot</button>
       </div>
 
-      <button class="form-control combobox-toggle" type="button" data-bs-toggle="combobox" data-bs-search="true" data-bs-multiple="true" data-bs-name="category" data-bs-placeholder="All categories">
-        <span class="combobox-value">All categories</span>
+      <button class="form-control combobox-toggle" type="button" data-bs-toggle="combobox" data-bs-search="true" data-bs-multiple="true" data-bs-name="category" data-bs-placeholder="Todas as categorias">
+        <span class="combobox-value">Todas as categorias</span>
         <svg class="combobox-caret" width="10" height="16" viewBox="0 0 10 16" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true"><path d="M0.46967 5.46967C0.762563 5.17678 1.23744 5.17678 1.53033 5.46967L5 8.93934L8.46967 5.46967C8.76256 5.17678 9.23744 5.17678 9.53033 5.46967C9.82322 5.76256 9.82322 6.23744 9.53033 6.53033L5.53033 10.5303C5.23744 10.8232 4.76256 10.8232 4.46967 10.5303L0.46967 6.53033C0.176777 6.23744 0.176777 5.76256 0.46967 5.46967Z" fill="currentcolor"/></svg>
       </button>
       <div class="menu">
-        <button class="menu-item" type="button" data-bs-value="coffee">Coffee &amp; bakeries</button>
-        <button class="menu-item" type="button" data-bs-value="restaurants">Restaurants</button>
-        <button class="menu-item" type="button" data-bs-value="bars">Bars</button>
-        <button class="menu-item" type="button" data-bs-value="shops">Shops</button>
-        <button class="menu-item" type="button" data-bs-value="services">Services</button>
+        <button class="menu-item" type="button" data-bs-value="coffee">Cafés e padarias</button>
+        <button class="menu-item" type="button" data-bs-value="restaurants">Restaurantes</button>
+        <button class="menu-item" type="button" data-bs-value="bars">Bares</button>
+        <button class="menu-item" type="button" data-bs-value="shops">Lojas</button>
+        <button class="menu-item" type="button" data-bs-value="services">Serviços</button>
       </div>
 
-      <button class="btn-solid theme-primary btn-lg" type="submit">Search</button>
+      <button class="btn-solid theme-primary btn-lg" type="submit">Buscar</button>
     </form>
 
     <div class="d-flex flex-wrap justify-content-center gap-3 mt-5">
-      <span class="fs-sm fg-3 me-1">Popular:</span>
-      <a class="chip" href="#results">specialty coffee</a>
-      <a class="chip" href="#results">natural wine</a>
-      <a class="chip" href="#results">open late</a>
-      <a class="chip" href="#results">dog friendly</a>
-      <a class="chip" href="#results">bike repair</a>
+      <span class="fs-sm fg-3 me-1">Populares:</span>
+      <a class="chip" href="#results">cafés especiais</a>
+      <a class="chip" href="#results">vinhos naturais</a>
+      <a class="chip" href="#results">aberto até tarde</a>
+      <a class="chip" href="#results">aceita cães</a>
+      <a class="chip" href="#results">conserto de bicicletas</a>
     </div>
   </div>
 </section>
@@ -124,16 +124,16 @@
     <!-- Category nav that collapses overflow into a menu -->
     <div class="nav-overflow mb-6" data-bs-toggle="nav-overflow">
       <ul class="nav nav-pills">
-      <li class="nav-item"><a class="nav-link active" aria-current="page" href="#results">All</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Coffee</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Bakeries</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Restaurants</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Bars</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Bookshops</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Bike repair</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Barbers</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Studios</a></li>
-      <li class="nav-item"><a class="nav-link" href="#results">Markets</a></li>
+      <li class="nav-item"><a class="nav-link active" aria-current="page" href="#results">Todos</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Cafés</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Padarias</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Restaurantes</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Bares</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Livrarias</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Bicicletarias</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Barbearias</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Estúdios</a></li>
+      <li class="nav-item"><a class="nav-link" href="#results">Mercados</a></li>
     </ul>
     </div>
 
@@ -143,26 +143,26 @@
       <div class="lg:col-8" id="results">
 
         <div class="d-flex flex-wrap align-items-center gap-3 mb-5">
-          <p class="fs-sm fg-2 mb-0 me-auto"><strong class="fg-1">86</strong> places in Ghent</p>
+          <p class="fs-sm fg-2 mb-0 me-auto"><strong class="fg-1">86</strong> lugares em Gante</p>
 
           <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-toggle="drawer" data-bs-target="#filterDrawer">
             <svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" aria-hidden="true"><path d="M2 4h12M4 8h8M6 12h4"/></svg>
-            Filters
+            Filtros
           </button>
 
-          <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-toggle="menu" aria-expanded="false">Top rated</button>
+          <button class="btn-outline theme-secondary btn-sm" type="button" data-bs-toggle="menu" aria-expanded="false">Mais bem avaliados</button>
           <div class="menu">
-            <a class="menu-item" href="#results">Top rated</a>
-            <a class="menu-item" href="#results">Most reviewed</a>
-            <a class="menu-item" href="#results">Nearest</a>
-            <a class="menu-item" href="#results">Recently added</a>
+            <a class="menu-item" href="#results">Mais bem avaliados</a>
+            <a class="menu-item" href="#results">Mais avaliados</a>
+            <a class="menu-item" href="#results">Mais próximos</a>
+            <a class="menu-item" href="#results">Adicionados recentemente</a>
           </div>
         </div>
 
         <div class="filter-bar mb-5">
-          <span class="chip">open now <button type="button" class="chip-dismiss" aria-label="Remove open now filter"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg></button></span>
-          <span class="chip">4★ and up <button type="button" class="chip-dismiss" aria-label="Remove rating filter"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg></button></span>
-          <button class="btn-text btn-sm" type="button">Clear all</button>
+          <span class="chip">aberto agora <button type="button" class="chip-dismiss" aria-label="Remover filtro aberto agora"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg></button></span>
+          <span class="chip">4★ ou mais <button type="button" class="chip-dismiss" aria-label="Remover filtro de avaliação"><svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><line x1="4" y1="4" x2="12" y2="12"/><line x1="12" y1="4" x2="4" y2="12"/></svg></button></span>
+          <button class="btn-text btn-sm" type="button">Limpar tudo</button>
         </div>
 
         <div class="row g-5">
@@ -170,7 +170,7 @@
           <div class="md:col-6">
             <article class="listing surface lift">
               <div class="listing-media">
-                <span class="badge theme-primary listing-flag">Editor's pick</span>
+                <span class="badge theme-primary listing-flag">Destaque editorial</span>
                 <button class="btn-icon btn-sm listing-save" type="button" aria-label="Save Mokka Bar"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A2.7 2.7 0 0 1 8 4.6 2.7 2.7 0 0 1 14 6.2C14 10 8 13.5 8 13.5" stroke-linejoin="round"/></svg></button>
                 <div class="ph ph-16x9">Mokka Bar</div>
               </div>
@@ -180,11 +180,11 @@
                   <span class="rating"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m8 1.5 1.9 4 4.35.6-3.15 3.05.76 4.35L8 11.45 4.14 13.5l.76-4.35L1.75 6.1 6.1 5.5z"/></svg>4.8</span>
                   <span>(312)</span><span aria-hidden="true">·</span><span>Coffee</span><span aria-hidden="true">·</span><span>Patershol</span>
                 </div>
-                <p class="fg-2 fs-sm mb-4">Tiny roastery with three seats and the best filter coffee in the city. Cash only.</p>
+                <p class="fg-2 fs-sm mb-4">Pequena torrefação com cafés especiais. Consulte formas de pagamento.</p>
                 <div class="d-flex flex-wrap gap-3 mb-4">
-                  <span class="chip">specialty</span><span class="chip">dog friendly</span>
+                  <span class="chip">especialidade</span><span class="chip">aceita cães</span>
                 </div>
-                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Open now</span> <span aria-hidden="true">·</span> until 18:00 <span aria-hidden="true">·</span> €€</p>
+                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Aberto agora</span> <span aria-hidden="true">·</span> até 18:00 <span aria-hidden="true">·</span> R$ R$</p>
               </div>
             </article>
           </div>
@@ -199,13 +199,13 @@
                 <h3 class="listing-title"><a href="listing.html">De Vier Tafels</a></h3>
                 <div class="listing-meta mb-3">
                   <span class="rating"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m8 1.5 1.9 4 4.35.6-3.15 3.05.76 4.35L8 11.45 4.14 13.5l.76-4.35L1.75 6.1 6.1 5.5z"/></svg>4.6</span>
-                  <span>(548)</span><span aria-hidden="true">·</span><span>Restaurant</span><span aria-hidden="true">·</span><span>Centrum</span>
+                  <span>(548)</span><span aria-hidden="true">·</span><span>Restaurante</span><span aria-hidden="true">·</span><span>Centrum</span>
                 </div>
-                <p class="fg-2 fs-sm mb-4">Four tables, one menu, whatever the market had that morning. Book two weeks out.</p>
+                <p class="fg-2 fs-sm mb-4">Menu sazonal inspirado nos ingredientes do mercado.</p>
                 <div class="d-flex flex-wrap gap-3 mb-4">
-                  <span class="chip">seasonal</span><span class="chip">booking only</span>
+                  <span class="chip">sazonal</span><span class="chip">com reserva</span>
                 </div>
-                <p class="listing-meta mb-0 mt-auto"><span class="closed-now">Closed</span> <span aria-hidden="true">·</span> opens 18:30 <span aria-hidden="true">·</span> €€€</p>
+                <p class="listing-meta mb-0 mt-auto"><span class="closed-now">Fechado</span> <span aria-hidden="true">·</span> abre às 18:30 <span aria-hidden="true">·</span> R$ R$ R$</p>
               </div>
             </article>
           </div>
@@ -213,21 +213,21 @@
           <div class="md:col-6">
             <article class="listing surface lift">
               <div class="listing-media">
-                <span class="badge badge-subtle theme-success listing-flag">New</span>
+                <span class="badge badge-subtle theme-success listing-flag">Novo</span>
                 <button class="btn-icon btn-sm listing-save" type="button" aria-label="Save Wielen"><svg width="15" height="15" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" aria-hidden="true"><path d="M8 13.5S2 10 2 6.2A2.7 2.7 0 0 1 8 4.6 2.7 2.7 0 0 1 14 6.2C14 10 8 13.5 8 13.5" stroke-linejoin="round"/></svg></button>
                 <div class="ph ph-16x9">Wielen</div>
               </div>
               <div class="listing-body">
-                <h3 class="listing-title"><a href="listing.html">Wielen Bike Repair</a></h3>
+                <h3 class="listing-title"><a href="listing.html">Wielen Bicicletaria</a></h3>
                 <div class="listing-meta mb-3">
                   <span class="rating"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m8 1.5 1.9 4 4.35.6-3.15 3.05.76 4.35L8 11.45 4.14 13.5l.76-4.35L1.75 6.1 6.1 5.5z"/></svg>4.9</span>
-                  <span>(96)</span><span aria-hidden="true">·</span><span>Services</span><span aria-hidden="true">·</span><span>Dampoort</span>
+                  <span>(96)</span><span aria-hidden="true">·</span><span>Serviços</span><span aria-hidden="true">·</span><span>Dampoort</span>
                 </div>
-                <p class="fg-2 fs-sm mb-4">Same-day repairs, honest quotes, and they'll teach you to do it yourself if you ask.</p>
+                <p class="fg-2 fs-sm mb-4">Reparos, orçamentos e serviços para bicicletas.</p>
                 <div class="d-flex flex-wrap gap-3 mb-4">
-                  <span class="chip">same day</span><span class="chip">workshop</span>
+                  <span class="chip">no mesmo dia</span><span class="chip">oficina</span>
                 </div>
-                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Open now</span> <span aria-hidden="true">·</span> until 17:30 <span aria-hidden="true">·</span> €</p>
+                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Aberto agora</span> <span aria-hidden="true">·</span> até 17:30 <span aria-hidden="true">·</span> R$</p>
               </div>
             </article>
           </div>
@@ -239,29 +239,29 @@
                 <div class="ph ph-16x9">Papier</div>
               </div>
               <div class="listing-body">
-                <h3 class="listing-title"><a href="listing.html">Papier Bookshop</a></h3>
+                <h3 class="listing-title"><a href="listing.html">Livraria Papier</a></h3>
                 <div class="listing-meta mb-3">
                   <span class="rating"><svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><path d="m8 1.5 1.9 4 4.35.6-3.15 3.05.76 4.35L8 11.45 4.14 13.5l.76-4.35L1.75 6.1 6.1 5.5z"/></svg>4.7</span>
-                  <span>(204)</span><span aria-hidden="true">·</span><span>Shops</span><span aria-hidden="true">·</span><span>Centrum</span>
+                  <span>(204)</span><span aria-hidden="true">·</span><span>Lojas</span><span aria-hidden="true">·</span><span>Centrum</span>
                 </div>
-                <p class="fg-2 fs-sm mb-4">Art books, small-press poetry and a reading room upstairs that nobody tells you about.</p>
+                <p class="fg-2 fs-sm mb-4">Livros de arte, poesia e espaço de leitura.</p>
                 <div class="d-flex flex-wrap gap-3 mb-4">
-                  <span class="chip">independent</span><span class="chip">events</span>
+                  <span class="chip">independente</span><span class="chip">eventos</span>
                 </div>
-                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Open now</span> <span aria-hidden="true">·</span> until 19:00 <span aria-hidden="true">·</span> €€</p>
+                <p class="listing-meta mb-0 mt-auto"><span class="open-now">Aberto agora</span> <span aria-hidden="true">·</span> até 19:00 <span aria-hidden="true">·</span> R$ R$</p>
               </div>
             </article>
           </div>
 
         </div>
 
-        <nav aria-label="Results pages" class="mt-7">
+        <nav aria-label="Páginas de resultados" class="mt-7">
           <ul class="pagination mb-0">
-            <li class="page-item"><a class="page-link" href="#results">Previous</a></li>
+            <li class="page-item"><a class="page-link" href="#results">Anterior</a></li>
             <li class="page-item"><a class="page-link active" aria-current="page" href="#results">1</a></li>
             <li class="page-item"><a class="page-link" href="#results">2</a></li>
             <li class="page-item"><a class="page-link" href="#results">3</a></li>
-            <li class="page-item"><a class="page-link" href="#results">Next</a></li>
+            <li class="page-item"><a class="page-link" href="#results">Próximo</a></li>
           </ul>
         </nav>
       </div>
@@ -278,7 +278,7 @@
           <div class="p-4 bg-2 d-flex align-items-center gap-3">
             <div class="form-field flex-grow-1">
               <div class="switch"><input type="checkbox" value="" id="mapMove" role="switch" switch checked></div>
-              <label for="mapMove" class="fs-sm">Search as I move the map</label>
+              <label for="mapMove" class="fs-sm">Buscar ao mover o mapa</label>
             </div>
           </div>
         </div>
@@ -292,38 +292,38 @@
   <div class="container">
     <div class="d-flex flex-wrap justify-content-between align-items-end gap-4 mb-6">
       <div>
-        <p class="eyebrow fs-sm fg-primary mb-3">Guides</p>
-        <h2 class="fs-3xl fw-bold mb-0" style="letter-spacing:-.02em">Where to start</h2>
+        <p class="eyebrow fs-sm fg-primary mb-3">Guias</p>
+        <h2 class="fs-3xl fw-bold mb-0" style="letter-spacing:-.02em">Por onde começar</h2>
       </div>
     </div>
     <div class="row g-5">
       <div class="md:col-4">
         <article class="surface lift h-100 overflow-hidden">
-          <div class="ph ph-16x9">Coffee</div>
+          <div class="ph ph-16x9">Cafés</div>
           <div class="surface-pad">
-            <span class="chip mb-4">12 places</span>
-            <h3 class="fs-lg fw-semibold mb-3">The specialty coffee crawl</h3>
-            <p class="fg-2 fs-sm mb-0">A walkable route through the six roasters worth queuing for.</p>
+            <span class="chip mb-4">12 lugares</span>
+            <h3 class="fs-lg fw-semibold mb-3">Roteiro de cafés especiais</h3>
+            <p class="fg-2 fs-sm mb-0">Um passeio por torrefações e cafeterias da cidade.</p>
           </div>
         </article>
       </div>
       <div class="md:col-4">
         <article class="surface lift h-100 overflow-hidden">
-          <div class="ph ph-16x9">Late</div>
+          <div class="ph ph-16x9">À noite</div>
           <div class="surface-pad">
-            <span class="chip mb-4">18 places</span>
-            <h3 class="fs-lg fw-semibold mb-3">Open after midnight</h3>
-            <p class="fg-2 fs-sm mb-0">Kitchens, bars and one bakery that starts as the others finish.</p>
+            <span class="chip mb-4">18 lugares</span>
+            <h3 class="fs-lg fw-semibold mb-3">Aberto após a meia-noite</h3>
+            <p class="fg-2 fs-sm mb-0">Cozinhas, bares e padarias com horários especiais.</p>
           </div>
         </article>
       </div>
       <div class="md:col-4">
         <article class="surface lift h-100 overflow-hidden">
-          <div class="ph ph-16x9">Rain</div>
+          <div class="ph ph-16x9">Chuva</div>
           <div class="surface-pad">
-            <span class="chip mb-4">9 places</span>
-            <h3 class="fs-lg fw-semibold mb-3">Somewhere to sit out the rain</h3>
-            <p class="fg-2 fs-sm mb-0">Long tables, good light and nobody rushing you along.</p>
+            <span class="chip mb-4">9 lugares</span>
+            <h3 class="fs-lg fw-semibold mb-3">Um lugar para esperar a chuva passar</h3>
+            <p class="fg-2 fs-sm mb-0">Mesas confortáveis, boa iluminação e tranquilidade.</p>
           </div>
         </article>
       </div>
@@ -335,12 +335,12 @@
 <section class="section">
   <div class="container">
     <div class="section-narrow text-center">
-      <p class="eyebrow fs-sm fg-primary mb-3">For business owners</p>
-      <h2 class="fs-3xl fw-bold mb-4" style="letter-spacing:-.02em">Claim your listing</h2>
-      <p class="fs-lg fg-2 mb-7">Free to list, free to update. We don't sell placement — rankings come from reviews only.</p>
+      <p class="eyebrow fs-sm fg-primary mb-3">Para empresários</p>
+      <h2 class="fs-3xl fw-bold mb-4" style="letter-spacing:-.02em">Cadastre seu negócio</h2>
+      <p class="fs-lg fg-2 mb-7">Exemplo de diretório. Defina suas regras de cadastro e classificação.</p>
       <div class="d-flex flex-wrap justify-content-center gap-4">
-        <a class="btn-solid theme-primary btn-lg" href="#">Add your business</a>
-        <a class="btn-outline theme-secondary btn-lg" href="listing.html">See an example</a>
+        <a class="btn-solid theme-primary btn-lg" href="#">Adicionar estabelecimento</a>
+        <a class="btn-outline theme-secondary btn-lg" href="listing.html">Ver um exemplo</a>
       </div>
     </div>
   </div>
@@ -348,59 +348,59 @@
 
 <footer class="site-footer bg-2 py-7">
   <div class="container d-flex flex-wrap justify-content-between align-items-center gap-4">
-    <p class="fg-3 fs-xs mb-0">&copy; <span data-year>2026</span> Locale. A free template for uicookies.</p>
-    <p class="fg-3 fs-xs mb-0">Built with Bootstrap 6.0.0-alpha1</p>
+    <p class="fg-3 fs-xs mb-0">&copy; <span data-year>2026</span> Locale. Modelo gratuito da uicookies — preços, dados e avaliações ilustrativos.</p>
+    <p class="fg-3 fs-xs mb-0">Construído com Bootstrap 6.0.0-alpha1</p>
   </div>
 </footer>
 
 <!-- Filter drawer -->
 <dialog class="drawer drawer-end" tabindex="-1" id="filterDrawer" aria-labelledby="filterDrawerLabel">
   <div class="drawer-header">
-    <h5 class="drawer-title" id="filterDrawerLabel">Filters</h5>
-    <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Close"></button>
+    <h5 class="drawer-title" id="filterDrawerLabel">Filtros</h5>
+    <button type="button" class="btn-close" data-bs-dismiss="drawer" aria-label="Fechar"></button>
   </div>
   <div class="drawer-body">
 
     <div class="filter-drawer-group">
-      <h3 class="fs-sm fw-semibold mb-4">Minimum rating</h3>
+      <h3 class="fs-sm fw-semibold mb-4">Avaliação mínima</h3>
       <div class="form-range" data-bs-bubble>
-        <input type="range" class="form-range-input" id="ratingRange" min="1" max="5" step="0.5" value="4" aria-label="Minimum rating">
+        <input type="range" class="form-range-input" id="ratingRange" min="1" max="5" step="0.5" value="4" aria-label="Avaliação mínima">
       </div>
-      <p class="fs-xs fg-3 mb-0"><strong class="fg-1" id="ratingOut">4.0</strong> stars and up</p>
+      <p class="fs-xs fg-3 mb-0"><strong class="fg-1" id="ratingOut">4.0</strong> estrelas ou mais</p>
     </div>
 
     <div class="filter-drawer-group">
-      <h3 class="fs-sm fw-semibold mb-4">Price</h3>
+      <h3 class="fs-sm fw-semibold mb-4">Faixa de preço ilustrativa</h3>
       <div class="option-row d-flex flex-wrap gap-3">
-        <label class="btn-check btn-outline theme-primary"><input type="checkbox"> €</label>
-        <label class="btn-check btn-outline theme-primary"><input type="checkbox" checked> €€</label>
-        <label class="btn-check btn-outline theme-primary"><input type="checkbox"> €€€</label>
+        <label class="btn-check btn-outline theme-primary"><input type="checkbox"> R$</label>
+        <label class="btn-check btn-outline theme-primary"><input type="checkbox" checked> R$ R$</label>
+        <label class="btn-check btn-outline theme-primary"><input type="checkbox"> R$ R$ R$</label>
       </div>
     </div>
 
     <div class="filter-drawer-group">
-      <h3 class="fs-sm fw-semibold mb-4">Features</h3>
+      <h3 class="fs-sm fw-semibold mb-4">Características</h3>
       <div class="chip-input" data-bs-chips>
         <label class="chip-input-label visually-hidden" for="featureInput">Features</label>
-        <span class="chip">outdoor seating</span>
-        <span class="chip">wheelchair access</span>
-        <input type="text" class="form-ghost" id="featureInput" placeholder="Add…">
+        <span class="chip">mesas ao ar livre</span>
+        <span class="chip">acesso para cadeira de rodas</span>
+        <input type="text" class="form-ghost" id="featureInput" placeholder="Adicionar…">
       </div>
     </div>
 
     <div class="filter-drawer-group">
-      <h3 class="fs-sm fw-semibold mb-4">Open on</h3>
-      <input type="text" class="form-control" id="openDate" data-bs-toggle="datepicker" autocomplete="off" placeholder="Choose a date…">
+      <h3 class="fs-sm fw-semibold mb-4">Aberto em</h3>
+      <input type="text" class="form-control" id="openDate" data-bs-toggle="datepicker" autocomplete="off" placeholder="Escolher uma data…">
     </div>
 
     <div class="filter-drawer-group">
-      <h3 class="fs-sm fw-semibold mb-4">Other</h3>
-      <div class="form-field mb-3"><input type="checkbox" class="check" id="fOpen" checked><label for="fOpen">Open now</label></div>
-      <div class="form-field mb-3"><input type="checkbox" class="check" id="fDog"><label for="fDog">Dog friendly</label></div>
-      <div class="form-field"><input type="checkbox" class="check" id="fCard"><label for="fCard">Takes cards</label></div>
+      <h3 class="fs-sm fw-semibold mb-4">Outros</h3>
+      <div class="form-field mb-3"><input type="checkbox" class="check" id="fOpen" checked><label for="fOpen">Aberto agora</label></div>
+      <div class="form-field mb-3"><input type="checkbox" class="check" id="fDog"><label for="fDog">Aceita cães</label></div>
+      <div class="form-field"><input type="checkbox" class="check" id="fCard"><label for="fCard">Aceita cartões</label></div>
     </div>
 
-    <button class="btn-solid theme-primary w-100 mt-6" type="button" data-bs-dismiss="drawer">Show 86 places</button>
+    <button class="btn-solid theme-primary w-100 mt-6" type="button" data-bs-dismiss="drawer">Mostrar 86 lugares</button>
   </div>
 </dialog>
 

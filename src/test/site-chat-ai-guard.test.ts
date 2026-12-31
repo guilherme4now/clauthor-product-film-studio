@@ -25,6 +25,13 @@ describe('site AI proposals — mocked gateway and quota',()=>{
     expect(mocks.settle).toHaveBeenCalledWith(reservation,622);
     expect(mocks.release).not.toHaveBeenCalled();
   });
+  it('rejects an incomplete translation batch instead of returning partial changes',async()=>{
+    mocks.provider.mockResolvedValue({choices:[{message:{content:'{"changes":[{"key":"t0","value":"Novo texto"}]}'}}]});
+    const data={...request.data,translation:true,fields:[...request.data.fields,{key:'t1',label:'p',value:'Another text'}]};
+    expect((await run({...request,data})).ok).toBe(false);
+    expect(mocks.release).toHaveBeenCalledWith(reservation);
+    expect(mocks.settle).not.toHaveBeenCalled();
+  });
   it('releases quota on invalid or failed provider output without suggesting changes',async()=>{
     mocks.provider.mockResolvedValue({choices:[{message:{content:'{"changes":[{"key":"t999","value":"Inválido"}]}'}}]});
     expect((await run(request)).ok).toBe(false);
