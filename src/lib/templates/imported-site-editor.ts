@@ -1,3 +1,4 @@
+import { VISUAL_FONTS, siteVisualSettingsSchema, siteAddedPagesSchema, siteSeoSchema, addedPagePath, type SiteElementStyle, type SiteSeo, type SiteAddedPage } from './site-visual-settings';
 import { customSiteBlocksSchema, type CustomSiteBlock } from './custom-site-block';
 import { SITE_MODEL_FILES } from './imported-site-files';
 import type { ImportedSiteTemplate } from './imported-site-templates';
@@ -9,18 +10,23 @@ export type SiteDraft = {
   font: string;
   logo: string;
   whatsapp: string;
+  whatsappMessage?: string;
+  whatsappButton?: boolean;
   instagram: string;
   facebook: string;
   pages: Record<string, Record<string, string>>;
   extraSections?: Record<string, CustomSiteBlock[]>;
   sections?: Record<string, SiteSectionSetting[]>;
   translatedPages?: string[];
+  visual?: Record<string,Record<string,SiteElementStyle>>;
+  seo?: Record<string,SiteSeo>;
+  addedPages?: SiteAddedPage[];
 };
 export type SiteSectionSetting = { key: string; hidden: boolean };
 export type SiteSection = { key: string; label: string; group: string };
 export type SiteEditorBrand = { scope: string; name: string; color?: string; logo?: string };
 export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean; slot?: string; readOnly?:boolean };
-export const SITE_FONTS = ['Original', 'Arial', 'Georgia', 'Verdana', 'Trebuchet MS', 'Times New Roman'] as const;
+export const SITE_FONTS = VISUAL_FONTS;
 const colorPattern = /^#[0-9a-f]{6}$/i;
 const rasterPattern = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
 const svgPattern = /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i;
@@ -28,8 +34,33 @@ const validRaster = (value: string) => value.length <= 1_500_000 && rasterPatter
 const validLogo = (value: string) => validRaster(value) || (value.length <= 500_000 && svgPattern.test(value));
 const brandSelector = '.navbar-brand, .wordmark';
 const omitted = 'script,style,svg,template,noscript,[aria-hidden="true"],.visually-hidden,.visually-hidden-focusable,[data-year],[role="note"]';
-export function modelPages(id: string) {
-  return (SITE_MODEL_FILES[id] || []).filter(p => p.endsWith('.html')).sort((a,b) => a === 'index.html' ? -1 : b === 'index.html' ? 1 : a.localeCompare(b));
+export function modelPages(id: string, draft?: Pick<SiteDraft,'addedPages'>) {
+  const base=(SITE_MODEL_FILES[id] || []).filter(p => p.endsWith('.html')).sort((a,b) => a === 'index.html' ? -1 : b === 'index.html' ? 1 : a.localeCompare(b));
+  return [...base,...(draft?.addedPages??[]).filter(p=>base.includes(p.source)&&!base.includes(p.path)).map(p=>p.path)];
+}
+export function sitePageSource(id:string,page:string,draft:SiteDraft){
+  if(!modelPages(id,draft).includes(page))return null;
+  return draft.addedPages?.find(p=>p.path===page)?.source??page;
+}
+export function duplicateSitePage(id:string,draft:SiteDraft,page:string,label:string):{draft:SiteDraft;page:string}|null{
+  const source=sitePageSource(id,page,draft);
+  if(!source||!label.trim()||label.trim().length>60||(draft.addedPages?.length??0)>=12)return null;
+  const path=addedPagePath(label,modelPages(id,draft));
+  return {page:path,draft:{...draft,addedPages:[...(draft.addedPages??[]),{path,source,label:label.trim()}],
+    pages:{...draft.pages,[path]:{...draft.pages[page]}},
+    ...(draft.visual?.[page]?{visual:{...draft.visual,[path]:draft.visual[page]}}:{}),
+    ...(draft.sections?.[page]?{sections:{...draft.sections,[path]:draft.sections[page]}}:{}),
+    ...(draft.extraSections?.[page]?{extraSections:{...draft.extraSections,[path]:draft.extraSections[page]}}:{}),
+    ...(draft.seo?.[page]?{seo:{...draft.seo,[path]:draft.seo[page]}}:{}),
+    ...(draft.translatedPages?.includes(page)?{translatedPages:[...draft.translatedPages,path]}:{})}};
+}
+export function removeAddedSitePage(draft:SiteDraft,page:string):SiteDraft{
+  if(!draft.addedPages?.some(p=>p.path===page))return draft;
+  const omit=<T,>(record:Record<string,T>|undefined)=>{const result={...record};delete result[page];return result;};
+  return {...draft,addedPages:draft.addedPages.filter(p=>p.path!==page),pages:omit(draft.pages),
+    ...(draft.visual?{visual:omit(draft.visual)}:{}),...(draft.seo?{seo:omit(draft.seo)}:{}),
+    ...(draft.extraSections?{extraSections:omit(draft.extraSections)}:{}),...(draft.sections?{sections:omit(draft.sections)}:{}),
+    ...(draft.translatedPages?{translatedPages:draft.translatedPages.filter(p=>p!==page)}:{})};
 }
 export function initialSiteDraft(brand?: SiteEditorBrand): SiteDraft {
   return { name: brand?.name || '', color: colorPattern.test(brand?.color || '') ? brand!.color! : '', font: 'Original',
@@ -45,8 +76,16 @@ export function readSiteDraft(id: string, brand?: SiteEditorBrand): SiteDraft {
     const value = raw ? JSON.parse(raw) : null;
     if (!value || typeof value !== 'object') return initial;
     const str = (k: keyof SiteDraft, max: number) => typeof value[k] === 'string' ? value[k].slice(0,max) : '';
+    const parsedPages=siteAddedPagesSchema.safeParse(value.addedPages);
+    const basePages=modelPages(id);
+    const addedPages=parsedPages.success?parsedPages.data.filter(p=>basePages.includes(p.source)&&!basePages.includes(p.path)):[];
+    const allowedPages=modelPages(id,{addedPages});
+    const parsedVisual=siteVisualSettingsSchema.safeParse(value.visual);
+    const visual=parsedVisual.success?Object.fromEntries(Object.entries(parsedVisual.data).filter(([p])=>allowedPages.includes(p))):undefined;
+    const seo:Record<string,SiteSeo>={};
+    for(const page of allowedPages){const parsed=siteSeoSchema.safeParse(value.seo?.[page]);if(parsed.success)seo[page]=parsed.data;}
     const pages: SiteDraft['pages'] = {};
-    for (const page of modelPages(id)) {
+    for (const page of allowedPages) {
       const edits = value.pages?.[page];
       if (!edits || typeof edits !== 'object') continue;
       pages[page] = {};
@@ -57,15 +96,15 @@ export function readSiteDraft(id: string, brand?: SiteEditorBrand): SiteDraft {
       }
     }
     const extraSections:NonNullable<SiteDraft['extraSections']>={};
-    for(const page of modelPages(id)){const parsed=customSiteBlocksSchema.safeParse(value.extraSections?.[page]);if(parsed.success)extraSections[page]=parsed.data;}
+    for(const page of allowedPages){const parsed=customSiteBlocksSchema.safeParse(value.extraSections?.[page]);if(parsed.success)extraSections[page]=parsed.data;}
     const sections:NonNullable<SiteDraft['sections']>={};
-    for(const page of modelPages(id)){
+    for(const page of allowedPages){
       const list=value.sections?.[page];
       if(Array.isArray(list)&&list.length<=100&&list.every(x=>x&&/^s\d{1,3}$/.test(x.key)&&typeof x.hidden==='boolean')&&new Set(list.map(x=>x.key)).size===list.length)sections[page]=list.map(x=>({key:x.key,hidden:x.hidden}));
     }
     return { name:str('name',120), color:colorPattern.test(value.color) ? value.color : '',
       font:SITE_FONTS.includes(value.font) ? value.font : 'Original', logo: typeof value.logo === 'string' && validLogo(value.logo) ? value.logo : '',
-      whatsapp:str('whatsapp',25), instagram:str('instagram',200), facebook:str('facebook',200), pages, ...(Object.keys(extraSections).length?{extraSections}:{}), ...(Object.keys(sections).length?{sections}:{}), ...(Array.isArray(value.translatedPages)?{translatedPages:modelPages(id).filter(p=>value.translatedPages.includes(p))}:{}) };
+      whatsapp:str('whatsapp',25), ...(typeof value.whatsappMessage==='string'?{whatsappMessage:value.whatsappMessage.slice(0,200)}:{}), ...(typeof value.whatsappButton==='boolean'?{whatsappButton:value.whatsappButton}:{}), instagram:str('instagram',200), facebook:str('facebook',200), pages, ...(addedPages.length?{addedPages}:{}), ...(visual?{visual}:{}), ...(Object.keys(seo).length?{seo}:{}), ...(Object.keys(extraSections).length?{extraSections}:{}), ...(Object.keys(sections).length?{sections}:{}), ...(Array.isArray(value.translatedPages)?{translatedPages:allowedPages.filter(p=>value.translatedPages.includes(p))}:{}) };
   } catch { return initial; }
 }
 export async function fetchModelFile(id: string, path: string): Promise<Response> {
@@ -126,7 +165,7 @@ function socialLink(value: string, host: string) {
 
   const number = draft.whatsapp.replace(/\D/g,'');
   return [
-    {label:'WhatsApp',href: number.length>=10 && number.length<=15 ? 'https://wa.me/'+number : ''},
+    {label:'WhatsApp',href: number.length>=10 && number.length<=15 ? 'https://wa.me/'+number+(draft.whatsappMessage?.trim()?'?text='+encodeURIComponent(draft.whatsappMessage.trim().slice(0,200)):'') : ''},
     {label:'Instagram',href:socialLink(draft.instagram,'instagram.com')},
     {label:'Facebook',href:socialLink(draft.facebook,'facebook.com')},
   ].filter(c=>c.href);
@@ -135,7 +174,7 @@ function socialLink(value: string, host: string) {
 /** Standalone: the same trusted DOM mutation runs in the interactive editor and on published model pages.
  * Keep every dependency local or passed explicitly: the public renderer serializes this function.
  */
-export function applyImportedSiteContent(doc: Document, templateName: string, page: string, draft: SiteDraft, markEditable: boolean, fonts: readonly string[], contactsForDraft: (draft: SiteDraft) => Array<{label:string;href:string}>) {
+export function applyImportedSiteContent(doc: Document, templateName: string, page: string, draft: SiteDraft, markEditable: boolean, fonts: readonly string[], contactsForDraft: (draft: SiteDraft) => Array<{label:string;href:string}>, publicPagePrefix?:string) {
   const colorPattern = /^#[0-9a-f]{6}$/i;
   const validRaster = (v: string) => v.length <= 1_500_000 && /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i.test(v);
   const validLogo = (v: string) => validRaster(v) || (v.length <= 500_000 && /^data:image\/svg\+xml;base64,[a-z0-9+/=]+$/i.test(v));
@@ -154,6 +193,31 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
   }
   const {textNodes, images} = collectFields(doc);
   const edits = draft.pages[page] || {};
+  const visual = draft.visual?.[page] || {};
+  // The public renderer serializes this function, so every guard stays local.
+  const bounded=(n:unknown,lo:number,hi:number):n is number=>typeof n==='number'&&Number.isInteger(n)&&n>=lo&&n<=hi;
+  const paint=(el:HTMLElement,key:string,kind:'text'|'image'|'section')=>{
+    const v=visual[key];if(!v)return;
+    const put=(property:string,value:string)=>el.style.setProperty(property,value,'important');
+    if(kind==='text'){
+      if(colorPattern.test(v.color||''))put('color',v.color!);
+      if(v.font&&v.font!=='Original'&&fonts.includes(v.font))put('font-family','"'+v.font+'",sans-serif');
+      if(bounded(v.size,12,96)){put('font-size','clamp(12px, '+(v.size/8)+'vw, '+v.size+'px)');put('line-height','1.25');}
+      if(v.align&&['left','center','right'].includes(v.align))put('text-align',v.align);
+      if(v.weight&&['normal','bold'].includes(v.weight))put('font-weight',v.weight);
+    }else if(kind==='image'){
+      if(v.ratio&&['1 / 1','4 / 3','3 / 4','16 / 9','9 / 16'].includes(v.ratio)){put('aspect-ratio',v.ratio);put('width','100%');put('height','auto');put('max-width','100%');}
+      if(v.fit&&['cover','contain'].includes(v.fit))put('object-fit',v.fit);
+      else if(v.ratio)put('object-fit','cover');
+      if(bounded(v.focalX,0,100)||bounded(v.focalY,0,100))put('object-position',(bounded(v.focalX,0,100)?v.focalX:50)+'% '+(bounded(v.focalY,0,100)?v.focalY:50)+'%');
+      if(bounded(v.radius,0,48))put('border-radius',v.radius+'px');
+      if(typeof v.alt==='string')el.setAttribute('alt',v.alt.slice(0,180));
+    }else{
+      if(colorPattern.test(v.background||''))put('background',v.background!);
+      if(colorPattern.test(v.color||''))put('color',v.color!);
+      if(bounded(v.padding,0,120)){put('padding-top',v.padding+'px');put('padding-bottom',v.padding+'px');}
+    }
+  };
   if(draft.translatedPages?.includes(page))doc.documentElement.lang='pt-BR';
   textNodes.forEach((node,i) => {
     const key = 't'+i;
@@ -161,6 +225,7 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
       const original = node.textContent || '';
       node.textContent = (original.match(/^\s*/)?.[0] || '') + edits[key] + (original.match(/\s*$/)?.[0] || '');
     }
+    if(node.parentElement&&!node.parentElement.closest('code,pre,output,[data-total],[data-eff],[data-volume],[data-crossover]'))paint(node.parentElement,key,'text');
     if (markEditable && !node.parentElement!.hasAttribute('data-cl-edit')) node.parentElement!.setAttribute('data-cl-edit',key);
   });
   images.forEach((img,i) => {
@@ -171,10 +236,12 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
       img.closest('picture')?.querySelectorAll('source').forEach(source=>source.remove());
       img.removeAttribute('data-src');img.removeAttribute('data-srcset');
     }
+    paint(img,key,'image');
     if (markEditable) img.setAttribute('data-cl-edit',key);
   });
   // Reorder only sibling top-level sections; never move a nested widget or header/footer.
   const sections=Array.from(doc.querySelectorAll<HTMLElement>('body section')).filter(el=>!el.parentElement?.closest('section'));
+  sections.forEach((el,i)=>{paint(el,'s'+i,'section');if(markEditable)el.setAttribute('data-cl-edit-section','s'+i);});
   const settings=draft.sections?.[page]??[];
   if(settings.length){
     const rank=new Map(settings.map((item,i)=>[item.key,i]));
@@ -199,6 +266,12 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     });
     if (draft.name.trim()) doc.title = draft.name.trim();
   }
+  const seo=draft.seo?.[page];
+  if(seo?.title?.trim())doc.title=seo.title.trim().slice(0,70);
+  if(seo?.description?.trim()){
+    let meta=doc.querySelector('meta[name="description"]');if(!meta){meta=doc.createElement('meta');meta.setAttribute('name','description');doc.head.append(meta);}
+    meta.setAttribute('content',seo.description.trim().slice(0,160));
+  }
   const css: string[] = [];
   if (colorPattern.test(draft.color)) {
     const channels=[1,3,5].map(i=>parseInt(draft.color.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
@@ -220,7 +293,7 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     const extra=doc.createElement('div');extra.className='cl-custom-sections';
     const appendText=(parent:Element,tag:string,value:string)=>{if(!value.trim())return;const el=doc.createElement(tag);el.textContent=value;parent.append(el);};
     for(const b of blocks.filter(b=>b.enabled)){
-      const section=doc.createElement('section');section.className='cl-custom-section';section.id='cl-section-'+b.id;
+      const section=doc.createElement('section');section.className='cl-custom-section';section.id='cl-section-'+b.id;if(markEditable)section.setAttribute('data-cl-edit-block',b.id);
       const inner=doc.createElement('div');inner.className='cl-custom-inner';section.append(inner);
       appendText(inner,'h2',b.title);appendText(inner,'p',b.body);
       const items=(b.items??[]).filter(i=>i.title.trim()||i.description.trim());
@@ -235,6 +308,14 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
   if (draft.font !== 'Original' && fonts.includes(draft.font)) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
   if (css.length) {const style = doc.createElement('style');style.textContent=css.join('\n');doc.head.append(style);}
   if (!markEditable) doc.querySelectorAll('[data-cl-preview-only]').forEach(el=>el.remove());
+  if(draft.addedPages?.length){
+    const nav=doc.createElement('nav');nav.setAttribute('aria-label','Mais páginas');nav.style.cssText='display:flex;gap:1rem;flex-wrap:wrap;justify-content:center;padding:1rem;border-top:1px solid currentColor';
+    const link=(path:string,label:string)=>{const a=doc.createElement('a');a.textContent=label;a.href=publicPagePrefix?publicPagePrefix+(path==='index.html'?'':'?pagina='+encodeURIComponent(path)):path;if(path===page)a.setAttribute('aria-current','page');nav.append(a);};
+    link('index.html','Início');
+    for(const p of draft.addedPages){if(/^pagina-[a-z0-9]+(?:-[a-z0-9]+)*\.html$/.test(p.path))link(p.path,p.label);}
+    const main=doc.querySelector('body > main, body > * > main');
+    if(main)main.before(nav);else {const footer=doc.querySelector('body > footer, body > * > footer');if(footer)footer.before(nav);else doc.body.append(nav);}
+  }
   const contacts = contactsForDraft(draft);
   if (contacts.length) {
     const footer = doc.createElement('nav');
@@ -244,6 +325,12 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
       const a=doc.createElement('a');a.href=c.href;a.textContent=c.label;a.style.color='inherit';a.target='_blank';a.rel='noopener noreferrer';footer.append(a);
     }
     doc.body.append(footer);
+    const whatsapp=contacts.find(c=>c.label==='WhatsApp');
+    if(draft.whatsappButton&&whatsapp){
+      const button=doc.createElement('a');button.href=whatsapp.href;button.target='_blank';button.rel='noopener noreferrer';button.textContent='Fale pelo WhatsApp';button.setAttribute('aria-label','Fale pelo WhatsApp');
+      button.style.cssText='position:fixed;bottom:calc(16px + env(safe-area-inset-bottom,0px));right:16px;max-width:calc(100% - 32px);background:#12823b;color:white;border-radius:999px;padding:12px 18px;font:600 14px/1.4 Arial,sans-serif;text-decoration:none;box-shadow:0 4px 20px #0003;z-index:999';
+      doc.body.append(button);
+    }
   }
 }
 
@@ -253,7 +340,7 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
   applyImportedSiteContent(doc,template.name,page,draft,!!previewOrigin,SITE_FONTS,siteContactLinks);
   if (previewOrigin) {
     const origin = new URL(previewOrigin).origin;
-    const base = origin + '/site-models/' + template.id + '/' + page;
+    const base = origin + '/site-models/' + template.id + '/' + (sitePageSource(template.id,page,draft)??page);
     const allowed = origin + '/site-models/';
     const csp = doc.querySelector('meta[http-equiv="Content-Security-Policy"]')!;
     csp.setAttribute('content', "default-src 'none'; script-src "+allowed+" 'unsafe-inline'; style-src "+allowed+" 'unsafe-inline'; img-src "+allowed+" data:; font-src "+allowed+" data:; connect-src 'none'; form-action 'none'; base-uri 'none'; object-src 'none'");
@@ -267,12 +354,17 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
     }
     // Keep the preview isolated. Navigation between edited pages is handled by the host;
     // external contact links are rendered but never opened from the sandbox.
-    const selectionStyle=doc.createElement('style');selectionStyle.textContent='html:not([data-cl-navigation]) [data-cl-edit]{cursor:pointer}html:not([data-cl-navigation]) [data-cl-edit]:hover{outline:2px solid #2563eb;outline-offset:2px}html:not([data-cl-navigation]) [data-cl-selected]{outline:3px solid #2563eb!important;outline-offset:3px}';
+    const selectionStyle=doc.createElement('style');selectionStyle.textContent='html:not([data-cl-navigation]) [data-cl-edit]{cursor:pointer}html:not([data-cl-navigation]) [data-cl-edit-section]:hover,html:not([data-cl-navigation]) [data-cl-edit-block]:hover,html:not([data-cl-navigation]) [data-cl-edit]:hover{outline:2px solid #2563eb;outline-offset:2px}html:not([data-cl-navigation]) [data-cl-selected]{outline:3px solid #2563eb!important;outline-offset:3px}';
     doc.head.append(selectionStyle);
     const script = doc.createElement('script');
     script.textContent = `document.addEventListener('click',function(e){
       var target=e.target.closest && e.target.closest('[data-cl-edit]');
+      var block=e.target.closest && e.target.closest('[data-cl-edit-block]');
+      var section=e.target.closest && e.target.closest('[data-cl-edit-section]');
       var anchor=e.target.closest && e.target.closest('a[href]');
+      if((block || (section && (!target || e.altKey))) && !document.documentElement.hasAttribute('data-cl-navigation')){
+        e.preventDefault();e.stopPropagation();parent.postMessage({type:block?'cl-site-block':'cl-site-section',key:block?block.getAttribute('data-cl-edit-block'):section.getAttribute('data-cl-edit-section')},'*');return;
+      }
       if(target && !e.altKey && !document.documentElement.hasAttribute('data-cl-navigation')){
         e.preventDefault();e.stopPropagation();
         document.querySelectorAll('[data-cl-selected]').forEach(function(el){el.removeAttribute('data-cl-selected');});
@@ -301,13 +393,14 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
 export async function buildImportedSiteZip(template: ImportedSiteTemplate, draft: SiteDraft, onProgress?: (completed:number,total:number)=>void): Promise<ZipEntry[]> {
   const shared = SITE_MODEL_FILES._vendor.map(p=>({id:'_vendor',path:p,name:'_vendor/'+p}));
   const own = SITE_MODEL_FILES[template.id].map(p=>({id:template.id,path:p,name:p}));
-  const assets = [...own,...shared];
+  const additions=(draft.addedPages??[]).filter(p=>modelPages(template.id).includes(p.source)).map(p=>({id:template.id,path:p.source,name:p.path}));
+  const assets = [...own,...shared,...additions];
   const entries: ZipEntry[] = [];
   const enc = new TextEncoder();
   for (let i=0;i<assets.length;i+=5) {
     const batch = await Promise.all(assets.slice(i,i+5).map(async asset=>{
       const response=await fetchModelFile(asset.id,asset.path);
-      const data=asset.path.endsWith('.html') ? enc.encode(renderImportedSite(await response.text(),template,asset.path,draft)) : new Uint8Array(await response.arrayBuffer());
+      const data=asset.path.endsWith('.html') ? enc.encode(renderImportedSite(await response.text(),template,asset.name,draft)) : new Uint8Array(await response.arrayBuffer());
       return {filename:asset.name,data};
     }));
     entries.push(...batch);onProgress?.(entries.length,assets.length+1);

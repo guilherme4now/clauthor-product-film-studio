@@ -489,3 +489,10 @@
 .site-chat-controls [data-editor-field]:focus-within { border-color:#2563eb; }
 .site-chat-controls label:has(input[type="file"]:focus-visible) { outline:2px solid #93c5fd; outline-offset:3px; }
 .site-chat-controls [aria-pressed="true"] { font-weight:650; }
+
+/* The expanded canvas keeps the editor toolbar available; clicking an element opens its inspector. */
+@media (min-width:768px) {
+  .site-chat-editor-grid[data-focus-preview="true"] { grid-template-columns:minmax(0,1fr); }
+  .site-chat-editor-grid[data-focus-preview="true"] .site-chat-controls { display:none; }
+  .site-chat-editor-grid[data-focus-preview="true"] .site-chat-preview { order:0; }
+}

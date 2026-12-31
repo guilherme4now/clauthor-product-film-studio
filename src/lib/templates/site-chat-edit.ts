@@ -1,5 +1,6 @@
 import { SITE_FONTS, siteContactLinks, orderedSiteSections, type EditField, type SiteDraft, type SiteSection } from './imported-site-editor';
 
+import {siteElementStyleSchema,type SiteElementStyle} from './site-visual-settings';
 import { createCustomSiteBlock, type CustomBlockPreset } from './custom-site-block';
 
 export type SiteChatCommand =
@@ -10,6 +11,7 @@ export type SiteChatCommand =
   | { kind: 'ai'; instruction: string; translate?: boolean }
   | { kind: 'image'; target: string }
   | { kind: 'add-block'; title: string; preset: CustomBlockPreset }
+  | { kind: 'style'; target:'title'|'section'; name?:string; property:'background'|'color'|'size'|'padding'|'align'; value:string }
   | { kind: 'section'; action: 'hide'|'show'|'up'|'down'; target: string };
 export type SiteChatEditRequest = { id: number; command: SiteChatCommand };
 const normalize = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim();
@@ -21,6 +23,15 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
   const text = message.trim().replace(/^(?:por favor[, ]+|eu quero |quero )/i,'').replace(/[.!]$/,'').trim();
   if (/^(?:(?:traduza|traduzir|traduz|coloque|colocar|mude|mudar|deixe|deixar|passe|passar)\s+(?:(?:todo )?(?:o site|os textos|a página|a pagina)\s+)?(?:para|em|pra)\s+portugu[eê]s(?: do Brasil)?|portugu[eê]s(?: do Brasil)?)$/i.test(text))
     return {kind:'ai',translate:true,instruction:'Traduza os textos para português do Brasil. Mantenha nomes próprios e fatos. Não converta valores nem invente preços; identifique valores estrangeiros como exemplos a revisar.'};
+  // Exact, reversible appearance commands; never send visual requests to the text generator.
+  const visual=text.match(/^(?:mude|mudar|altere|alterar|defina|definir|coloque|colocar)\s+(?:o |a )?(fundo|cor|tamanho|espaçamento|espacamento)\s+(?:do |da )(t[ií]tulo(?: principal)?|se[cç][aã]o(?: de)?(?: .+?))\s+(?:para|pra)\s+(.+)$/i);
+  if(visual&&!text.endsWith('?')){
+    const target=normalize(visual[2]).startsWith('titulo')?'title':'section';
+    const prop=normalize(visual[1]);
+    const property=prop==='fundo'?'background':prop==='cor'?'color':prop==='tamanho'?'size':'padding';
+    return {kind:'style',target,name:target==='section'?visual[2].replace(/^se[cç][aã]o(?: de)?\s+/i,''):undefined,property,value:unquote(visual[3])};
+  }
+  if(/^(?:centralize|centralizar) (?:o )?t[ií]tulo(?: principal)?$/i.test(text))return {kind:'style',target:'title',property:'align',value:'center'};
   const image=text.match(/^(?:troque|trocar|mude|mudar|substitua|substituir|alterar|altere|enviar|subir)\s+(?:a |uma )?(?:imagem|foto)(?:\s+(?:d[oa]|de|do)\s+(.+))?$/i);
   if(image)return {kind:'image',target:image[1]?.trim()||''};
   const section=text.match(/^(oculte|ocultar|esconda|esconder|remova|remover|mostre|mostrar|exiba|exibir|suba|subir|desça|descer)\s+(?:(?:o|a)\s+)?(?:bloco|se[cç][aã]o)(?:\s+(?:d[eoao]))?\s+(.+)$/i);
@@ -47,6 +58,20 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
 
 export type SiteEditResult = {ok:true;draft:SiteDraft;message:string} | {ok:false;message:string};
 export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'undo'|'ai'|'image'}>, draft: SiteDraft, page: string, fields: EditField[], nativeSections:SiteSection[]=[]): SiteEditResult {
+  if(command.kind==='style'){
+    const {target,property}=command;
+    if(target==='title'&&!['color','size','align'].includes(property)||target==='section'&&!['background','color','padding'].includes(property))return {ok:false,message:'Essa opção não se aplica ao elemento escolhido.'};
+    const name=normalize(command.name??'');
+    const matches=target==='title'?fields.filter(f=>f.kind==='text'&&!f.readOnly&&(f.heading??f.label==='h1')):nativeSections.filter(s=>s.key===name||normalize(s.label)===name);
+    if(matches.length!==1)return {ok:false,message:'Escolha um elemento único na prévia ou informe o nome exato da seção.'};
+    const input=normalize(command.value);
+    const value=property==='color'||property==='background'?(colors[input]??input):property==='size'||property==='padding'?(/^\d{1,3}(?: px|px)?$/.test(input)?parseInt(input):NaN):input;
+    const key=matches[0].key;
+    const patch=siteElementStyleSchema.safeParse({...draft.visual?.[page]?.[key],[property]:value});
+    if(!patch.success)return {ok:false,message:'Valor de aparência inválido. Confira as opções no editor.'};
+    const style:SiteElementStyle=patch.data;
+    return {ok:true,draft:{...draft,visual:{...draft.visual,[page]:{...draft.visual?.[page],[key]:style}}},message:'Aparência alterada. Confira a prévia; você pode desfazer.'};
+  }
   if(command.kind==='section'){
     const sections=orderedSiteSections(nativeSections,draft.sections?.[page]);
     const target=normalize(command.target);

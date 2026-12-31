@@ -3,33 +3,41 @@ import { WebsiteBlockEditor } from '@/components/brand-launch/website-block-edit
 import { customSiteBlockSchema,type CustomSiteBlock } from '@/lib/templates/custom-site-block';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const ImportedSitePublishPanel=lazy(()=>import('./imported-site-publish-panel').then(m=>({default:m.ImportedSitePublishPanel})));
-import { ArrowDown, ArrowUp, Download, Eye, EyeOff, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2 } from 'lucide-react';
-import { buildImportedSiteZip, fetchModelFile, getEditFields, getSiteSections, orderedSiteSections, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2, Redo2, Plus, Maximize2, Minimize2 } from 'lucide-react';
+import { buildImportedSiteZip, fetchModelFile, getEditFields, getSiteSections, orderedSiteSections, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, sitePageSource, duplicateSitePage, removeAddedSitePage, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 import { useServerFn } from '@tanstack/react-start';
 import { proposeSiteTextEdits } from '@/lib/templates/site-chat-edit.functions';
 import { applySiteChatCommand, siteTranslationBatches, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
 import { seedCustomSiteDraft } from '@/lib/templates/custom-site-project';
 import { prepareSiteImage } from '@/lib/templates/site-image-upload';
+import { SiteElementControls } from './site-element-controls';
+import { useSiteDraftHistory } from '@/lib/templates/site-draft-history';
+import { BRAND_PROJECT_MEDIA_LABELS, type BrandProjectMediaSlot } from '@/lib/branding/brand-project-media';
+import type { SiteElementStyle } from '@/lib/templates/site-visual-settings';
 import { downloadZipArchive } from '@/lib/studio/zip-export';
 
 const field='w-full min-w-0 rounded-lg border border-white/15 bg-[#17171a] px-3 py-2 text-sm text-white placeholder:text-zinc-500';
 const secondary='inline-flex items-center justify-center gap-2 rounded-lg border border-white/15 px-3 py-2 text-xs text-white hover:bg-white/10 disabled:opacity-50';
 const pageLabel=(page:string)=>page==='index.html'?'Início':({pricing:'Preços',menu:'Cardápio',about:'Sobre',contact:'Contato',services:'Serviços',room:'Quarto',shop:'Loja',product:'Produto'}[page.replace('.html','')]??page.replace('.html','').replace(/-/g,' '));
-const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['blocks','Blocos'],['contact','Contato'],['publish','Publicar']] as const;
+const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['blocks','Blocos'],['pages','Páginas e SEO'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
 export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='account', initialCloudDraft, adaptationTarget, personalizationBrief, customProjectId, startAi=false, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; ownerId?:string;cloudScope?:string;initialCloudDraft?:SiteDraft; adaptationTarget?: string; personalizationBrief?:string; customProjectId?:string; startAi?:boolean; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
   const brief=personalizationBrief||adaptationTarget;
   const allowAi=true; // Every model can propose text edits, even without a chat briefing.
-  const shouldSave=autoSave||!!customProjectId||!!initialCloudDraft;
+  const shouldSave=true; // All entry points autosave edits; untouched previews never write.
   const instructionForBrief=(value:string)=>'Adapte os textos desta página para o seguinte negócio: '+value.slice(0,300)+'. Preserve a estrutura. Remova textos incompatíveis. Escreva uma proposta clara, específica e em português. Não invente dados, preços, produtos, recursos, contatos, depoimentos ou garantias; indique informações a confirmar.';
-  const [draft,setDraft]=useState(()=>initialCloudDraft??readSiteDraft(template.id,brand));
+  const {draft,setDraft,canUndo,canRedo,undo,redo}=useSiteDraftHistory(()=>initialCloudDraft??readSiteDraft(template.id,brand));
   const persistedDraft = useRef<SiteDraft|undefined>(initialCloudDraft?undefined:draft);
   const [cloudBusy,setCloudBusy]=useState(false);
   const cloudLock=useRef(false);
   const [cloudFeedback,setCloudFeedback]=useState('');
   const [page,setPage]=useState('index.html');
+  const [newPageName,setNewPageName]=useState('');
+  const [sectionId,setSectionId]=useState('');
+  const [focusPreview,setFocusPreview]=useState(false);
+  const [draggedSection,setDraggedSection]=useState('');
   const [blockId,setBlockId]=useState('');
   const [html,setHtml]=useState('');
   const [preview,setPreview]=useState('');
@@ -56,11 +64,33 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const visiblePage=useRef(page);
   const previewReady=useRef(false);
   const fields=useMemo(()=>{try{return html?getEditFields(html):[];}catch{return [];}},[html]);
-  const pages=modelPages(template.id);
+  const pages=modelPages(template.id,draft);
+  const currentSource=sitePageSource(template.id,page,draft);
+  const labelForPage=(path:string)=>draft.addedPages?.find(p=>p.path===path)?.label??pageLabel(path);
+  const updateVisual=(id:string,patch:Partial<SiteElementStyle>)=>setDraft(current=>{
+    const settings={...current.visual?.[page]?.[id],...patch};
+    const clean=Object.fromEntries(Object.entries(settings).filter(([,v])=>v!==undefined));
+    return {...current,visual:{...current.visual,[page]:{...current.visual?.[page],[id]:clean}}};
+  });
+  const resetVisual=(id:string)=>setDraft(current=>{const elements={...current.visual?.[page]};delete elements[id];return {...current,visual:{...current.visual,[page]:elements}};});
+  const appearance=(id:string,kind:'text'|'image'|'section')=><SiteElementControls kind={kind} value={draft.visual?.[page]?.[id]??{}} onChange={patch=>updateVisual(id,patch)} onReset={()=>resetVisual(id)}/>;
+  useEffect(()=>{if(!currentSource)setPage('index.html');},[currentSource]);
+  const addPage=()=>{
+    const result=duplicateSitePage(template.id,draft,page,newPageName);
+    if(!result)return;
+    if(JSON.stringify(result.draft).length>2_950_000){setError('O site atingiu o limite de dados. Reduza imagens antes de duplicar esta página.');return;}
+    setDraft(result.draft);setPage(result.page);setNewPageName('');setNotice('Página criada a partir do modelo selecionado. Personalize o conteúdo.');
+  };
   const nativeSections=useMemo(()=>{try{return html?getSiteSections(html):[];}catch{return [];}},[html]);
   const sectionItems=orderedSiteSections(nativeSections,draft.sections?.[page]);
   const updateSections=(next:typeof sectionItems)=>setDraft(current=>({...current,sections:{...current.sections,[page]:next.map(({key,hidden})=>({key,hidden}))}}));
   const moveSection=(index:number,delta:number)=>{const next=[...sectionItems],target=index+delta;if(!next[target]||next[index].group!==next[target].group)return;[next[index],next[target]]=[next[target],next[index]];updateSections(next);};
+  const dropSection=(target:string)=>{
+    const from=sectionItems.findIndex(s=>s.key===draggedSection),to=sectionItems.findIndex(s=>s.key===target);
+    setDraggedSection('');
+    if(from<0||to<0||from===to||sectionItems[from].group!==sectionItems[to].group)return;
+    const next=[...sectionItems];const [moved]=next.splice(from,1);next.splice(to,0,moved);updateSections(next);
+  };
   const pageBlocks=draft.extraSections?.[page]??[];
   const selectedBlock=pageBlocks.find(b=>b.id===blockId);
   const setPageBlocks=(blocks:CustomSiteBlock[])=>setDraft(current=>({...current,extraSections:{...current.extraSections,[page]:blocks}}));
@@ -107,7 +137,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   useEffect(()=>{
     if (!autoSave||!editRequest||handledEdit.current===editRequest.id) return;
     const command=editRequest.command;
-    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai'||command.kind==='image'||command.kind==='add-block'||command.kind==='section')&&(!html||loadedPage.current!==template.id+'/'+page)&&!loadFailed) return;
+    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai'||command.kind==='image'||command.kind==='add-block'||command.kind==='section'||command.kind==='style')&&(!html||loadedPage.current!==template.id+'/'+page)&&!loadFailed) return;
     handledEdit.current=editRequest.id;
     let message:string;
     if(loadFailed&&command.kind!=='value'&&command.kind!=='undo')message='A página não carregou. Clique em Tentar novamente antes de editar.';
@@ -127,7 +157,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       else {setTab('text');setAiExpanded(true);setTranslation(false);setAiTarget(null);setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
     } else {
       const result=applySiteChatCommand(command,draft,page,fields,nativeSections);
-      if (result.ok) {commitChatDraft(result.draft);if(command.kind==='section'){setTab('blocks');}if(command.kind==='add-block'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.at(-1)?.id??'');setMobilePane('edit');}}
+      if (result.ok) {commitChatDraft(result.draft);if(command.kind==='section'){setTab('blocks');}if(command.kind==='style'){setTab(command.target==='title'?'text':'blocks');}if(command.kind==='add-block'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.at(-1)?.id??'');setMobilePane('edit');}}
       message=result.message;
     }
     setChatNotice(message);
@@ -187,13 +217,14 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   useEffect(()=>{
     let active=true;
     loadedPage.current='';previewSource.current='';previewHtml.current='';setLoadFailed(false);
-    setHtml('');setPreview('');setError('');setUploadError('');setSelected('');setProposal(null);if(!startAi||page!=='index.html'){setAiInstruction('');setTranslation(false);}
-    fetchModelFile(template.id,page).then(r=>r.text()).then(raw=>{
+    setHtml('');setPreview('');setError('');setUploadError('');setSelected('');setSectionId('');setBlockId('');setProposal(null);if(!startAi||page!=='index.html'){setAiInstruction('');setTranslation(false);}
+    if(!currentSource)return;
+    fetchModelFile(template.id,currentSource).then(r=>r.text()).then(raw=>{
       if(!active)return;
       getEditFields(raw);loadedPage.current=template.id+'/'+page;setHtml(raw);
     }).catch(e=>{if(active){setLoadFailed(true);setError(e instanceof Error?e.message:'Não foi possível carregar a página.');}});
     return()=>{active=false;};
-  },[template.id,page,retry]);
+  },[template.id,page,currentSource,retry]);
   useEffect(()=>{
     const source=template.id+'/'+page;
     if(!html||loadedPage.current!==source)return;
@@ -212,14 +243,16 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       const message=event.data;
       if(message?.type==='cl-site-scroll' && previewReady.current && typeof message.y==='number' && Number.isFinite(message.y)){scroll.current[visiblePage.current]=Math.max(0,message.y);return;}
       if(message?.type==='cl-site-page' && pages.includes(message.page)){setPage(message.page);return;}
+      if(message?.type==='cl-site-section'&&nativeSections.some(s=>s.key===message.key)){setTab('blocks');setSectionId(message.key);setBlockId('');setMobilePane('edit');setFocusPreview(false);return;}
+      if(message?.type==='cl-site-block'&&pageBlocks.some(b=>b.id===message.key)){setTab('blocks');setBlockId(message.key);setSectionId('');setMobilePane('edit');setFocusPreview(false);return;}
       if(message?.type==='cl-site-edit'){
         const item=fields.find(f=>f.key===message.key);
-        if(item){setTab(item.kind);setQuery('');setSelected(item.key);setMobilePane('edit');setAiExpanded(false);}
+        if(item){setTab(item.kind);setQuery('');setSelected(item.key);setMobilePane('edit');setAiExpanded(false);setFocusPreview(false);}
       }
     };
     window.addEventListener('message',onMessage);
     return()=>window.removeEventListener('message',onMessage);
-  },[fields,pages]);
+  },[fields,pages,nativeSections,pageBlocks]);
   useEffect(()=>{iframe.current?.contentWindow?.postMessage({type:'cl-site-mode',navigation:navigating},'*');},[navigating]);
   useEffect(()=>{
     if(!selected)return;
@@ -230,7 +263,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       if(tab==='text')item.querySelector<HTMLTextAreaElement>('textarea:not([readonly])')?.focus({preventScroll:true});
     }
   },[selected,tab,query]);
-  const change=(k:Exclude<keyof SiteDraft,'pages'|'extraSections'|'sections'|'translatedPages'>,v:string)=>{
+  const change=(k:'name'|'color'|'font'|'logo'|'whatsapp'|'instagram'|'facebook',v:string)=>{
     setDraft(d=>({...d,[k]:v}));setNotice('');setChatNotice('');
   };
   const edit=(key:string,value:string)=>{
@@ -239,7 +272,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const resetField=(key:string)=>{
     setDraft(d=>{const entries={...d.pages[page]};delete entries[key];return {...d,pages:{...d.pages,[page]:entries}};});setNotice('');setChatNotice('');
   };
-  const upload=async(file:File|undefined,target:string)=>{
+  const upload=async(file:File|(()=>Promise<File>)|undefined,target:string)=>{
     if(!file||uploadLock.current)return;
     const targetPage=page;
     uploadLock.current=true;setUploading(target);setUploadError('');setChatNotice('');
@@ -247,9 +280,12 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       const snapshot=latest.current.draft;
       const old=target==='logo'?snapshot.logo:snapshot.pages[targetPage]?.[target]??'';
       const limit=Math.min(550_000,2_850_000-JSON.stringify(snapshot).length+old.length);
-      const image=await prepareSiteImage(file,limit,target==='logo');
+      const resolved=typeof file==='function'?await file():file;
+      if(!mounted.current)return;
+      const image=await prepareSiteImage(resolved,limit,target==='logo');
       if(!mounted.current)return;
       const current=latest.current.draft;
+      if(target!=='logo'&&!modelPages(template.id,current).includes(targetPage))throw new Error('A página foi excluída durante o upload. Escolha outra imagem.');
       const next=target==='logo'?{...current,logo:image}:{...current,pages:{...current.pages,[targetPage]:{...current.pages[targetPage],[target]:image}}};
       if(JSON.stringify(next).length>2_950_000)throw new Error('O rascunho atingiu o limite de imagens. Remova uma antes de tentar novamente.');
       setDraft(next);
@@ -257,11 +293,22 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     }catch(e){if(mounted.current)setUploadError(e instanceof Error?e.message:'Não foi possível abrir a foto.');}
     finally{uploadLock.current=false;if(mounted.current)setUploading('');}
   };
+  const useBrandImage=(slot:BrandProjectMediaSlot,target:string)=>{
+    if(!ownerId||cloudScope==='account')return;
+    void upload(async()=>{
+      const {readBrandProjectImageFn}=await import('@/lib/branding/brand-project-media.functions');
+      const data=await readBrandProjectImageFn({data:{owner:ownerId,projectId:cloudScope,slot}});
+      const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(data);
+      if(!match)throw new Error('Não foi possível acessar a foto da marca.');
+      return new File([Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0))],slot+(match[1]==='image/png'?'.png':'.jpg'),{type:match[1]});
+    },target);
+  };
+  const brandAssetsAvailable=!!ownerId&&cloudScope!=='account';
   const save=()=>{
     try{localStorage.setItem(key,JSON.stringify(draft));persistedDraft.current=draft;setNotice('Rascunho salvo neste navegador.');setError('');return true;}
     catch{setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');return false;}
   };
-  // The chat can switch tools without warning; preserve actual edits, not untouched previews.
+  // Users may switch tools or refresh; preserve actual edits in every entry point, not untouched previews.
   useEffect(()=>{
     if (!shouldSave || persistedDraft.current === draft) return;
     try {
@@ -285,7 +332,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   };
   const reset=()=>{
     if((customProjectId&&!fields.length)||!window.confirm('Restaurar o modelo? As edições atuais serão substituídas.'))return;
-    setChatNotice('');setDraft(customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
+    setChatNotice('');setPage('index.html');setDraft(customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
   };
   const exportSite=async()=>{
     setError('');setDownload('Preparando arquivos…');
@@ -300,30 +347,34 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   return <div className={autoSave ? "site-chat-editor flex min-h-0 flex-1 flex-col overflow-hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
     <div className={`flex flex-wrap items-center gap-2 border-b border-white/10 p-3 ${autoSave?'site-chat-editor-toolbar':''}`}>
       <select aria-label="Página do site" className={field+' max-w-[180px]'} value={page} onChange={e=>setPage(e.target.value)}>
-        {pages.map(p=><option key={p} value={p}>{pageLabel(p)}</option>)}
+        {pages.map(p=><option key={p} value={p}>{labelForPage(p)}</option>)}
       </select>
+      <button type="button" className={secondary} onClick={()=>{setTab('pages');setMobilePane('edit');setFocusPreview(false);}} title="Gerenciar páginas"><Plus size={15}/> Páginas</button>
       <button type="button" className={secondary+(navigating?' bg-white/10':' bg-white text-black')} aria-pressed={navigating} onClick={()=>{setNavigating(v=>!v);setMobilePane('preview');}} title="Alternar entre edição e navegação do site">{navigating?'Navegando':'Editar na prévia'}</button>
       <div className="site-chat-device-controls flex gap-1">
         <button aria-label="Prévia desktop" aria-pressed={!mobile} className={secondary+(!mobile?' bg-white/15':'')} onClick={()=>setMobile(false)}><Monitor size={15}/></button>
         <button aria-label="Prévia celular" aria-pressed={mobile} className={secondary+(mobile?' bg-white/15':'')} onClick={()=>setMobile(true)}><Smartphone size={15}/></button>
       </div>
       <div className="ml-auto flex flex-wrap items-center gap-2">
-        {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer</span></button>}
+        <button type="button" className={secondary} disabled={!canUndo} aria-label="Desfazer última alteração" title="Desfazer última alteração" onClick={()=>{undo();setProposal(null);setNotice('Última alteração desfeita.');setChatNotice('');}}><Undo2 size={15}/></button>
+        <button type="button" className={secondary} disabled={!canRedo} aria-label="Refazer alteração" title="Refazer alteração" onClick={()=>{redo();setProposal(null);setNotice('Alteração refeita.');setChatNotice('');}}><Redo2 size={15}/></button>
+        <button type="button" className={secondary+' hidden md:inline-flex'} title={focusPreview?'Voltar à edição':'Ampliar prévia'} aria-label={focusPreview?'Voltar à edição':'Ampliar prévia'} onClick={()=>setFocusPreview(v=>!v)}>{focusPreview?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
+        {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" title="Desfazer apenas a última edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer chat</span></button>}
         <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span className="site-chat-toolbar-label">Salvar rascunho</span></button>
         {ownerId&&<button type="button" disabled={cloudBusy} className={secondary} onClick={()=>void saveCloud()}>{cloudBusy?'Salvando na nuvem…':'Salvar na nuvem'}</button>}
         <button type="button" disabled={!!download||!html} className="inline-flex items-center gap-2 rounded-lg bg-[#e5484d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#cf3d42] disabled:opacity-50" onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span className="site-chat-toolbar-label">{download||'Baixar site'}</span></button>
       </div>
     </div>
     {cloudFeedback&&<p role="status" className="px-3 py-2 text-xs text-emerald-300">{cloudFeedback}</p>}
-    {autoSave&&<div className="site-chat-mobile-panes" role="group" aria-label="Modo do editor">
+    {<div className="site-chat-mobile-panes" role="group" aria-label="Modo do editor">
       <button type="button" aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
       <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
-    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(310px,360px)_minmax(0,1fr)] md:grid-rows-1 ${autoSave?'site-chat-editor-grid':''}`} data-mobile-pane={mobilePane}>
+    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(310px,360px)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
-          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
+          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
         </div>
         {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
         {tab==='text'&&aiExpanded&&!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
@@ -349,13 +400,13 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
           <div className="flex flex-wrap gap-2"><button type="button" className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold" onClick={applyProposal}>Aplicar alterações</button><button type="button" className={secondary} onClick={()=>setProposal(null)}>Descartar</button></div>
         </section>}
         {tab==='blocks'&&<div className="space-y-3">
-          {sectionItems.length>0&&<section className="space-y-2"><h3 className="text-sm font-semibold">Seções do modelo</h3><p className="text-xs text-zinc-400">Oculte ou reorganize seções vizinhas. Os textos e imagens são preservados.</p>{sectionItems.map((item,i)=><div key={item.key} className="flex items-center gap-1 rounded-lg border border-white/10 p-2"><span className="flex-1 break-words text-xs">{item.label}{item.hidden?' · Oculta':''}</span><button type="button" className={secondary} disabled={sectionItems[i-1]?.group!==item.group} onClick={()=>moveSection(i,-1)} aria-label={'Subir '+item.label}><ArrowUp size={14}/></button><button type="button" className={secondary} disabled={sectionItems[i+1]?.group!==item.group} onClick={()=>moveSection(i,1)} aria-label={'Descer '+item.label}><ArrowDown size={14}/></button><button type="button" className={secondary} onClick={()=>updateSections(sectionItems.map(x=>x.key===item.key?{...x,hidden:!x.hidden}:x))} aria-label={(item.hidden?'Mostrar ':'Ocultar ')+item.label}>{item.hidden?<EyeOff size={14}/>:<Eye size={14}/>}</button></div>)}<button className={secondary} onClick={()=>setDraft(current=>({...current,sections:{...current.sections,[page]:[]}}))}>Restaurar ordem e visibilidade</button></section>}
+          {sectionItems.length>0&&<section className="space-y-2"><h3 className="text-sm font-semibold">Seções do modelo</h3><p className="text-xs text-zinc-400">Clique para editar o fundo e o espaçamento. Arraste pelo nome ou use as setas para reorganizar seções vizinhas.</p>{sectionItems.map((item,i)=><div key={item.key} className={'flex items-center gap-1 rounded-lg border p-2 '+(draggedSection===item.key?'border-blue-400 opacity-70':'border-white/10')} onDragOver={e=>{if(draggedSection&&sectionItems.find(x=>x.key===draggedSection)?.group===item.group)e.preventDefault();}} onDrop={e=>{e.preventDefault();dropSection(item.key);}}><button type="button" draggable onDragStart={e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',item.key);setDraggedSection(item.key);}} onDragEnd={()=>setDraggedSection('')} aria-pressed={sectionId===item.key} className="min-w-0 flex-1 break-words text-left text-xs underline-offset-2 hover:underline" onClick={()=>{setSectionId(sectionId===item.key?'':item.key);setBlockId('');}}>{item.label}{item.hidden?' · Oculta':''}</button><button type="button" className={secondary} disabled={sectionItems[i-1]?.group!==item.group} onClick={()=>moveSection(i,-1)} aria-label={'Subir '+item.label}><ArrowUp size={14}/></button><button type="button" className={secondary} disabled={sectionItems[i+1]?.group!==item.group} onClick={()=>moveSection(i,1)} aria-label={'Descer '+item.label}><ArrowDown size={14}/></button><button type="button" className={secondary} onClick={()=>updateSections(sectionItems.map(x=>x.key===item.key?{...x,hidden:!x.hidden}:x))} aria-label={(item.hidden?'Mostrar ':'Ocultar ')+item.label}>{item.hidden?<EyeOff size={14}/>:<Eye size={14}/>}</button></div>)}<button className={secondary} onClick={()=>setDraft(current=>({...current,sections:{...current.sections,[page]:[]}}))}>Restaurar ordem e visibilidade</button>{sectionId&&sectionItems.some(x=>x.key===sectionId)&&appearance(sectionId,'section')}</section>}
           <div><h3 className="text-sm font-semibold">Blocos personalizados</h3><p className="text-xs text-zinc-400">Adicione novas seções à página atual, antes do rodapé. Edite manualmente ou peça sugestões de IA.</p></div>
-          <AddSiteBlock disabled={pageBlocks.length>=20} onAdd={block=>{setPageBlocks([...pageBlocks,block]);setBlockId(block.id);}}/>
-          {pageBlocks.length>0&&<label className="block text-xs text-white/70">Bloco da página<select className={field} value={blockId} onChange={e=>setBlockId(e.target.value)}><option value="">Selecionar bloco</option>{pageBlocks.map(b=><option key={b.id} value={b.id}>{b.title||b.label}{b.enabled?'':' · Oculto'}</option>)}</select></label>}
+          <AddSiteBlock disabled={pageBlocks.length>=20} onAdd={block=>{setPageBlocks([...pageBlocks,block]);setBlockId(block.id);setSectionId('');}}/>
+          {pageBlocks.length>0&&<label className="block text-xs text-white/70">Bloco da página<select className={field} value={blockId} onChange={e=>{setBlockId(e.target.value);setSectionId('');}}><option value="">Selecionar bloco</option>{pageBlocks.map(b=><option key={b.id} value={b.id}>{b.title||b.label}{b.enabled?'':' · Oculto'}</option>)}</select></label>}
           {selectedBlock&&<>
             <div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={pageBlocks.indexOf(selectedBlock)===0} onClick={()=>moveBlock(-1)}>↑ Subir</button><button type="button" className={secondary} disabled={pageBlocks.indexOf(selectedBlock)===pageBlocks.length-1} onClick={()=>moveBlock(1)}>↓ Descer</button><button type="button" className={secondary+' text-red-300'} onClick={()=>{if(window.confirm('Excluir este bloco?')){setPageBlocks(pageBlocks.filter(b=>b.id!==selectedBlock.id));setBlockId('');}}}>Excluir bloco</button></div>
-            <WebsiteBlockEditor key={page+':'+selectedBlock.id} block={selectedBlock} brandName={draft.name||template.name} busy={false} onSave={async b=>{const parsed=customSiteBlockSchema.parse(b);setPageBlocks(pageBlocks.map(x=>x.id===parsed.id?parsed:x));setNotice('Bloco atualizado. Confira a prévia.');}} onClose={()=>setBlockId('')}/>
+            <WebsiteBlockEditor key={page+':'+selectedBlock.id+':'+JSON.stringify(selectedBlock)} block={selectedBlock} brandName={draft.name||template.name} busy={false} onSave={async b=>{const parsed=customSiteBlockSchema.parse(b);setPageBlocks(pageBlocks.map(x=>x.id===parsed.id?parsed:x));setNotice('Bloco atualizado. Confira a prévia.');}} onClose={()=>setBlockId('')}/>
           </>}
         </div>}
         {tab==='brand'&&<div className="space-y-4">
@@ -366,7 +417,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
             <span className="block text-xs text-zinc-300">Logo</span>
             {draft.logo&&<img src={draft.logo} alt="Logo atual" className="h-14 max-w-full rounded-lg bg-zinc-700/50 object-contain p-2"/>}
             <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,'logo');}}/></label>
-            {uploadError&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
+            {brandAssetsAvailable&&<button type="button" disabled={!!uploading} className={secondary+' ml-2'} onClick={()=>useBrandImage('logo','logo')}>Usar logo salvo da marca</button>}{uploadError&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
           </div>
           <button className={secondary} disabled={!!uploading||!!customProjectId&&!html} onClick={reset}>{customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
         </div>}
@@ -380,13 +431,33 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
             return <div key={f.key} data-editor-field={f.key} className={'rounded-xl border p-2 '+(selected===f.key?'border-[#e5484d]':'border-white/10')}>
               {f.kind==='text'?<label className="block space-y-1"><span className="block truncate text-[11px] text-zinc-400">{f.readOnly?'Conteúdo calculado pelo modelo':f.value}</span><textarea aria-label={'Editar '+f.value.slice(0,80)} rows={Math.min(4,Math.max(1,Math.ceil(f.value.length/35)))} maxLength={4000} className={field+' resize-y'} readOnly={f.readOnly} value={edited??f.value} onChange={e=>edit(f.key,e.target.value)}/></label>:
                 <div className="flex items-center gap-2"><img src={edited||(f.value.startsWith('data:')?f.value:'/site-models/'+template.id+'/'+f.value)} alt={f.label} className="h-20 w-24 rounded object-cover"/><label className="min-w-0 flex-1 cursor-pointer text-xs text-zinc-300"><span className="block truncate">{f.label}</span><span className="mt-1 inline-flex min-h-11 items-center rounded-md bg-white px-3 py-2 font-semibold text-black">{uploading===f.key?'Preparando…':'Trocar imagem'}</span><input type="file" aria-label={'Trocar imagem '+f.label} className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,f.key);}}/></label></div>}
+              {!f.readOnly&&<button type="button" aria-expanded={selected===f.key} onClick={()=>{setSelected(selected===f.key?'':f.key);setAiExpanded(false);}} className="mt-2 rounded-md border border-white/15 px-2 py-1.5 text-xs text-zinc-200">{selected===f.key?'Fechar aparência':'Editar aparência'}</button>}
+              {!f.readOnly&&selected===f.key&&<>
+                {f.kind==='image'&&brandAssetsAvailable&&<div className="mt-2 space-y-2"><p className="text-xs text-zinc-400">Usar arquivo da minha marca</p><div className="flex flex-wrap gap-1">{(['product','location','logo'] as const).map(slot=><button key={slot} type="button" disabled={!!uploading} className={secondary} onClick={()=>useBrandImage(slot,f.key)}>{BRAND_PROJECT_MEDIA_LABELS[slot]}</button>)}</div></div>}
+                {appearance(f.key,f.kind)}
+              </>}
               {edited!==undefined&&<button className="mt-1 text-[11px] text-zinc-400 underline" onClick={()=>resetField(f.key)}>Restaurar original</button>}
             </div>;
           })}
         </div>}
+        {tab==='pages'&&<div className="space-y-4">
+          <section className="space-y-2"><h3 className="text-sm font-semibold">Páginas do site</h3>
+            {pages.map(p=><div key={p} className={'flex items-center gap-2 rounded-lg border p-2 '+(p===page?'border-white/50':'border-white/10')}><button type="button" className="min-w-0 flex-1 text-left text-sm" aria-current={p===page?'page':undefined} onClick={()=>setPage(p)}>{labelForPage(p)}</button>{draft.addedPages?.some(x=>x.path===p)&&<button type="button" className={secondary+' text-red-300'} onClick={()=>{if(window.confirm('Excluir esta página?')){setDraft(d=>removeAddedSitePage(d,p));if(p===page)setPage('index.html');}}}>Excluir</button>}</div>)}
+            <label className="block space-y-1 text-xs text-zinc-300">Nome da nova página<input className={field} maxLength={60} value={newPageName} onChange={e=>setNewPageName(e.target.value)} placeholder="Ex.: Nossos serviços"/></label>
+            <button type="button" className={secondary+' min-h-11 w-full'} disabled={!newPageName.trim()||!currentSource||(draft.addedPages?.length??0)>=12} onClick={addPage}><Plus size={15}/> Duplicar página atual</button>
+            <p className="text-xs text-zinc-400">Cria uma cópia independente de {labelForPage(page)} e adiciona um link ao menu Mais páginas. As páginas originais do modelo são preservadas.</p>
+          </section>
+          <section className="space-y-2 border-t border-white/10 pt-3"><h3 className="text-sm font-semibold">Google e compartilhamento · {labelForPage(page)}</h3>
+            <label className="block space-y-1 text-xs text-zinc-300">Título da página ({draft.seo?.[page]?.title.length??0}/70)<input className={field} maxLength={70} value={draft.seo?.[page]?.title??''} placeholder={draft.name||template.name} onChange={e=>{const title=e.target.value;setDraft(d=>({...d,seo:{...d.seo,[page]:{description:d.seo?.[page]?.description??'',title}}}));}}/></label>
+            <label className="block space-y-1 text-xs text-zinc-300">Descrição ({draft.seo?.[page]?.description.length??0}/160)<textarea className={field} rows={3} maxLength={160} value={draft.seo?.[page]?.description??''} placeholder="Explique em poucas palavras o que sua empresa oferece." onChange={e=>{const description=e.target.value;setDraft(d=>({...d,seo:{...d.seo,[page]:{title:d.seo?.[page]?.title??'',description}}}));}}/></label>
+            <div className="rounded-xl border border-white/10 bg-white/[0.03] p-3"><p className="text-xs text-zinc-400">Prévia do resultado de busca</p><p className="mt-1 text-sm font-semibold text-blue-300 break-words">{draft.seo?.[page]?.title||draft.name||template.name}</p><p className="mt-1 break-words text-xs text-zinc-300">{draft.seo?.[page]?.description||'Adicione uma descrição para esta página.'}</p></div>
+          </section>
+        </div>}
         {tab==='contact'&&<div className="space-y-3">
           <p className="text-xs text-zinc-400">Adiciona links de contato em todas as páginas do site. Use o número com código do país e URLs completas.</p>
           {([['whatsapp','WhatsApp','5511999999999'],['instagram','Instagram','https://instagram.com/suamarca'],['facebook','Facebook','https://facebook.com/suamarca']] as const).map(([k,label,placeholder])=><label key={k} className="block space-y-1 text-xs text-zinc-300"><span>{label}</span><input className={field} type={k==='whatsapp'?'tel':'url'} maxLength={k==='whatsapp'?25:200} value={draft[k]} placeholder={placeholder} onChange={e=>change(k,e.target.value)}/>{draft[k]&&!siteContactLinks(draft).some(c=>c.label===label)&&<span className="text-amber-300">Confira o contato.</span>}</label>)}
+          <label className="block space-y-1 text-xs text-zinc-300">Mensagem inicial do WhatsApp<textarea className={field} rows={2} maxLength={200} value={draft.whatsappMessage??''} placeholder="Olá! Gostaria de saber mais sobre os serviços." onChange={e=>{const whatsappMessage=e.target.value;setDraft(d=>({...d,whatsappMessage}));}}/></label>
+          <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/15 p-2 text-xs"><input type="checkbox" checked={draft.whatsappButton??false} onChange={e=>{const whatsappButton=e.target.checked;setDraft(d=>({...d,whatsappButton}));}}/> Mostrar botão fixo de WhatsApp</label>
           <p className="text-xs text-zinc-400">Formulários, carrinho e pagamentos dos modelos são demonstrativos. Para funcionar, precisam de integração.</p>
         </div>}
         {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} customProjectId={customProjectId} draft={draft} onDraftChange={setDraft} onSaveDraft={save}/></Suspense></div>}
