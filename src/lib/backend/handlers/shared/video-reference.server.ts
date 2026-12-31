@@ -15,39 +15,43 @@ export async function readReferenceImage(admin: AnyClient, userId: string, path:
       return new Uint8Array(await data.arrayBuffer());
     } catch { return null; }
   };
+  let userClient: AnyClient | undefined;
   let bytes = await download(admin);
   // Same owner and bucket, under the authenticated user's storage policy. Some
   // Cloud storage configurations refuse service-role downloads but permit RLS reads.
   if (!bytes?.length) {
-    try { bytes = await download(createUserClient(authorization)); } catch { /* no bypass */ }
+    try { userClient = createUserClient(authorization); bytes = await download(userClient); } catch { /* no bypass */ }
   }
   if (!bytes?.length) {
     // The planner and browser use signed storage URLs. Some storage gateways
     // can sign the object but fail the SDK download endpoint. Retrieve only the
     // URL issued for this already owner-scoped storage path, without redirects.
-    try {
-      const { data, error } = await admin.storage.from('squad-attachments').createSignedUrl(path, 60);
-      if (!error && data?.signedUrl && new URL(data.signedUrl).protocol === 'https:') {
-        const response = await fetch(data.signedUrl, { redirect: 'error', signal: AbortSignal.timeout(12000) });
-        if (response.ok && Number(response.headers.get('content-length') || 0) <= MAX_REFERENCE_BYTES && response.body) {
-          const reader = response.body.getReader();
-          const chunks: Uint8Array[] = [];
-          let size = 0;
-          try {
-            while (true) {
-              const { value, done } = await reader.read();
-              if (done) break;
-              size += value.byteLength;
-              if (size > MAX_REFERENCE_BYTES) { await reader.cancel(); return { ok: false, reason: 'format' }; }
-              chunks.push(value);
-            }
-          } finally { reader.releaseLock(); }
-          bytes = new Uint8Array(size);
-          let offset = 0;
-          for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+    for (const client of [admin, userClient]) {
+      if (!client || bytes?.length) continue;
+      try {
+        const { data, error } = await client.storage.from('squad-attachments').createSignedUrl(path, 60);
+        if (!error && data?.signedUrl && new URL(data.signedUrl).protocol === 'https:') {
+          const response = await fetch(data.signedUrl, { redirect: 'error', signal: AbortSignal.timeout(12000) });
+          if (response.ok && Number(response.headers.get('content-length') || 0) <= MAX_REFERENCE_BYTES && response.body) {
+            const reader = response.body.getReader();
+            const chunks: Uint8Array[] = [];
+            let size = 0;
+            try {
+              while (true) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                size += value.byteLength;
+                if (size > MAX_REFERENCE_BYTES) { await reader.cancel(); return { ok: false, reason: 'format' }; }
+                chunks.push(value);
+              }
+            } finally { reader.releaseLock(); }
+            bytes = new Uint8Array(size);
+            let offset = 0;
+            for (const chunk of chunks) { bytes.set(chunk, offset); offset += chunk.byteLength; }
+          }
         }
-      }
-    } catch { /* Leave the reference unavailable; never start a generation. */ }
+      } catch { /* Try the same path using the other authorized client. */ }
+    }
   }
   if (!bytes?.length) return { ok: false, reason: 'unavailable' };
   if (bytes.length > MAX_REFERENCE_BYTES) return { ok: false, reason: 'format' };

@@ -89,4 +89,19 @@ describe('Commercial continuation',()=>{
     expect(screen.getByRole('heading',{name:'Comercial B'})).toBeInTheDocument();
     expect(screen.queryByRole('link',{name:'Baixar MP4'})).not.toBeInTheDocument();
   });
+  it('reports a definitive failure in the chat and prevents repeated overlapping status checks',async()=>{
+    const rendering=project('Comercial A','brand-a','processing');
+    mocks.workspace.mockResolvedValue({presets:[],projects:[rendering],products:[],brands:[],signedMediaUrls:{}});
+    let resolvePoll:(value:unknown)=>void=()=>{};
+    mocks.poll.mockImplementation(()=>new Promise(resolve=>{resolvePoll=resolve;}));
+    const reply=vi.fn();
+    render(<AdVideoStudio brandContext={context} onAssistantReply={reply}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Retomar'}));
+    const verify=screen.getByRole('button',{name:'Verificar agora'});
+    fireEvent.click(verify);fireEvent.click(verify);
+    expect(mocks.poll).toHaveBeenCalledTimes(1);
+    await act(async()=>resolvePoll({ok:true,project:{...rendering,videoJob:{status:'failed',errorMessage:'Falha confirmada'}}}));
+    expect(reply).toHaveBeenCalledTimes(1);
+    expect(reply).toHaveBeenCalledWith(expect.stringContaining('Falha confirmada'),expect.stringContaining('commercial-status'));
+  });
 });

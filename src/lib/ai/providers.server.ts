@@ -71,7 +71,7 @@ export type VideoGenerationRequest = {
 export type VideoJobStatusResult =
   | { status: 'queued' | 'processing'; jobId: string }
   | { status: 'completed'; jobId: string; videoBytes?: Uint8Array; contentType?: string }
-  | { status: 'failed'; jobId: string; error: string };
+  | { status: 'failed' | 'unavailable'; jobId: string; error: string };
 
 export interface VideoGenerationProvider {
   startVideo(request: VideoGenerationRequest): Promise<
@@ -483,7 +483,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         return { status: 'completed', jobId, videoBytes: dl.bytes, contentType: dl.contentType };
       } catch (error) {
         return {
-          status: 'failed',
+          status: 'unavailable',
           jobId,
           error: error instanceof Error ? error.message : 'Erro ao consultar vídeo no Google Direct.',
         };
@@ -504,7 +504,7 @@ export const videoGenerationProvider: VideoGenerationProvider = {
     } catch (error) {
       console.error('[videoGenerationProvider.pollVideo] error', jobId, error);
       return {
-        status: 'failed',
+        status: 'unavailable',
         jobId,
         error: formatGatewayError(error, 'Erro ao consultar o status real da geração de vídeo'),
       };

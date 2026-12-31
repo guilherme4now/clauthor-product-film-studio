@@ -146,7 +146,7 @@ export function AdVideoStudio({
   externalPrompt?: { id: number; text: string };
   externalImageBatch?: { id: number; files: File[] };
   onActivityChange?: (activity: ActivityPayload) => void;
-  onAssistantReply?: (text: string) => void;
+  onAssistantReply?: (text: string, eventId?: string) => void;
   onOpenLibrary?: () => void;
 }) {
   const simpleCommercial = Boolean(brandContext || quickCommercial);
@@ -212,6 +212,19 @@ export function AdVideoStudio({
   const [isEditing, setIsEditing] = useState(false);
   const [generateVoiceover, setGenerateVoiceover] = useState(true);
   const [pollingVideo, setPollingVideo] = useState(false);
+  const pollInFlight = useRef(new Set<string>());
+  const reportedStatus = useRef(new Set<string>());
+  const reportVideoResult = useCallback((project: AdProject) => {
+    const {videoJob:job} = project;
+    if (job.status !== 'completed' && job.status !== 'failed' && job.status !== 'not_configured') return;
+    const key = ['commercial-status',project.id,job.attemptId ?? job.startedAt ?? project.updatedAt,job.status,job.creditsRefunded === true ? 'refunded' : 'unsettled'].join(':');
+    if (reportedStatus.current.has(key)) return;
+    reportedStatus.current.add(key);
+    const message = job.status === 'completed'
+      ? `Vídeo publicitário “${project.briefing.adName}” concluído. Abra o estúdio para assistir e baixar o MP4.`
+      : `Vídeo publicitário “${project.briefing.adName}”: ${commercialVideoError(job.errorMessage || 'A geração foi interrompida. O roteiro permanece salvo.')}`;
+    onAssistantReply?.(message, key);
+  }, [onAssistantReply]);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [videoPlaybackFailed, setVideoPlaybackFailed] = useState(false);
 
@@ -474,6 +487,7 @@ export function AdVideoStudio({
 
       if (!res.ok) {
         setErrorText(res.error);
+        if (res.project) reportVideoResult(res.project);
         onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
         return;
       }
@@ -490,6 +504,8 @@ export function AdVideoStudio({
 
   const pollCurrentVideo = useCallback(
     async (projectId: string) => {
+      if (pollInFlight.current.has(projectId)) return;
+      pollInFlight.current.add(projectId);
       setPollingVideo(true);
       try {
         const res = await runPollVideo({ data: { projectId } });
@@ -502,6 +518,7 @@ export function AdVideoStudio({
           setProjects((prev) => prev.map((p) => (p.id === updated.id ? updated : p)));
           if (activeProjectId.current !== projectId || updated.id !== projectId) return;
           setActiveProject(updated);
+          reportVideoResult(updated);
           if (updated.videoJob.status === 'completed') setVideoPlaybackFailed(!updated.videoJob.videoSignedUrl);
           if (updated.videoJob.status === 'completed') {
             setErrorText('');
@@ -509,15 +526,16 @@ export function AdVideoStudio({
           } else if (updated.videoJob.status === 'failed') {
             setErrorText(updated.videoJob.errorMessage || 'Falha na renderização.');
             onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
-          }
+          } else { setErrorText(''); }
         }
       } catch (err) {
         if (activeProjectId.current === projectId) setErrorText(err instanceof Error ? err.message : 'Falha temporária ao consultar o status do vídeo.');
       } finally {
-        setPollingVideo(false);
+        pollInFlight.current.delete(projectId);
+        setPollingVideo(pollInFlight.current.size > 0);
       }
     },
-    [runPollVideo, onActivityChange],
+    [runPollVideo, onActivityChange, reportVideoResult],
   );
 
   useEffect(() => {
@@ -591,11 +609,13 @@ export function AdVideoStudio({
     setStage('storyboard');
     setHistoryOpen(false);
     setErrorText('');
+    reportVideoResult(project);
   };
   const latestCommercial = simpleCommercial ? [...projects].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
 
   const isRendering =
     activeProject?.videoJob.status === 'processing' || activeProject?.videoJob.status === 'queued';
+  const pendingSettlement = Boolean(activeProject?.videoJob.submissionUnknown || (activeProject?.videoJob.status === 'failed' && activeProject.videoJob.creditsCharged && !activeProject.videoJob.creditsRefunded));
   const completedVideo = activeProject?.videoJob.status === 'completed';
   const hasCompletedVideo = completedVideo && Boolean(activeProject?.videoJob.videoSignedUrl) && !videoPlaybackFailed;
   const completedButUnavailable = completedVideo && !hasCompletedVideo;
@@ -618,7 +638,7 @@ export function AdVideoStudio({
       <header className="vc-topbar">
         <div className="vc-brand">
           <span className={`vc-dot ${busy || isRendering ? 'is-live' : ''}`} aria-hidden="true" />
-          <strong>{simpleCommercial ? 'Vídeo publicitário' : embedded ? 'Estúdio de Vídeo' : 'Time Publicitário'}</strong>
+          <strong>{simpleCommercial ? 'Vídeo publicitário' : embedded ? 'Estúdio de Vídeo' : 'Vídeo publicitário'}</strong>
           {!simpleCommercial && <span className="vc-engine-tag">Cinema IA</span>}
         </div>
 
@@ -1167,7 +1187,8 @@ export function AdVideoStudio({
             </div>
 
             <div className="vc-story-cta-row">
-              {!isRendering && !completedButUnavailable && (
+              {pendingSettlement && !activeProject.videoJob.submissionUnknown && <button type="button" className="vc-pill-btn" disabled={pollingVideo} onClick={() => void pollCurrentVideo(activeProject.id)}>Verificar estorno</button>}
+              {!isRendering && !completedButUnavailable && !pendingSettlement && (
                 <button
                   type="button"
                   className="vc-primary-cta"

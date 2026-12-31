@@ -2,10 +2,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks=vi.hoisted(()=>({
   getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
-  user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),update:vi.fn(),video:vi.fn(),direct:vi.fn(),check:vi.fn(),release:vi.fn(),settle:vi.fn(),
+  user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),userSigned:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),update:vi.fn(),video:vi.fn(),direct:vi.fn(),check:vi.fn(),release:vi.fn(),settle:vi.fn(),
 }));
 vi.mock('@/lib/branding/brand-influencer-identity.server',()=>({loadBrandInfluencerIdentity:mocks.getIdentity,loadBrandInfluencerVersion:mocks.getVersion}));
-vi.mock('@/lib/backend/clients.server',()=>({createUserClient:()=>({storage:{from:()=>({download:mocks.userDownload})}}),createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
+vi.mock('@/lib/backend/clients.server',()=>({createUserClient:()=>({storage:{from:()=>({download:mocks.userDownload,createSignedUrl:mocks.userSigned})}}),createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
 vi.mock('@/lib/backend/handlers/shared/supabase-http.server',()=>({userResponseFor:mocks.user}));
 vi.mock('@/lib/ai/usage-guard.server',()=>({acquireAiQuota:mocks.acquire,releaseAiQuota:mocks.release,settleAiQuota:mocks.settle}));
 vi.mock('@/lib/ai/ai-failover.server',()=>({shouldPreferGoogleAIStudio:vi.fn().mockResolvedValue(false),generateChatWithFailover:vi.fn(),downloadDirectGoogleVeoVideo:vi.fn(),loadBackupAICredentials:vi.fn(),pollDirectGoogleVeoJob:vi.fn(),startDirectGoogleVeoJob:mocks.direct}));
@@ -44,6 +44,7 @@ beforeEach(()=>{
       insert:(payload:unknown)=>{mocks.insert(payload);return query;},single:async()=>({data:{id},error:null}),update:(payload:unknown)=>{updatePayload=payload;mocks.update(payload);return query;}};
     return query;
   });
+  mocks.userSigned.mockResolvedValue({data:null,error:{message:'not found'}});
   mocks.signed.mockResolvedValue({data:null,error:{message:'not found'}});
   mocks.download.mockImplementation(async(path:string)=>path===draft.product_image_path?{data:{arrayBuffer:async()=>new Uint8Array([255,216,255]).buffer,type:'image/jpeg'},error:null}:{data:null,error:{message:'not found'}});
   mocks.rpc.mockImplementation(async(name:string)=>({data:name==='start_video_generation'?id:null,error:null}));
@@ -111,6 +112,15 @@ describe('Read-only image check before generating', () => {
     expect(mocks.signed).toHaveBeenCalledWith(draft.product_image_path,60);
     expect(fetchMock).toHaveBeenCalledWith('https://example.test/signed',expect.objectContaining({redirect:'error'}));
     expect(mocks.rpc).not.toHaveBeenCalled();
+  });
+  it('recovers the same saved photo through a signed URL under the owner policy when service signing fails',async()=>{
+    mocks.download.mockResolvedValue({data:null,error:{message:'denied'}});
+    mocks.userDownload.mockResolvedValue({data:null,error:{message:'denied'}});
+    mocks.userSigned.mockResolvedValue({data:{signedUrl:'https://example.test/owner-signed'},error:null});
+    vi.stubGlobal('fetch',vi.fn().mockResolvedValue(new Response(new Uint8Array([255,216,255]),{status:200})));
+    const r=await videoHandler(request(payload()));expect(await r.json()).toEqual({ready:true});
+    expect(mocks.userSigned).toHaveBeenCalledWith(draft.product_image_path,60);
+    expect(mocks.rpc).not.toHaveBeenCalled();expect(mocks.video).not.toHaveBeenCalled();
   });
   it('returns actionable reference error for incompatible actual bytes before reservation',async()=>{
     mocks.download.mockResolvedValue({data:{arrayBuffer:async()=>new Uint8Array([82,73,70,70,0,0,0,0,87,69,66,80]).buffer,type:'image/jpeg'},error:null});
