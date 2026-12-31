@@ -133,7 +133,7 @@ function getBreadcrumbs(pathname: string, view?: string, tab?: string): { label:
       'brand-launch': 'Brand Launch',
       'site-studio': 'Site no chat',
       'crm-erp': 'CRM & Financeiro',
-      'ad-video': 'Time Publicitário',
+      'ad-video': 'Vídeo publicitário',
       library: 'Biblioteca',
       studio: 'Estúdio de Álbuns',
       creatives: 'Carrossel & Artes IA',

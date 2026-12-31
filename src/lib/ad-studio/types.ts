@@ -534,6 +534,8 @@ export type AdVideoJob = {
   errorMessage?: string | null;
   startedAt?: string | null;
   completedAt?: string | null;
+  attemptId?: string;
+  submissionUnknown?: boolean;
   creditsCharged?: number;
   creditsRefunded?: boolean;
 };

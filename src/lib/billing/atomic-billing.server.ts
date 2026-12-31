@@ -15,7 +15,7 @@ export async function applyBillingDelta(input: BillingDelta) {
     }
   }
   const tokens = input.tokens ?? 0, credits = input.credits ?? 0;
-  if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(credits) || (credits < 0 && !['admin_video_credits_adjusted','album_video_credit_debit'].includes(input.event))) throw new Error('Invalid billing delta');
+  if (!Number.isSafeInteger(tokens) || tokens < 0 || !Number.isSafeInteger(credits) || (credits < 0 && !['admin_video_credits_adjusted','album_video_credit_debit','ad_video_credit_debit'].includes(input.event))) throw new Error('Invalid billing delta');
   const { data, error } = await createServiceClient().rpc('billing_apply_delta', {
     p_user: input.userId, p_actor: input.actorId ?? input.userId, p_event: input.event, p_detail: input.detail,
     p_tokens: tokens, p_credits: credits, ...(input.plan ? {p_plan:input.plan}:{}),

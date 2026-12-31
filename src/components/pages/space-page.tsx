@@ -801,6 +801,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
 
+  const replyCommercial = useCallback((text: string, eventId?: string) => {
+    localChatEdited.current = true;
+    setConversationMessages(current => eventId && current.some(message => message.id === eventId)
+      ? current : appendConversationMessage(current, 'assistant', text, eventId));
+  }, []);
+
   const replySiteEdit = useCallback((id: number, message: string) => {
     setSiteEditRequest(current => current?.id === id ? null : current);
     addConversationMessage('assistant', message);
@@ -2479,7 +2485,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           externalPrompt={adVideoPrompt}
                           externalImageBatch={adVideoImageBatch}
                           onActivityChange={setAdVideoActivity}
-                          onAssistantReply={(reply) => addConversationMessage('assistant', reply)}
+                          onAssistantReply={replyCommercial}
                           onOpenLibrary={() => setView('library')}
                         />
                       </Suspense>
@@ -2580,7 +2586,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <section className="mx-auto w-full max-w-5xl space-y-3 px-4 py-3" aria-label="Vídeo publicitário no chat">
                       <BrandVideoExample kind="commercial" />
                       {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
-                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
+                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={replyCommercial} />
                       </Suspense> : <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => setQuickAuthOpen(true)}>Entrar para criar meu vídeo</button>}
                     </section>
                   )}
