@@ -210,7 +210,7 @@
 .infl-clean-video-stage .infl-pure-video { object-fit: contain; }
 .infl-clean-video-step > section { width: 100%; max-width: 660px; }
 @container (min-width: 670px) {
-  .infl-express-v2 .infl-setup-presenter .infl-avatar-grid { grid-template-columns: repeat(2,minmax(0,1fr)); }
+  .infl-express-v2 .infl-setup-presenter .infl-avatar-grid { grid-template-columns: repeat(4,minmax(0,1fr)); }
   .infl-express-v2 .infl-setup-product .infl-product-grid { grid-template-columns: minmax(0,1fr); }
   .infl-express-v2 .infl-setup-presenter .infl-avatar-portrait { aspect-ratio: 1; }
 }
@@ -218,3 +218,17 @@
   .infl-wait-actions, .infl-clean-video-controls .infl-actions { width: 100%; flex-direction: column; align-items: stretch; }
   .infl-wait-actions button, .infl-clean-video-controls .infl-actions a, .infl-clean-video-controls .infl-actions button { justify-content: center; width: 100%; }
 }
+
+/* The catalog portrait is a real image element, not a CSS background.
+   Clip the existing four-direction reference grid without changing the assets. */
+.infl-express-v2 .infl-avatar-portrait { background-image:none; overflow:hidden; }
+.infl-express-v2 .infl-avatar-portrait .infl-avatar-image { position:absolute; display:block; width:200%; height:200%; max-width:none; inset:0 auto auto 0; object-fit:fill; }
+.infl-express-v2 .infl-avatar-portrait[data-avatar="sofia-luxury"] .infl-avatar-image { left:-100%; }
+.infl-express-v2 .infl-avatar-portrait[data-avatar="lucas-tech"] .infl-avatar-image { top:-100%; }
+.infl-express-v2 .infl-avatar-portrait[data-avatar="maya-beauty"] .infl-avatar-image { top:-100%; left:-100%; }
+.infl-express-v2 .infl-avatar-check { z-index:1; }
+.infl-autosave { min-height:20px; font-size:12px; color:var(--text-2); }
+
+@media (min-width: 1024px) { .infl-guided-studio.infl-express-v2 .infl-setup-presenter .infl-avatar-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
+.infl-stage-review .infl-choice { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:44px; }
+.infl-stage-review .infl-choice > span { display:block; line-height:1.35; color:var(--text-2); }

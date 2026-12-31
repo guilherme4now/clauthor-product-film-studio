@@ -32,4 +32,15 @@ describe('Persistent brand solutions navigation', () => {
     expect(screen.getByRole('status')).toHaveTextContent(/pausado após a arte atual/);
     expect(screen.getByRole('button',{name:/Mockups/})).toBeEnabled();
   });
+  it('keeps advanced editors available without adding duplicate primary tools',()=>{
+    const overview=vi.fn(),editor=vi.fn();
+    render(<BrandToolNavigation {...props} onOverview={overview} onVisualEditor={editor}/>);
+    const primary=within(screen.getByRole('group',{name:'Ferramentas da marca'}));
+    expect(primary.getAllByRole('button')).toHaveLength(6);
+    fireEvent.click(screen.getByText('Mais soluções e configurações'));
+    fireEvent.click(screen.getByRole('button',{name:'Estúdio completo'}));
+    fireEvent.click(screen.getByRole('button',{name:'Editor visual'}));
+    expect(overview).toHaveBeenCalledOnce();expect(editor).toHaveBeenCalledOnce();
+  });
+
 });

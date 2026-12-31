@@ -4,6 +4,7 @@ import '@/styles/workspace.css';
 import '@/styles/influencer-studio.css';
 import '@/styles/video-creation-studio.css';
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { createInfluencerDraftSaveQueue } from '@/lib/influencer-draft-save-queue';
 import { useServerFn } from '@tanstack/react-start';
 import { loadBrandInfluencerIdentityFn, saveBrandInfluencerIdentityFn } from '@/lib/branding/brand-influencer-identity.functions';
 import { applyOfficialInfluencer, brandInfluencerProfileSchema, matchesOfficialInfluencer, newBrandInfluencerCampaign, prefillNewCampaignProduct, validateOfficialInfluencer, type BrandInfluencerIdentity } from '@/lib/branding/brand-influencer-identity';
@@ -209,6 +210,67 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   const [productPreviewStatus, setProductPreviewStatus] = useState<ImagePreviewStatus>('empty');
   const [facePreviewStatus, setFacePreviewStatus] = useState<ImagePreviewStatus>('empty');
   const [videoDirection, setVideoDirection] = useState('');
+  const saveOwner = useRef<string | null>(null);
+  const saveQueue = useRef(createInfluencerDraftSaveQueue(saveDraft));
+  const initialSaveBaseline = useRef(true);
+  const autosaveTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const mounted = useRef(true);
+  const [saveStatus, setSaveStatus] = useState<'idle'|'saving'|'saved'|'error'>('idle');
+  const snapshotFor = (value: InfluencerDraft): InfluencerDraft => brandContext ? value : ({
+    ...value, product: { ...value.product, ugcSetup: {
+      mode, expressStep, avatarId: selectedAvatarId, useOwnFace, avatarEdits,
+      styleId: selectedStyleId, videoDirection,
+    } },
+  });
+  const snapshot = snapshotFor(draft);
+  const latestSnapshot = useRef(snapshot);
+  latestSnapshot.current = snapshot;
+  const signature = saveQueue.current.signature(snapshot);
+  const clearAutosave = () => { if (autosaveTimer.current) clearTimeout(autosaveTimer.current); autosaveTimer.current = null; };
+  const flushAutosave = async () => {
+    clearAutosave();
+    const queue = saveQueue.current, next = latestSnapshot.current;
+    if (initialSaveBaseline.current || queue.lastSaved === queue.signature(next)) return true;
+    if (mounted.current) setSaveStatus('saving');
+    try {
+      const saved = await queue.enqueue(next);
+      if (mounted.current && saveQueue.current === queue) {
+        setDraft(current => current.id ? current : {...current,id:saved.id});
+        if (brandContext) setBrandDrafts(previous => [saved,...previous.filter(item=>item.id!==saved.id)].slice(0,20));
+        setSaveStatus(queue.signature(latestSnapshot.current)===queue.lastSaved?'saved':'idle');
+      }
+      return true;
+    } catch {
+      if (mounted.current && saveQueue.current === queue) setSaveStatus('error');
+      return false;
+    }
+  };
+  const resetSaveScope = (id: string | null) => {
+    clearAutosave();
+    const owner=saveOwner.current;
+    saveQueue.current = createInfluencerDraftSaveQueue(value=>owner ? saveDraft(value,owner) : Promise.reject(new Error('Entre para salvar o rascunho.')),id);
+    initialSaveBaseline.current = true;
+    setSaveStatus('idle');
+  };
+  useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; void flushAutosave(); };
+    // The refs retain the latest draft and write queue, also when the window closes.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  useEffect(() => {
+    if (phase !== 'editing' || busy) return;
+    if (initialSaveBaseline.current) {
+      initialSaveBaseline.current = false;
+      saveQueue.current.baseline(latestSnapshot.current);
+      return;
+    }
+    if (busy || saveQueue.current.lastSaved === signature) return;
+    clearAutosave();
+    autosaveTimer.current = setTimeout(() => { void flushAutosave(); }, 650);
+    return clearAutosave;
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [phase, signature,busy]);
   const expressAction = useRef(false);
   const [activity, setActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
   const bodyRef = useRef<HTMLDivElement | null>(null);
@@ -240,6 +302,9 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setErrors([]);
     setMessage('');
     try {
+      const {data:sessionData,error:sessionError}=await supabase.auth.getSession();
+      if (sessionError || !sessionData.session?.user.id) throw new Error('Entre na sua conta para abrir o rascunho.');
+      saveOwner.current=sessionData.session.user.id;
       const [existing, official] = await Promise.all([
         loadLatestDraft(brandContext?.projectId),
         brandContext ? loadIdentity({ data: { projectId: brandContext.projectId } }) : Promise.resolve(null),
@@ -250,6 +315,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         try { latestDraft = prefillNewCampaignProduct(latestDraft, await loadBrandMedia({ data: { projectId: brandContext.projectId } })); }
         catch { /* optional asset: manual upload and explicit retry remain available */ }
       }
+      resetSaveScope(latestDraft.id);
       setDraft(latestDraft);
       if (!brandContext && existing) {
         setMode(existing.currentStep === 2 || (existing.currentStep === 3 && !existing.product.expressBrief) ? 'custom' : 'express');
@@ -259,7 +325,17 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
         if (existing.influencer.name) setAvatarEdits({ [preset.id]: existing.influencer });
         const savedStyle = COMMERCIAL_STYLES.find(style => style.style === existing.product.expressBrief?.style);
         if (savedStyle) setSelectedStyleId(savedStyle.id);
-        if (existing.product.expressBrief?.description.startsWith(`Apresente ${existing.product.name}. `)) {
+        const setup = existing.product.ugcSetup;
+        if (setup) {
+          setMode(setup.mode === 'custom' ? 'custom' : 'express');
+          setExpressStep(setup.expressStep === 2 ? 2 : 1);
+          if (AVATAR_PRESETS.some(a=>a.id===setup.avatarId)) setSelectedAvatarId(setup.avatarId);
+          if (COMMERCIAL_STYLES.some(a=>a.id===setup.styleId)) setSelectedStyleId(setup.styleId);
+          setUseOwnFace(Boolean(setup.useOwnFace));
+          setAvatarEdits(setup.avatarEdits ?? {});
+          setVideoDirection(setup.videoDirection ?? '');
+        }
+        if (!setup && existing.product.expressBrief?.description.startsWith(`Apresente ${existing.product.name}. `)) {
           setVideoDirection(existing.product.expressBrief.description.slice(`Apresente ${existing.product.name}. `.length));
         }
       }
@@ -289,8 +365,8 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
   }, []);
 
   useEffect(() => {
-    if (phase === 'editing') onStepChange?.(step);
-  }, [phase, step, onStepChange]);
+    if (phase === 'editing') onStepChange?.(step===3?3:mode==='express'?expressStep:step);
+  }, [phase, step, mode, expressStep, onStepChange]);
 
   useEffect(() => {
     if (!isWorkspace) return;
@@ -324,8 +400,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setBusy(true);
     setMessage('');
     try {
-      const saved = await saveDraft(next);
+      clearAutosave();
+      const queue=saveQueue.current;
+      const saved = await queue.enqueue(snapshotFor(next));
+      if (saveQueue.current !== queue) return null;
       setDraft(saved);
+      setSaveStatus('saved');
       if (brandContext) setBrandDrafts(previous => [saved, ...previous.filter(item=>item.id!==saved.id)].slice(0,20));
       return saved;
     } catch (err) {
@@ -368,10 +448,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     if (step < 3 && !window.confirm('Iniciar outro rascunho? O rascunho anterior não será apagado, mas as alterações ainda não salvas serão descartadas.')) return;
     identityAction.current = true;
     try {
+      if (!await flushAutosave()) { setMessage('Não foi possível salvar a campanha atual. Tente novamente.'); return; }
       let next = newBrandInfluencerCampaign(brandContext, officialIdentity);
       setBusy(true);
       try { next = prefillNewCampaignProduct(next, await loadBrandMedia({ data: { projectId: brandContext.projectId } })); }
       catch { /* allow a new draft without a photo if the shared asset is unavailable */ }
+      resetSaveScope(null);
       const saved = await persist(next);
       if (saved) { setErrors([]); setPrefillBrief(null); setMessage('Nova campanha · identidade oficial preservada.'); }
     } finally { identityAction.current = false; setBusy(false); }
@@ -444,7 +526,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
       style: stylePreset.style,
     };
     expressAction.current = true;
-    setPrefillBrief(brief);
+    setPrefillBrief(draft.product.reviewBrief ?? brief);
     try {
       const saved = await persist({
         ...draft, currentStep: 3,
@@ -469,7 +551,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     setBusy(true);
     setMessage('');
     try {
-      await deleteDraft(draft);
+      clearAutosave();
+      const queue = saveQueue.current;
+      await queue.drain();
+      await deleteDraft({...draft,id:queue.id ?? draft.id});
+      resetSaveScope(null);
       setDraft(emptyDraft(brandContext));
       setExpressStep(1);
       setPrefillBrief(null); setVideoDirection(''); setAvatarEdits({}); setUseOwnFace(false);
@@ -506,8 +592,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     </div>
   );
 
-  const startNewVideo = () => {
+  const startNewVideo = async () => {
             if (!window.confirm('Criar outro vídeo? O projeto salvo anterior será preservado.')) return;
+            if (!await flushAutosave()) { setMessage('Não foi possível salvar a campanha atual. Tente novamente.'); return; }
+            resetSaveScope(null);
             setDraft(emptyDraft()); setMode('express'); setExpressStep(1); setSelectedAvatarId(AVATAR_PRESETS[0].id);
             setUseOwnFace(false); setAvatarEdits({}); setEditingAvatar(false); setSelectedStyleId(COMMERCIAL_STYLES[0].id);
             setVideoDirection(''); setPrefillBrief(null); setErrors([]); setMessage('');
@@ -533,7 +621,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
     }
 
     return (
-      <div ref={bodyRef} className={step === 3 ? "infl-stage-review" : "infl-stage-setup"}>
+      <div ref={bodyRef} aria-busy={busy} inert={busy || undefined} className={step === 3 ? "infl-stage-review" : "infl-stage-setup"}>
         {brandContext && (
           <div className="infl-saved-box">
             <div className="infl-saved-head">
@@ -546,10 +634,12 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             {brandDrafts.length > 1 && (
               <label className="time-exec-label">
                 <span>Campanhas da marca</span>
-                <select value={draft.id ?? ''} disabled={busy} onChange={event => {
+                <select value={draft.id ?? ''} disabled={busy} onChange={async event => {
                   const selected = brandDrafts.find(item=>item.id===event.target.value);
                   if (!selected || selected.id===draft.id) return;
                   if (step < 3 && !window.confirm('Abrir outro rascunho? Alterações ainda não salvas serão descartadas.')) return;
+                  if (!await flushAutosave()) { setMessage('Não foi possível salvar a campanha atual. Tente novamente.'); return; }
+                  resetSaveScope(selected.id);
                   setDraft(selected); setPrefillBrief(null); setErrors([]); setMessage('');
                 }}>
                   {!draft.id && <option value="">Rascunho novo</option>}
@@ -588,6 +678,9 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
         {mode === 'custom' && step < 3 && renderStepper()}
         {renderErrors()}
+        <div className="infl-autosave" role="status">
+          {saveStatus==='saving'?'Salvando rascunho…':saveStatus==='saved'?'Rascunho salvo':saveStatus==='error'?<>Não foi possível salvar. <button type="button" className="infl-link-btn" onClick={()=>void flushAutosave()}>Tentar novamente</button></>:'Salvamento automático'}
+        </div>
         {brandContext && step === 1 && <div className="flex flex-wrap items-center gap-2">
           {draft.productImagePath && isSharedBrandProductPath(draft.productImagePath) && <span className="flex items-center gap-1.5 text-xs text-white/75"><CheckCircle2 size={15} className="text-emerald-400" /> Foto da marca vinculada</span>}
           <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : draft.productImagePath && isSharedBrandProductPath(draft.productImagePath) ? 'Atualizar foto da marca' : 'Usar foto do produto da minha marca'}</button>
@@ -606,7 +699,10 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             onActivityChange={handleActivityChange}
             onCreditsChange={onCreditsChange}
             prefillBrief={prefillBrief}
-            savedBrief={draft.product.expressBrief ?? null}
+            savedBrief={draft.product.reviewBrief ?? draft.product.expressBrief ?? null}
+            pendingReview={Boolean(draft.product.reviewBrief)}
+            onBriefChange={brief=>setDraft(current=>({...current,product:{...current.product,reviewBrief:brief}}))}
+            onSaveReview={flushAutosave}
             productRepairOnly={Boolean(brandContext)}
             onReplaceReference={async (kind, path) => {
               if (kind === 'reference' && (brandContext || !draft.influencer.realPersonAuthorized)) return false;
@@ -703,6 +799,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                         onClick={() => setSelectedAvatarId(avatar.id)}
                       >
                         <div className="infl-avatar-portrait" data-avatar={avatar.id} aria-hidden="true">
+                          <img src="/images/influencer/avatar-directions.webp" alt="" draggable={false} decoding="async" className="infl-avatar-image"/>
                           {active && <span className="infl-avatar-check"><Check size={14} /></span>}
                         </div>
                         <div className="infl-avatar-caption">

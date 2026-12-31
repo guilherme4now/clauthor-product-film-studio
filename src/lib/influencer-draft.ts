@@ -1,6 +1,6 @@
 import { isSharedBrandProductPath } from '@/lib/branding/brand-project-media';
 import type { CampaignBrief } from '@/lib/influencer-campaign';
-import type { Json } from '@/integrations/supabase/types';
+import type { Database, Json } from '@/integrations/supabase/types';
 import { supabase } from '@/lib/supabase';
 import { isOfficialInfluencerReference } from '@/lib/branding/brand-influencer-identity';
 
@@ -21,6 +21,17 @@ export interface ProductAnswers {
   confirmed: boolean;
   /** Saved initial direction for a quick campaign; no generation occurs on load. */
   expressBrief?: CampaignBrief;
+  /** Unsaved-to-generation review choices, stored in the same owner-scoped draft. */
+  reviewBrief?: CampaignBrief;
+  ugcSetup?: {
+    mode: 'express' | 'custom';
+    expressStep: 1 | 2;
+    avatarId: string;
+    useOwnFace: boolean;
+    avatarEdits: Record<string, Partial<InfluencerAnswers>>;
+    styleId: string;
+    videoDirection: string;
+  };
 }
 
 export interface InfluencerAnswers {
@@ -181,7 +192,8 @@ export async function listBrandInfluencerDrafts(projectId: string): Promise<Infl
   return (data ?? []).map(row=>rowToDraft(row as DraftRow));
 }
 
-export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft> {
+export async function saveDraft(draft: InfluencerDraft, expectedOwner?: string): Promise<InfluencerDraft> {
+  if (expectedOwner && await currentUserId() !== expectedOwner) throw new Error('A conta mudou. Entre novamente para salvar este rascunho.');
   const payload = {
     current_step: draft.currentStep,
     product: { ...draft.product, ...(draft.brandProjectId ? { brandProjectId: draft.brandProjectId } : {}) } as unknown as NonNullable<Json>,
@@ -192,15 +204,17 @@ export async function saveDraft(draft: InfluencerDraft): Promise<InfluencerDraft
   };
 
   if (draft.id) {
-    const query = supabase.from('influencer_drafts').update(payload).eq('id', draft.id);
+    let query = supabase.from('influencer_drafts').update(payload).eq('id', draft.id);
+    if (expectedOwner) query = query.eq('user_id',expectedOwner);
     const { data, error } = await (draft.brandProjectId ? query.eq('product->>brandProjectId', draft.brandProjectId) : query.is('product->>brandProjectId', null)).select('id').maybeSingle();
     if (error || !data) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');
     return draft;
   }
 
+  const insertPayload: Database['public']['Tables']['influencer_drafts']['Insert'] = {...payload,...(expectedOwner ? {user_id:expectedOwner} : {})};
   const { data, error } = await supabase
     .from('influencer_drafts')
-    .insert(payload)
+    .insert(insertPayload)
     .select('id')
     .single();
   if (error || !data) throw new Error('Não foi possível salvar o rascunho. Tente novamente.');

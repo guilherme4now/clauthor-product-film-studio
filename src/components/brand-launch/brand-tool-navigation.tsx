@@ -25,10 +25,12 @@ type Props = {
   siteStatus?: 'draft' | 'published';
   campaignActivity?: 'idle' | 'single' | 'batch';
   onSelect: (tool: BrandStudioCategory) => void;
+  onOverview?: () => void;
+  onVisualEditor?: () => void;
   onAdvanced: (tab: 'dna' | 'references' | 'identity' | 'social15' | 'history' | 'connectors') => void;
 };
 
-export function BrandToolNavigation({ active, influencerEnabled, officialLogo, identitySaved, mockupCount, siteStatus, campaignActivity, onSelect, onAdvanced }: Props) {
+export function BrandToolNavigation({ active, influencerEnabled, officialLogo, identitySaved, mockupCount, siteStatus, campaignActivity, onSelect, onAdvanced, onOverview, onVisualEditor }: Props) {
   // Only show states backed by persisted assets. A missing count means unknown,
   // not an incomplete or failed deliverable (e.g. video and campaign).
   const status: Partial<Record<BrandStudioCategory, string>> = {
@@ -56,6 +58,8 @@ export function BrandToolNavigation({ active, influencerEnabled, officialLogo, i
         <ChevronDown size={14} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
       </summary>
       <div className="grid grid-cols-2 gap-1.5 pb-2 sm:grid-cols-3">
+        {onOverview && <button type="button" onClick={onOverview} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Estúdio completo</button>}
+        {onVisualEditor && <button type="button" onClick={onVisualEditor} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Editor visual</button>}
         {SECONDARY.map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium ${active === id ? 'border-red-400/70 bg-red-950 text-white' : 'border-white/15 text-white/90 hover:bg-white/10'}`}><Icon size={14} aria-hidden="true" />{label}</button>)}
         {([['dna','DNA da marca'],['references','Referências'],['identity','Editor de logo'],['social15','Revisar 15 artes'],['history','Histórico e custos'],['connectors','Conectores']] as const).map(([id,label]) =>
           <button key={id} type="button" onClick={() => onAdvanced(id)} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">{label}</button>

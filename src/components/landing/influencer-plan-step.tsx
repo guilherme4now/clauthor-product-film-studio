@@ -35,6 +35,9 @@ interface Props {
   onCreditsChange?: (credits: number) => void;
   prefillBrief?: CampaignBrief | null;
   savedBrief?: CampaignBrief | null;
+  pendingReview?: boolean;
+  onBriefChange?: (brief: CampaignBrief) => void;
+  onSaveReview?: () => Promise<boolean>;
   productRepairOnly?: boolean;
   onReplaceReference?: (kind: 'product' | 'reference', path: string) => Promise<boolean>;
   onRepairSetup?: (brief: CampaignBrief) => void;
@@ -67,6 +70,7 @@ export function InfluencerPlanStep({
   onCreditsChange,
   prefillBrief = null,
   savedBrief = null,
+  pendingReview = false, onBriefChange, onSaveReview,
   onReplaceReference, onRepairSetup, productRepairOnly = false,
 }: Props) {
   const [view, setView] = useState<View>('loading');
@@ -141,10 +145,12 @@ export function InfluencerPlanStep({
           const generations = await loadVideoGenerations(latest.id);
           const hasVideoToWatch = generations.some((generation) => generation.status === 'completed' || generation.status === 'processing' || generation.status === 'queued');
           if (!active) return;
-          setView(hasVideoToWatch ? 'generate' : 'result');
+          if (!hasVideoToWatch && pendingReview && savedBrief && JSON.stringify(latest.brief)!==JSON.stringify(savedBrief)) {
+            showForm(savedBrief);
+          } else setView(hasVideoToWatch ? 'generate' : 'result');
         } else {
           setMessage(latest?.status === 'failed' ? latest.errorMessage ?? '' : '');
-          showForm(latest?.brief ?? savedBrief);
+          showForm((pendingReview ? savedBrief : null) ?? latest?.brief ?? savedBrief);
         }
       })
       .catch((err) => {
@@ -180,8 +186,12 @@ export function InfluencerPlanStep({
     return () => { active = false; };
   }, [view, campaign?.id]);
 
+  const changeBrief = (next: CampaignBrief) => {
+    setBrief(next);
+    onBriefChange?.(next);
+  };
   const update = <K extends keyof CampaignBrief>(key: K, value: CampaignBrief[K]) =>
-    setBrief((current) => ({ ...current, [key]: value }));
+    changeBrief({ ...brief, [key]: value });
 
   const handleSubmit = async () => {
     if (planAction.current) return;
@@ -190,6 +200,11 @@ export function InfluencerPlanStep({
     if (problems.length > 0) return;
 
     planAction.current = true;
+    if (onSaveReview && !await onSaveReview()) {
+      setMessage('Não foi possível salvar a revisão. Tente novamente antes de gerar o roteiro.');
+      planAction.current = false;
+      return;
+    }
     setView('working');
     setMessage('');
     try {
@@ -325,7 +340,7 @@ export function InfluencerPlanStep({
             key={preset.label}
             type="button"
             className="infl-preset-chip"
-            onClick={() => setBrief((current) => ({ ...current, description: preset.text, style: preset.style }))}
+            onClick={() => changeBrief({ ...brief, description: preset.text, style: preset.style })}
           >
             <Sparkles size={11} /> {preset.label}
           </button>

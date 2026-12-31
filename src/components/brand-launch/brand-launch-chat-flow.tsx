@@ -2200,41 +2200,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                           </span>
                         );
                       })()}
-                      {!officialLogo && data.visualIdentity?.aiLogoEngine && (
-                        <span className="rounded-full bg-emerald-500/12 px-2.5 py-0.5 text-[10px] font-medium text-emerald-200 ring-1 ring-emerald-400/25">
-                          {data.visualIdentity.aiLogoEngine}
-                        </span>
-                      )}
                     </div>
                     <div className="flex flex-wrap items-center gap-1.5">
-                      {(officialLogoUrl || data.visualIdentity) && (
-                        <button
-                          type="button"
-                          onClick={() =>
-                            setCanvasTarget({
-                              projectId: data.run.projectId,
-                              title: `Logo ${data.brandDna?.name || approved.name}`,
-                              brandName: data.brandDna?.name || approved.name,
-                              brandSlogan: data.brandDna?.slogan,
-                              brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
-                              brandLogoUrl: officialLogoUrl || data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl || data.visualIdentity?.aiLogoShowcaseUrl || (data.visualIdentity ? svgUri(data.visualIdentity.logos.primary.svg) : undefined),
-                              initialBackgroundColor: data.brandDna?.colorPalette[0]?.hex || '#111114',
-                              aspectRatio: '1:1',
-                            })
-                          }
-                          className="inline-flex min-h-11 items-center gap-1 rounded-lg border border-white/20 px-3 text-xs font-semibold text-white hover:bg-white/10"
-                        >
-                          <Sparkles size={11} /> Editor Visual
-                        </button>
-                      )}
                       {data.project && <button type="button" aria-expanded={mediaPanelOpen} onClick={() => { setMediaFocus(undefined); setMediaPanelOpen(open => !open); }} className="inline-flex min-h-11 items-center rounded-lg border border-white/25 px-3 text-xs font-semibold text-white hover:bg-white/10" >Minha marca{mediaCount !== undefined && <span className="ml-1.5 text-white/60">· {mediaCount}/3 arquivos</span>}</button>}
-                      <button
-                        type="button"
-                        onClick={() => openWorkspace('overview', 'list')}
-                        className="inline-flex min-h-11 items-center gap-1 rounded-lg px-3 text-xs font-medium text-white/75 hover:bg-white/[0.08] hover:text-white"
-                      >
-                        Estúdio Completo
-                      </button>
                     </div>
                   </div>
 
@@ -2248,6 +2216,17 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     campaignActivity={campaignActivity}
                     onSelect={selectStudioCategory}
                     onAdvanced={tab => openWorkspace(tab, 'list')}
+                    onOverview={() => openWorkspace('overview', 'list')}
+                    onVisualEditor={(officialLogoUrl || data.visualIdentity) ? () => setCanvasTarget({
+                              projectId: data.run.projectId,
+                              title: `Logo ${data.brandDna?.name || approved.name}`,
+                              brandName: data.brandDna?.name || approved.name,
+                              brandSlogan: data.brandDna?.slogan,
+                              brandPalette: (data.brandDna?.colorPalette ?? []).map((c) => c.hex),
+                              brandLogoUrl: officialLogoUrl || data.visualIdentity?.logoProposals?.find(logo => logo.id === data.visualIdentity?.activeLogoProposalId)?.imageUrl || data.visualIdentity?.aiLogoShowcaseUrl || (data.visualIdentity ? svgUri(data.visualIdentity.logos.primary.svg) : undefined),
+                              initialBackgroundColor: data.brandDna?.colorPalette[0]?.hex || '#111114',
+                              aspectRatio: '1:1',
+                            }) : undefined}
                   />
                 </div>
 

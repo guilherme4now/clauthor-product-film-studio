@@ -231,7 +231,47 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
     fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
     expect(await screen.findByDisplayValue('Apresente Perfume. Mostre o perfume à luz do sol.')).toBeInTheDocument();
-    expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining({currentStep:3,product:expect.objectContaining({expressBrief:expect.objectContaining({description:'Apresente Perfume. Mostre o perfume à luz do sol.'})})}));
+    expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining({currentStep:3,product:expect.objectContaining({expressBrief:expect.objectContaining({description:'Apresente Perfume. Mostre o perfume à luz do sol.'})})}),'user-a');
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+  it('autosaves changed review choices to the same draft and restores them without generation', async () => {
+    const existing={...existingProductDraft(),currentStep:3,product:{...existingProductDraft().product,expressBrief:brief}};
+    mocks.loadDraft.mockResolvedValue(existing);
+    const {unmount}=render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded/>);
+    fireEvent.change(await screen.findByLabelText('Direção do vídeo'),{target:{value:'Apresente o produto com uma luz azul suave.'}});
+    fireEvent.change(screen.getByLabelText(/Estilo da campanha/),{target:{value:'Editorial cinematográfico'}});
+    await waitFor(()=>expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining({
+      id:'draft-a',product:expect.objectContaining({reviewBrief:expect.objectContaining({description:'Apresente o produto com uma luz azul suave.',style:'Editorial cinematográfico'})})
+    }),'user-a'),{timeout:2000});
+    const saved=mocks.saveDraft.mock.calls.at(-1)![0];
+    unmount();
+    mocks.loadDraft.mockResolvedValue(saved);
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded/>);
+    expect(await screen.findByDisplayValue('Apresente o produto com uma luz azul suave.')).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Editorial cinematográfico')).toBeInTheDocument();
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+  it('automatically remembers the presenter and direction before the user advances', async () => {
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    const {unmount}=render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded/>);
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
+    fireEvent.click(screen.getByRole('radio',{name:/Sofia/}));
+    fireEvent.click(screen.getByRole('radio',{name:/Comercial premium/}));
+    fireEvent.click(screen.getByText('Direção personalizada'));
+    fireEvent.change(screen.getByLabelText(/Como deve ser o vídeo/),{target:{value:'Direção salva antes da revisão.'}});
+    await waitFor(()=>expect(mocks.saveDraft).toHaveBeenCalledWith(expect.objectContaining({
+      id:'draft-a',currentStep:1,product:expect.objectContaining({ugcSetup:expect.objectContaining({expressStep:2,avatarId:'sofia-luxury',videoDirection:'Direção salva antes da revisão.'})})
+    }),'user-a'),{timeout:2000});
+    const saved=mocks.saveDraft.mock.calls.at(-1)![0];
+    unmount();
+    mocks.loadDraft.mockResolvedValue(saved);
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded/>);
+    expect(await screen.findByRole('radio',{name:/Sofia/,checked:true})).toBeInTheDocument();
+    expect(screen.getByRole('radio',{name:/Comercial premium/,checked:true})).toBeInTheDocument();
+    expect(screen.getByDisplayValue('Direção salva antes da revisão.')).toBeInTheDocument();
     expect(mocks.requestPlan).not.toHaveBeenCalled();
   });
 

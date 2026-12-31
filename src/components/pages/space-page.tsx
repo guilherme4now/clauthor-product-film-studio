@@ -820,18 +820,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     } else if (influencerActivity.video?.state === 'generating') {
       key = 'video-generating';
       msg = 'Gerando o vídeo limpo da sua apresentadora segurando o produto real… O player aparecerá aqui automaticamente assim que finalizar.';
-    } else if (influencerStep === 2) {
-      key = 'step-2';
-      msg = 'Passo 2 de 3 · Ajuste a apresentadora se desejar e clique em avançar para revisar o roteiro.';
-    } else if (influencerStep === 3) {
-      key = 'step-3';
-      msg = 'Passo 3 de 3 · Revise o roteiro curto e aprove para iniciar a gravação do vídeo limpo (sem textos nem ícones na tela).';
     }
     if (key && key !== lastInfluencerMilestoneRef.current) {
       lastInfluencerMilestoneRef.current = key;
       addConversationMessage('assistant', msg);
     }
-  }, [view, influencerStep, influencerActivity.video?.state, addConversationMessage]);
+  }, [view, influencerActivity.video?.state, addConversationMessage]);
 
   const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
@@ -2593,7 +2587,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   )}
                   {view === 'influencer' && influencerTeam && (
                     <>
-                      {influencerStep < 3 && <div className="mx-auto w-full max-w-[880px] px-4 pt-3">
+                      {influencerStep < 2 && <div className="mx-auto w-full max-w-[880px] px-4 pt-3">
                         <BrandVideoExample kind="influencer" />
                       </div>}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando UGC…</p></div>}>
@@ -3859,7 +3853,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
           tokenPercent,
           credits: profile.credits,
         });
-        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account') {
+        if (auth.state !== 'authenticated' || softCreditAlertDismissed || userCreditAlert.level === 'ok' || view === 'account' || (creationWindowActive && !creationWindowMinimized)) {
           return null;
         }
         return (
