@@ -86,24 +86,31 @@ export function InfluencerPlanStep({
   const [creditLoadError, setCreditLoadError] = useState('');
   const [autoStartVideo, setAutoStartVideo] = useState(false);
   const [reference, setReference] = useState<{state:'checking'|'ready'|'failed'; problem?: ReferenceProblem; message?:string}>({state:'checking'});
-  const [referenceRevision, setReferenceRevision] = useState(0);
+  const [referenceRetrying, setReferenceRetrying] = useState(false);
+  const [referenceRetryFailed, setReferenceRetryFailed] = useState(false);
   const referenceRequest = useRef(0);
   const videoDuration = campaign?.brief?.durationSeconds ?? brief.durationSeconds;
-  const verifyReference = useCallback(async () => {
+  const verifyReference = useCallback(async (retrySaved = false) => {
     if (!campaign?.id || demoMode) return;
     const request = ++referenceRequest.current;
-    setReference({state:'checking'});
+    setReferenceRetryFailed(false);
+    if (retrySaved) setReferenceRetrying(true);
+    else setReference({state:'checking'});
     try {
       const result = await validateInfluencerVideoReference(campaign.id, videoDuration);
       if (request !== referenceRequest.current) return;
-      setReference(result.ready ? {state:'ready'} : {state:'failed',problem:result.problem,message:result.message});
-    } catch { if (request === referenceRequest.current) setReference({state:'failed',message:'Não foi possível verificar as fotos. Tente novamente.'}); }
+      if (result.ready || result.problem || !retrySaved) setReference(result.ready ? {state:'ready'} : {state:'failed',problem:result.problem,message:result.message});
+      if (retrySaved && !result.ready) setReferenceRetryFailed(true);
+    } catch { if (request === referenceRequest.current) {
+      if (retrySaved) setReferenceRetryFailed(true);
+      else setReference({state:'failed',message:'Não foi possível verificar as fotos. Tente novamente.'});
+    } } finally { if (request === referenceRequest.current) setReferenceRetrying(false); }
   }, [campaign?.id, videoDuration, demoMode]);
   useEffect(() => {
     if (view !== 'result') return;
     void verifyReference();
     return () => { referenceRequest.current++; };
-  }, [view, verifyReference, referenceRevision]);
+  }, [view, verifyReference]);
 
   const stepRef = useRef<HTMLDivElement | null>(null);
   const planAction = useRef(false);
@@ -261,19 +268,24 @@ export function InfluencerPlanStep({
   if (view === 'result' && campaign?.plan) {
     return (
         <div className="infl-review-workspace">
-        {!demoMode && reference.state === 'failed' && (reference.problem ? <InfluencerReferenceRepair key={reference.problem.code + referenceRevision}
-          problem={reference.problem} onRetry={verifyReference} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
+        {!demoMode && reference.state === 'failed' && (reference.problem ? <InfluencerReferenceRepair key={reference.problem.code}
+          problem={reference.problem} retrying={referenceRetrying} retryFailed={referenceRetryFailed} onRetry={() => void verifyReference(true)} onBack={() => onRepairSetup ? onRepairSetup(campaign.brief ?? brief) : onBack()}
           onSave={onReplaceReference && (!productRepairOnly || reference.problem.code === 'PRODUCT_IMAGE') ? async (kind, path) => {
             const saved = await onReplaceReference(kind, path);
             if (!saved) return false;
-            if (productRepairOnly && kind === 'product') {
-              const result = await validateInfluencerVideoReference(campaign.id, videoDuration, true);
-              if (result.ready) { setReference({state:'ready'}); return true; }
-              if (result.problem?.code === 'FACE_IMAGE') { setReference({state:'failed',problem:result.problem,message:result.message}); return true; }
-              return false;
+            // Check the saved replacement before dismissing its preview. If
+            // storage is temporarily unavailable, the same upload can be retried.
+            const request = ++referenceRequest.current;
+            setReferenceRetrying(false);
+            setReferenceRetryFailed(false);
+            const result = await validateInfluencerVideoReference(campaign.id, videoDuration, productRepairOnly && kind === 'product');
+            if (request !== referenceRequest.current) return false;
+            if (result.ready) { setReference({state:'ready'}); return true; }
+            if (result.problem && result.problem.code !== reference.problem?.code) {
+              setReference({state:'failed',problem:result.problem,message:result.message});
+              return true;
             }
-            setReference({state:'checking'}); setReferenceRevision(value => value + 1);
-            return true;
+            return false;
           } : undefined} /> : <div className="infl-repair-card" role="alert"><p>{reference.message}</p><button className="infl-primary-action" onClick={() => void verifyReference()}>Verificar novamente</button></div>)}
         <InfluencerPlanResult
           plan={campaign.plan}

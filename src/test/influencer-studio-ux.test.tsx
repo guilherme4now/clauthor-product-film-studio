@@ -165,6 +165,34 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     expect(mocks.requestPlan).not.toHaveBeenCalled();
   });
 
+  it('keeps a retry message and upload option when an old photo is still unavailable', async () => {
+    mocks.loadCampaign.mockResolvedValue({id:'campaign-a',status:'completed',plan:{},brief});
+    const unavailable={ready:false,problem:{code:'PRODUCT_IMAGE',reason:'unavailable',message:'Foto indisponível'},message:'Foto indisponível'};
+    mocks.validate.mockResolvedValueOnce(unavailable).mockResolvedValueOnce({ready:false,message:'Falha temporária'});
+    render(<InfluencerPlanStep {...planProps} onReplaceReference={vi.fn()}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Recuperar foto salva'}));
+    expect(await screen.findByText(/A foto antiga continua indisponível/)).toBeVisible();
+    expect(screen.getByLabelText('Nova foto do mesmo produto')).toBeEnabled();
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
+  it('keeps the newly uploaded photo visible and retries verification without uploading or recreating the script', async () => {
+    mocks.loadCampaign.mockResolvedValue({id:'campaign-a',status:'completed',plan:{},brief});
+    const unavailable={ready:false,problem:{code:'PRODUCT_IMAGE',reason:'unavailable',message:'Foto indisponível'},message:'Foto indisponível'};
+    mocks.validate.mockResolvedValueOnce(unavailable).mockResolvedValueOnce(unavailable);
+    const replace=vi.fn().mockResolvedValue(true);
+    render(<InfluencerPlanStep {...planProps} onReplaceReference={replace}/>);
+    fireEvent.change(await screen.findByLabelText('Nova foto do mesmo produto'),{target:{files:[new File(['image'],'new.jpg',{type:'image/jpeg'})]}});
+    fireEvent.load(await screen.findByRole('img',{name:'Nova foto do mesmo produto'}));
+    expect(await screen.findByRole('alert')).toHaveTextContent('A foto ainda não foi confirmada');
+    expect(screen.getByRole('img',{name:'Nova foto do mesmo produto'})).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Verificar novamente'}));
+    await waitFor(()=>expect(screen.queryByRole('region',{name:'Corrigir foto'})).not.toBeInTheDocument());
+    expect(mocks.upload).toHaveBeenCalledTimes(1);
+    expect(mocks.validate).toHaveBeenCalledTimes(3);
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
   it('automatically verifies a repaired brand photo against the existing campaign snapshot', async () => {
     mocks.loadCampaign.mockResolvedValue({id:'campaign-a',status:'completed',plan:{},brief});
     mocks.validate.mockResolvedValueOnce({ready:false,problem:{code:'PRODUCT_IMAGE',reason:'unavailable',message:'Foto indisponível'},message:'Foto indisponível'});

@@ -381,6 +381,10 @@ export class ClauThorAdCreativeService {
 7. Agente de Áudio (locução em português do Brasil, voz, sotaque, trilha, SFX, intensidade)
 8. Agente de Controle de Qualidade
 
+IDIOMA DA ENTREGA:
+- Escreva TODOS os campos de texto destinados ao cliente em português do Brasil, inclusive nome da campanha, conceito, gancho, storyboard (títulos, ações e movimentos de câmera), roteiro, locução e CTA. Preserve nomes próprios e textos reais do rótulo sem traduzir.
+- Apenas videoPrompts, destinados internamente ao motor de vídeo, devem ser em inglês. A fala aprovada dentro desses prompts deve permanecer em português do Brasil. Não confunda a linguagem técnica do motor com o idioma do roteiro exibido ao cliente.
+
 REGRA ABSOLUTA DE FIDELIDADE:
 - NUNCA alterar logotipo, embalagem, nome, rótulo, formato, cores ou proporções reais do produto.
 - NUNCA usar palavras proibidas da marca/produto se informadas na Biblioteca.
@@ -476,6 +480,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
       : 'Nenhum preset fixo selecionado — o Agente de Direção Criativa deve escolher automaticamente a estética cinematográfica ideal para este produto.';
 
     const userPrompt = [
+      'Idioma da entrega ao cliente: português do Brasil. Somente os prompts técnicos de vídeo são em inglês.',
       `Pedido do cliente: ${input.prompt || 'Crie um vídeo publicitário cinematográfico e de alta conversão para o produto.'}`,
       `Modo: ${input.autoDecide ? 'DECIDIR TUDO AUTOMATICAMENTE (os agentes escolhem melhor público, estilo, ritmo e CTA)' : 'Briefing guiado pelo usuário'}`,
       input.variationMode === 'another_idea'
