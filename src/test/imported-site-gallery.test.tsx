@@ -1,12 +1,11 @@
-import { siteModelCover } from '@/lib/templates/site-model-covers';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
 import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, RETIRED_SITE_MODEL_IDS, importedSiteUrl, FEATURED_SITE_MODEL_IDS, rankSiteModels } from '@/lib/templates/imported-site-templates';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 
-afterEach(cleanup);
+afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('locally hosted original site templates', () => {
   it('ships all 108 bundled site structures, pages, offline assets and license notice', () => {
     expect(IMPORTED_SITE_TEMPLATES).toHaveLength(108);
@@ -123,21 +122,51 @@ describe('locally hosted original site templates', () => {
     expect(screen.getByTitle('Site original Tempo Nobre').getAttribute('src')).toBe('/site-models/tempo-nobre/index.html');
     expect(screen.getByRole('button',{name:'Personalizar este site'})).toBeTruthy();
   });
-  it('uses local lightweight artwork for every visible model, without loading dozens of sites',()=>{
+  it('renders the real website near the viewport and releases thumbnails when scrolled out',()=>{
+    const observers=new Map<Element,IntersectionObserverCallback>();
+    vi.stubGlobal('IntersectionObserver', class {
+      constructor(private callback:IntersectionObserverCallback){}
+      observe(node:Element){observers.set(node,this.callback);}
+      disconnect(){for(const [node,callback] of observers)if(callback===this.callback)observers.delete(node);}
+    });
+    vi.spyOn(HTMLElement.prototype,'getBoundingClientRect').mockReturnValue({
+      x:0,y:0,width:320,height:200,top:0,right:320,bottom:200,left:0,toJSON:()=>({})
+    });
     const {container}=render(<ImportedSiteGallery pageHeading/>);
+    const thumbnails=screen.getAllByTitle(/^Miniatura de /);
+    expect(thumbnails).toHaveLength(87);
     expect(container.querySelectorAll('iframe')).toHaveLength(0);
+    expect(container.querySelectorAll('article img')).toHaveLength(0);
     for(const model of VISIBLE_IMPORTED_SITE_TEMPLATES){
-      const cover=siteModelCover(model.id);
-      expect(cover).toBeTruthy();
-      expect(existsSync('public'+cover)).toBe(true);
-      expect(screen.getByTitle('Miniatura de '+model.name).querySelector('img')?.getAttribute('src')).toBe(cover);
+      const doc=new DOMParser().parseFromString(readFileSync('public'+importedSiteUrl(model.id),'utf8'),'text/html');
+      expect(doc.body.querySelector('main, header, h1')).not.toBeNull();
     }
     const first=screen.getByTitle('Miniatura de Mesa de Brasa');
-    fireEvent.error(first.querySelector('img')!);
-    expect(first.querySelector('img')).toBeNull();
+    const setNear=(element:Element,isIntersecting:boolean)=>act(()=>observers.get(element)?.([{target:element,isIntersecting} as IntersectionObserverEntry],{} as IntersectionObserver));
+    setNear(first,true);
+    const iframe=screen.getByTitle('Layout de Mesa de Brasa') as HTMLIFrameElement;
+    expect(iframe).toHaveAttribute('src','/site-models/mesa-de-brasa/index.html');
+    expect(iframe).toHaveAttribute('sandbox','allow-same-origin'); // scripts not enabled
+    expect(iframe.style.transform).toBe('scale(0.25)');
+    expect(container.querySelectorAll('iframe')).toHaveLength(1);
+    // In jsdom, manually provide the same-origin document for the load event.
+    const doc=iframe.contentDocument!;
+    doc.open();doc.write('<html><body><header>Modelo real</header></body></html>');doc.close();
+    fireEvent.load(iframe);
+    expect(iframe.style.opacity).toBe('1');
+    setNear(first,false);
+    expect(container.querySelectorAll('iframe')).toHaveLength(0);
+    setNear(first,true);
+    const failed=screen.getByTitle('Layout de Mesa de Brasa') as HTMLIFrameElement;
+    failed.contentDocument!.open();failed.contentDocument!.write('<html><body></body></html>');failed.contentDocument!.close();
+    fireEvent.load(failed);
+    expect(screen.getByText('Abra o site para visualizar o layout.')).toBeTruthy();
+    const second=screen.getByTitle('Miniatura de Nacre Estética');
+    setNear(second,true);
+    expect(container.querySelectorAll('iframe')).toHaveLength(1);
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Mesa de Brasa'}));
     expect(screen.getByTitle('Site original Mesa de Brasa')).toHaveAttribute('sandbox','allow-scripts');
-    expect(container.querySelectorAll('iframe')).toHaveLength(0); // portal only
+    expect(container.querySelectorAll('iframe')).toHaveLength(0); // release other previews while full site is open
   });
   it('offers the three entry paths and a one-click segment filter without generating or creating a project',()=>{
     const saved=vi.fn();

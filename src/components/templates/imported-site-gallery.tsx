@@ -6,7 +6,7 @@ const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m =>
 import type { SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { ArrowLeft, ArrowRight, ArrowUpRight, Building2, Globe2, LayoutTemplate, Loader2, Monitor, Pencil, RotateCcw, Search, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
-import { siteModelCover } from '@/lib/templates/site-model-covers';
+import { SiteModelPreview } from './site-model-preview';
 import { matchSiteCatalog } from '@/lib/templates/site-catalog-match';
 import { cleanSiteBrief } from '@/lib/templates/site-brief';
 import { prepareSiteImage } from "@/lib/templates/site-image-upload";
@@ -38,18 +38,6 @@ const SITE_DISCOVERY_GROUPS = {
   'grupo:imoveis': {label:'Arquitetura e imóveis',segments:['arquitetura','imobiliaria','construtora','engenharia']},
   'grupo:vendas': {label:'Produtos e lojas',segments:['produtos','moda','joalheria','calcados','loja-esportiva']},
 } as const;
-function ModelCover({ template }: { template: ImportedSiteTemplate }) {
-  const [failed,setFailed]=useState(false);
-  const image=siteModelCover(template.id);
-  return <div title={`Miniatura de ${template.name}`} className="relative aspect-[16/10] overflow-hidden bg-[#202025]">
-    {image&&!failed?<img src={image} alt="" loading="lazy" decoding="async" onError={()=>setFailed(true)} className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 motion-safe:group-hover:scale-[1.03]"/>:
-      <div className="absolute inset-0 grid place-items-center text-zinc-400"><LayoutTemplate size={36} aria-hidden="true"/></div>}
-    <div className="absolute inset-x-0 bottom-0 flex items-end justify-between gap-2 bg-gradient-to-t from-black/85 to-transparent px-4 pb-3 pt-12 text-white">
-      <span className="text-left text-lg font-semibold tracking-tight">{template.name}</span>
-      <span className="flex shrink-0 items-center gap-1 text-xs font-medium">Ver prévia <ArrowUpRight size={14}/></span>
-    </div>
-  </div>;
-}
 function inDiscoveryGroup(template: ImportedSiteTemplate, category: string) {
   const group=SITE_DISCOVERY_GROUPS[category as keyof typeof SITE_DISCOVERY_GROUPS];
   return group && (group.segments as readonly string[]).includes(template.segment);
@@ -376,12 +364,10 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {(inChat ? ordered.slice(0, visibleCount) : ordered).map((template) => (
           <article key={template.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
-            <button type="button" onClick={() => open(template)} aria-label={`Abrir site ${template.name}`} className="group block w-full overflow-hidden bg-white">
-              <ModelCover template={template}/>
-            </button>
+            <SiteModelPreview template={template} onOpen={() => open(template)} paused={!!selected}/>
             <div className="flex items-center justify-between gap-3 p-4">
               <div className="min-w-0">
-                <p className="sr-only">{template.name}</p>
+                <p className="truncate text-sm font-semibold text-white">{template.name}</p>
                 <p className="mt-1 text-xs text-zinc-400">{template.label} · {template.pages} {template.pages===1?'página':'páginas'}</p>
               </div>
               <button type="button" aria-label={`Usar modelo ${template.name}`} onClick={() => open(template, true)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">Usar modelo <ArrowRight size={13}/></button>
