@@ -247,3 +247,18 @@
   .infl-express-v2 .infl-avatar-grid { gap:10px; }
   .infl-express-v2 .infl-style-pills { grid-template-columns:repeat(2,minmax(0,1fr)); }
 }
+
+/* Keep the next action within reach on touch devices, without bypassing validation. */
+@media (max-width: 600px) {
+  .infl-chat-shell.is-embedded { overflow: clip; }
+  .infl-guided-studio .ugc-sticky-actions:not([hidden]) {
+    position: sticky;
+    bottom: 0;
+    z-index: 4;
+    padding: 10px 0 max(10px, env(safe-area-inset-bottom));
+    background: var(--bg, #111113);
+    box-shadow: 0 -8px 16px rgba(0,0,0,.18);
+  }
+  .infl-guided-studio .ugc-sticky-actions .video-studio-action-row { width: 100%; }
+  .infl-guided-studio .ugc-sticky-actions .infl-express-cta { flex: 1; min-width: 0; }
+}

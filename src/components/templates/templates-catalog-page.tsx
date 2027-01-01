@@ -9,9 +9,9 @@ import { Footer } from '@/components/landing/footer';
 export function TemplatesCatalogPage() {
   const auth=useAuthGuard('optional');
   return (
-    <div className="min-h-screen bg-[#09090B] text-white">
+    <div className="min-h-screen bg-[#09090B] text-white [&_.nav-brand_img]:brightness-0 [&_.nav-brand_img]:invert">
       <Navbar />
-      <main className="mx-auto max-w-7xl px-4 pb-20 pt-24 sm:px-6 lg:px-8">
+      <main className="mx-auto max-w-7xl px-4 pb-20 pt-20 sm:px-6 lg:px-8">
         <ImportedSiteGallery key={auth.userId??'visitor'} pageHeading ownerId={auth.state==='authenticated'?auth.userId??undefined:undefined} />
       </main>
       <Footer />

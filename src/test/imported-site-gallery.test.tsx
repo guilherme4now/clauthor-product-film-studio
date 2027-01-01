@@ -168,6 +168,13 @@ describe('locally hosted original site templates', () => {
     expect(screen.getByTitle('Site original Mesa de Brasa')).toHaveAttribute('sandbox','allow-scripts');
     expect(container.querySelectorAll('iframe')).toHaveLength(0); // release other previews while full site is open
   });
+  it('keeps manual creation secondary without hiding the main creation paths',()=>{
+    render(<ImportedSiteGallery pageHeading/>);
+    const secondary=screen.getByText('Mais opções · criar manualmente e meus sites').closest('details');
+    expect(secondary?.open).toBe(false);
+    expect(screen.getByRole('button',{name:'Usar modelo Mesa de Brasa'})).toBeTruthy();
+    expect(screen.getByRole('button',{name:'Criar com IA'})).toBeTruthy();
+  });
   it('offers the three entry paths and a one-click segment filter without generating or creating a project',()=>{
     const saved=vi.fn();
     render(<ImportedSiteGallery inChat onUseSavedBrand={saved}/>);

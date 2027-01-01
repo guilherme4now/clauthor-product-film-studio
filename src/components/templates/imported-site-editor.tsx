@@ -8,7 +8,7 @@ import { buildImportedSiteZip, fetchModelFile, getEditFields, getSiteSections, o
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 import { useServerFn } from '@tanstack/react-start';
 import { proposeSiteTextEdits } from '@/lib/templates/site-chat-edit.functions';
-import { applySiteChatCommand, siteTranslationBatches, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
+import { applySiteChatCommand, parseSiteChatCommand, siteTranslationBatches, validateSiteTextChanges, type SiteChatEditRequest, type SiteTextChange } from '@/lib/templates/site-chat-edit';
 import { seedCustomSiteDraft } from '@/lib/templates/custom-site-project';
 import { prepareSiteImage } from '@/lib/templates/site-image-upload';
 import { SiteElementControls } from './site-element-controls';
@@ -120,6 +120,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const [proposal,setProposal]=useState<{base:SiteDraft;page:string;changes:SiteTextChange[]}|null>(null);
   const propose=useServerFn(proposeSiteTextEdits);
   const handledEdit=useRef(0);
+  const [editorCommand,setEditorCommand]=useState('');
+  const localCommandId=useRef(-1);
   const latest=useRef({draft,page});
   latest.current={draft,page};
   const mounted=useRef(true);
@@ -138,11 +140,9 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     setChatNotice('Última edição do chat desfeita.');setMobilePane('preview');
     return 'Última edição do chat desfeita.';
   };
-  useEffect(()=>{
-    if (!autoSave||!editRequest||handledEdit.current===editRequest.id) return;
-    const command=editRequest.command;
-    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai'||command.kind==='image'||command.kind==='add-block'||command.kind==='section'||command.kind==='style')&&(!html||loadedPage.current!==template.id+'/'+page)&&!loadFailed) return;
-    handledEdit.current=editRequest.id;
+  const runEditorCommand=(request:SiteChatEditRequest,notifyParent=false):boolean=>{
+    const command=request.command;
+    if ((command.kind==='title'||command.kind==='replace'||command.kind==='ai'||command.kind==='image'||command.kind==='add-block'||command.kind==='section'||command.kind==='style')&&(!html||loadedPage.current!==template.id+'/'+page)&&!loadFailed) return false;
     let message:string;
     if(loadFailed&&command.kind!=='value'&&command.kind!=='undo')message='A página não carregou. Clique em Tentar novamente antes de editar.';
     else if (command.kind==='undo') message=undoChat();
@@ -158,7 +158,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     else if(freeLayout&&command.kind==='ai'){
       const chosen=pageBlocks.find(b=>b.id===blockId)||pageBlocks.find(b=>b.enabled);
       if(command.translate)message='A composição foi criada em português. Você pode editar o texto de cada bloco.';
-      else if(chosen){setBlockId(chosen.id);setBlockInstruction({id:editRequest.id,text:command.instruction,block:chosen.id});setTab('blocks');setMobilePane('edit');message='Preparei a sugestão para o bloco '+chosen.title+'. Revise e confirme em Melhorar esta seção com IA.';}
+      else if(chosen){setBlockId(chosen.id);setBlockInstruction({id:request.id,text:command.instruction,block:chosen.id});setTab('blocks');setMobilePane('edit');message='Preparei a sugestão para o bloco '+chosen.title+'. Revise e confirme em Melhorar esta seção com IA.';}
       else message='Adicione um bloco para editar seus textos com IA.';
     }
     else if(command.kind==='image'){
@@ -180,8 +180,19 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       message=result.message;
     }
     setChatNotice(message);
-    onEditReply?.(editRequest.id,message);
+    if(notifyParent)onEditReply?.(request.id,message);
+    return true;
+  };
+  useEffect(()=>{
+    if (!autoSave||!editRequest||handledEdit.current===editRequest.id) return;
+    if(runEditorCommand(editRequest,true))handledEdit.current=editRequest.id;
   },[autoSave,editRequest,html,loadFailed,draft,page,fields,onEditReply]);
+  const submitEditorCommand=()=>{
+    const command=parseSiteChatCommand(editorCommand);
+    if(!command){setChatNotice('Experimente “mude a cor para azul”, “troque a imagem”, “coloque meu logo” ou “IA: melhore o título”.');return;}
+    if(!runEditorCommand({id:localCommandId.current--,command})){setChatNotice('Aguarde a página carregar e tente novamente.');return;}
+    setEditorCommand('');
+  };
 
   useEffect(()=>{
     if ((aiInstruction||proposal)&&panel.current) panel.current.scrollTop=0;
@@ -385,10 +396,15 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         <button type="button" className={secondary} disabled={!canUndo} aria-label="Desfazer última alteração" title="Desfazer última alteração" onClick={()=>{undo();setProposal(null);setNotice('Última alteração desfeita.');setChatNotice('');}}><Undo2 size={15}/></button>
         <button type="button" className={secondary} disabled={!canRedo} aria-label="Refazer alteração" title="Refazer alteração" onClick={()=>{redo();setProposal(null);setNotice('Alteração refeita.');setChatNotice('');}}><Redo2 size={15}/></button>
         <button type="button" className={secondary+' hidden md:inline-flex'} title={focusPreview?'Voltar à edição':'Ampliar prévia'} aria-label={focusPreview?'Voltar à edição':'Ampliar prévia'} onClick={()=>setFocusPreview(v=>!v)}>{focusPreview?<Minimize2 size={15}/>:<Maximize2 size={15}/>}</button>
-        {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" title="Desfazer apenas a última edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer chat</span></button>}
-        <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span className="site-chat-toolbar-label">Salvar rascunho</span></button>
+        <details className="relative">
+          <summary className={secondary+' cursor-pointer list-none min-h-9'}>Mais opções</summary>
+          <div className="absolute right-0 z-30 mt-2 flex min-w-48 flex-col gap-1 rounded-xl border border-white/15 bg-[#17171a] p-2 shadow-xl">
+        {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" title="Desfazer apenas a última edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span>Desfazer chat</span></button>}
+        <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span>Salvar rascunho</span></button>
         {ownerId&&<button type="button" disabled={cloudBusy} className={secondary} onClick={()=>void saveCloud()}>{cloudBusy?'Salvando na nuvem…':'Salvar na nuvem'}</button>}
-        <button type="button" disabled={!!download||!html} className={secondary} onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span className="site-chat-toolbar-label">{download||'Baixar site'}</span></button>
+        <button type="button" disabled={!!download||!html} className={secondary} onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span>{download||'Baixar site'}</span></button>
+          </div>
+        </details>
         <button type="button" className="site-publish-primary inline-flex items-center justify-center gap-2 rounded-lg bg-[#d82b43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#bf2439]" aria-label="Publicar site" onClick={()=>{setTab('publish');setPublishOpened(true);setMobilePane('edit');setFocusPreview(false);}}><Globe2 size={15}/> Publicar site</button>
       </div>
     </div>
@@ -397,14 +413,22 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       <span className={saveStatus==='error'?'text-red-300':saveStatus==='saved'?'text-emerald-300':'text-zinc-400'}>{saveStatus==='saved'?'Salvo neste dispositivo':saveStatus==='error'?'Falha ao salvar · baixe o ZIP':'Salvamento automático local'}</span>
     </div>
     {cloudFeedback&&<p role="status" className="px-3 py-2 text-xs text-emerald-300">{cloudFeedback}</p>}
-    {<div className="site-chat-mobile-panes" role="group" aria-label="Modo do editor">
-      <button type="button" aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
-      <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
+    {<div className="site-chat-mobile-panes flex gap-1 border-b border-white/10 px-2 py-1 md:!hidden" role="group" aria-label="Modo do editor">
+      <button type="button" className={'min-h-11 flex-1 rounded-lg text-sm font-semibold '+(mobilePane==='edit'?'bg-white text-black':'text-zinc-300')} aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
+      <button type="button" className={'min-h-11 flex-1 rounded-lg text-sm font-semibold '+(mobilePane==='preview'?'bg-white text-black':'text-zinc-300')} aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
-    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(245px,27%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,23%)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
-      <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
-        <div role="group" aria-label="Ferramentas de edição" className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#101012] p-3">
+    <div className={`grid min-h-0 flex-1 grid-rows-1 overflow-hidden ${focusPreview?'md:grid-cols-1':'md:grid-cols-[minmax(245px,27%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,23%)_minmax(0,1fr)]'} site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
+      <div ref={panel} className={`site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0 ${mobilePane==='preview'?'max-md:hidden':''} ${focusPreview?'md:hidden':''}`}>
+        <form aria-label="Assistente do site" className="mb-3 space-y-2 rounded-xl border border-white/15 bg-[#19191c] p-3" onSubmit={e=>{e.preventDefault();submitEditorCommand();}}>
+          <label htmlFor="site-editor-command" className="block text-sm font-semibold">Assistente do site</label>
+          <textarea id="site-editor-command" rows={2} maxLength={1200} value={editorCommand} onChange={e=>setEditorCommand(e.target.value)} className={field} placeholder="Ex.: mude a cor para azul"/>
+          <div className="flex flex-wrap gap-1">
+            {[['Trocar logo','coloque meu logo'],['Trocar foto','troque a imagem'],['Português','traduza para português']].map(([label,command])=><button key={label} type="button" className="rounded-md border border-white/15 px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/10" onClick={()=>setEditorCommand(command)}>{label}</button>)}
+          </div>
+          <button type="submit" disabled={!editorCommand.trim()||aiBusy} className="min-h-10 w-full rounded-lg bg-white px-3 text-xs font-semibold text-black disabled:opacity-40">Aplicar pedido</button>
+        </form>
+        <div role="group" aria-label="Ferramentas de edição" className="mb-3 grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#101012] pb-3">
           {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300 hover:bg-white/10')}>{label}</button>)}
         </div>
         {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
@@ -494,7 +518,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} customProjectId={customProjectId} draft={draft} onDraftChange={setDraft} onSaveDraft={save} onExport={()=>void exportSite()} exporting={!!download}/></Suspense></div>}
         <p className="mt-5 text-[11px] text-zinc-500">{ownerId?'O rascunho local e as versões salvas na nuvem são independentes.':'Rascunho local.'} O ZIP inclui todas as páginas, imagens, scripts e licenças.</p>
       </div>
-      <div className="site-chat-preview order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2">
+      <div className={`site-chat-preview order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2 ${mobilePane==='edit'?'max-md:hidden':''}`}>
         {preview?<iframe ref={iframe} title={'Prévia personalizada '+template.name} srcDoc={preview} onLoad={()=>{visiblePage.current=page;iframe.current?.contentWindow?.postMessage({type:'cl-site-restore',y:scroll.current[page]||0,key:selected,navigation:navigating},'*');previewReady.current=true;}} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-lg border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>:
           <div className="m-auto text-center text-sm text-zinc-400">{error?<button className={secondary} onClick={()=>setRetry(r=>r+1)}>Tentar novamente</button>:<><Loader2 className="mx-auto mb-2 animate-spin" size={18}/>Carregando página…</>}</div>}
       </div>

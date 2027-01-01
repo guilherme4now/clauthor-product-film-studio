@@ -15,8 +15,8 @@ import {
   SquarePen,
 } from 'lucide-react';
 
-const ACCENT = '#ea580c';
-const ACCENT_SOFT = '#fb923c';
+const ACCENT = '#d92b43';
+const ACCENT_SOFT = '#f16b7d';
 
 /* Prévias verticais 9:16 — correspondentes às referências enviadas.
    Substitua os URLs pelas suas imagens quando desejar. */
@@ -63,7 +63,7 @@ const demoMessages: { role: DemoRole; label: string; text: string }[] = [
   { role: 'agent', label: 'Revisora', text: 'Conferi preço, benefício e link. Tudo corresponde ao briefing confirmado. Roteiro aprovado para geração.' },
 ];
 
-const AGENT_COLORS = ['#ea580c', '#f97316', '#fb923c', '#fdba74', '#fed7aa'];
+const AGENT_COLORS = ['#d92b43', '#e54c62', '#f16b7d', '#f5a6b0', '#f9c5cc'];
 
 const profileFields = [
   'Imagem de referência',
@@ -77,7 +77,7 @@ const profileFields = [
 ];
 
 const creditPoints = [
-  'A assinatura do time começa em R$ 49,00 por mês.',
+  'A assinatura do estúdio começa em R$ 49,00 por mês.',
   'A geração e a regeneração de vídeos consomem créditos Clauthor, comprados à parte da assinatura.',
   'Você vê o custo em créditos e confirma antes de cada geração.',
   'Créditos são unidades internas do Clauthor — não são os tokens técnicos dos provedores de IA.',
@@ -101,8 +101,8 @@ const testimonials = [
 
 const stats = [
   { value: '9:16', label: 'Formato vertical' },
-  { value: '4-8s', label: 'Duração do vídeo' },
-  { value: '5', label: 'Agentes especializados' },
+  { value: '8s', label: 'Duração do vídeo' },
+  { value: '3', label: 'Etapas de criação' },
   { value: 'PT-BR', label: 'Idioma do roteiro' },
 ];
 
@@ -173,7 +173,7 @@ export function InfluencerIaPage() {
             <p className="infl-price-note">As gerações de vídeo consomem créditos Clauthor, comprados à parte. Você vê o custo em créditos antes de gerar.</p>
           </div>
           <div className="infl-actions">
-            <button className="btn-primary infl-subscribe" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
+            <button className="btn-ghost infl-demo-cta" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
             <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
           </div>
           <button className="infl-credits-link" onClick={() => scrollToId('creditos')}>Como funcionam os créditos →</button>
@@ -232,9 +232,9 @@ export function InfluencerIaPage() {
       {/* COMO O TIME TRABALHA + DEMO */}
       <section className="infl-section infl-agents-section" id="demonstracao">
         <div className="infl-section-heading">
-          <span className="section-eyebrow">Como o time trabalha</span>
-          <h2>Cinco agentes especializados criam sua influencer e seu vídeo.</h2>
-          <p>O trabalho é organizado por agentes que colaboram em etapas. A demonstração usa um produto fictício e dados de exemplo — não chama OpenAI ou Gemini e não consome créditos.</p>
+          <span className="section-eyebrow">Como funciona</span>
+          <h2>Do produto ao vídeo pronto para revisar.</h2>
+          <p>O Clauthor organiza seu produto, apresentador e roteiro em etapas. A demonstração usa um produto fictício e dados de exemplo — não chama OpenAI ou Gemini e não consome créditos.</p>
         </div>
         <div className="infl-agents-timeline">
           {agents.map(({ icon: Icon, name, text }, index) => (
@@ -271,7 +271,7 @@ export function InfluencerIaPage() {
                 <p>{message.text}</p>
               </div>
             ))}
-            {!completed && demoStarted && <p className="infl-typing"><span /><span /><span /> O time está escrevendo</p>}
+            {!completed && demoStarted && <p className="infl-typing"><span /><span /><span /> Preparando a demonstração</p>}
             {!demoStarted && (
               <div className="infl-demo-start">
                 <p>Esta é uma demonstração com dados de exemplo. Não consome créditos.</p>
@@ -377,7 +377,7 @@ export function InfluencerIaPage() {
           <h2>Transforme seu produto em vídeos estilo UGC com IA.</h2>
           <p>A partir de R$ 49,00/mês. Créditos para geração de vídeo comprados à parte, com confirmação de custo antes de cada geração.</p>
           <div className="infl-final-actions">
-            <button className="btn-primary" onClick={() => scrollToId('demonstracao')}>Conhecer a demonstração <ArrowRight size={16} /></button>
+            <button className="btn-primary" onClick={() => scrollToId('demonstracao')}>Ver demonstração <ArrowRight size={16} /></button>
             <a className="btn-primary infl-subscribe" href="/login">Assinar a partir de R$ 49,00/mês <ArrowRight size={16} /></a>
           </div>
         </div>
@@ -448,8 +448,8 @@ export function InfluencerIaPage() {
         .infl-hero-bg { position: absolute; inset: 0; pointer-events: none; z-index: 0; overflow: hidden; }
         .orb { position: absolute; border-radius: 50%; filter: blur(80px); opacity: .5; }
         .orb-1 { top: -10%; right: -5%; width: 480px; height: 480px; background: radial-gradient(circle, ${ACCENT}55, transparent 70%); }
-        .orb-2 { bottom: -15%; left: 5%; width: 360px; height: 360px; background: radial-gradient(circle, #f9731633, transparent 70%); }
-        .orb-3 { top: 40%; left: 50%; width: 300px; height: 300px; background: radial-gradient(circle, #fdba7422, transparent 70%); }
+        .orb-2 { bottom: -15%; left: 5%; width: 360px; height: 360px; background: radial-gradient(circle, #e54c6233, transparent 70%); }
+        .orb-3 { top: 40%; left: 50%; width: 300px; height: 300px; background: radial-gradient(circle, #f5a6b022, transparent 70%); }
         .infl-hero-copy { position: relative; z-index: 1; }
         .infl-kicker {
           display: inline-flex; align-items: center; gap: 8px;
@@ -463,7 +463,7 @@ export function InfluencerIaPage() {
           line-height: 1.02; letter-spacing: -.055em;
         }
         .grad-text {
-          background: linear-gradient(135deg, ${ACCENT} 0%, ${ACCENT_SOFT} 60%, #fed7aa 100%);
+          background: linear-gradient(135deg, ${ACCENT} 0%, ${ACCENT_SOFT} 60%, #f9c5cc 100%);
           -webkit-background-clip: text; background-clip: text; -webkit-text-fill-color: transparent;
         }
         .infl-hero-copy > p {
@@ -492,8 +492,10 @@ export function InfluencerIaPage() {
         .infl-price strong { font-size: 42px; font-weight: 700; letter-spacing: -.03em; }
         .infl-price-note { margin-top: 10px; color: var(--text-2); font-size: 13px; line-height: 1.55; }
         .infl-actions { display: flex; flex-wrap: wrap; gap: 14px; margin-top: 30px; }
+        .infl-demo-cta { display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:44px;padding:12px 18px;border:1px solid #ffffff33;border-radius:999px;color:#fff;background:transparent; }
+        .infl-demo-cta:hover { background:#ffffff0d; }
         .infl-subscribe { background: ${ACCENT} !important; border-color: ${ACCENT} !important; color: #fff !important; }
-        .infl-subscribe:hover { background: #c2410c !important; border-color: #c2410c !important; }
+        .infl-subscribe:hover { background: #b91f36 !important; border-color: #b91f36 !important; }
         .infl-credits-link {
           display: inline-block; margin-top: 20px;
           color: var(--text-2); font-size: 14px; font-weight: 600;

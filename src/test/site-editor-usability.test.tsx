@@ -15,6 +15,21 @@ const image='data:image/jpeg;base64,'+'a'.repeat(100);
 afterEach(()=>{cleanup();localStorage.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('editor de sites profissional: regressões de uso',()=>{
+  it('aplica um comando local do assistente sem depender do chat ou consumir IA',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
+    render(<ImportedSiteEditor template={model}/>);
+    await screen.findByTitle('Prévia personalizada Ledgerline');
+    const command=screen.getByRole('textbox',{name:'Assistente do site'});
+    fireEvent.change(command,{target:{value:'mude a cor para azul'}});
+    fireEvent.click(screen.getByRole('button',{name:'Aplicar pedido'}));
+    await waitFor(()=>expect(readSiteDraft(model.id).color).toBe('#2563eb'));
+    fireEvent.change(command,{target:{value:'coloque meu logo'}});
+    fireEvent.click(screen.getByRole('button',{name:'Aplicar pedido'}));
+    expect(screen.getByText(/Abra Enviar logo/)).toBeTruthy();
+    fireEvent.change(command,{target:{value:'troque a imagem'}});
+    fireEvent.click(screen.getByRole('button',{name:'Aplicar pedido'}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Imagens'})).toHaveAttribute('aria-pressed','true'));
+  });
   it('localiza as duas páginas do Ledgerline, com moeda demonstrativa e cálculo em BRL',()=>{
     for(const page of ['index.html','pricing.html']){
       const doc=parse(source(page));

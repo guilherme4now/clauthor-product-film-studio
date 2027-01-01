@@ -757,9 +757,6 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
                     maxLength={300}
                   />
                 </label>
-              <div className="video-studio-action-row">
-                <button type="button" className="btn-primary infl-express-cta" onClick={goToPresenter} disabled={busy}>Continuar <ArrowRight size={16}/></button>
-              </div>
               </div>
               </div>
             </div>
@@ -917,11 +914,18 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
               </details>
             </div>
 
+            <div className="infl-express-footer ugc-sticky-actions" hidden={expressStep !== 1}>
+              <div className="video-studio-action-row">
+                <button type="button" className="btn-primary infl-express-cta" onClick={goToPresenter} disabled={busy}>Continuar <ArrowRight size={16}/></button>
+              </div>
+            </div>
             <div className="infl-express-footer" hidden={expressStep !== 2}>
               <label className="infl-check infl-express-consent">
                 <input type="checkbox" checked={draft.influencer.aiNoticeAccepted} onChange={(e) => updateInfluencer({ ...draft.influencer, aiNoticeAccepted: e.target.checked })} />
                 <span>Confirmo as informações do produto e entendo que o conteúdo será gerado por IA.</span>
               </label>
+            </div>
+            <div className="infl-express-footer ugc-sticky-actions" hidden={expressStep !== 2}>
               <div className="video-studio-action-row">
               <button type="button" className="btn-ghost video-studio-back" onClick={() => navigateExpress(1)} disabled={busy}><ArrowLeft size={15}/> Produto</button>
               <button

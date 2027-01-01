@@ -279,27 +279,27 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   );
   return (
     <section aria-label="Sites importados" className={inChat ? "site-chat-gallery space-y-3 rounded-2xl bg-[#0a0a0c] p-3 text-white sm:p-5" : "space-y-5"}>
-      <header className="mx-auto max-w-5xl">
-        {pageHeading ? <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-5xl">Crie seu site</h1> :
+      <header className="mx-auto max-w-7xl">
+        {pageHeading ? <h1 className="text-3xl font-semibold tracking-tight text-white sm:text-3xl">Crie seu site</h1> :
           <h2 ref={catalogHeading} tabIndex={inChat?-1:undefined} className="text-2xl font-semibold tracking-tight text-white outline-none sm:text-3xl">Crie seu site</h2>}
         <p className="mt-2 text-sm text-zinc-400">Criação gratuita · Hospedagem R$ 10/30 dias · Domínio à parte</p>
       </header>
       <div className={`mx-auto grid max-w-5xl grid-cols-2 gap-2 sm:gap-3 ${onUseSavedBrand?'sm:grid-cols-3':'sm:grid-cols-2'}`}>
-        <button type="button" disabled={customBusy} aria-label="Criar com IA" aria-expanded={freeExpanded} aria-controls={freeCreateId} onClick={()=>{setFreeExpanded(!freeExpanded);setCustomExpanded(false);if(!freeBrief)setFreeBrief(brief);}} className="group flex min-h-28 flex-col items-start gap-2 rounded-2xl border border-[#e3475d]/40 bg-[#241418] p-4 text-left hover:border-[#e3475d] focus-visible:outline-2 focus-visible:outline-red-400 disabled:opacity-50">
+        <button type="button" disabled={customBusy} aria-label="Criar com IA" aria-expanded={freeExpanded} aria-controls={freeCreateId} onClick={()=>{setFreeExpanded(!freeExpanded);setCustomExpanded(false);if(!freeBrief)setFreeBrief(brief);}} className="group flex min-h-20 flex-col items-start gap-1 rounded-xl border border-[#e3475d]/40 bg-[#241418] p-3 text-left hover:border-[#e3475d] focus-visible:outline-2 focus-visible:outline-red-400 disabled:opacity-50">
           <span className="flex w-full items-center justify-between"><Globe2 size={23} className="text-red-300"/><ArrowRight size={17} className="text-red-200"/></span>
           <span className="text-base font-semibold text-white">Criar com IA</span><span className="text-sm text-zinc-300">Descreva sua empresa. A IA cria a estrutura para você.</span>
         </button>
-        <button type="button" aria-label="Escolher modelo" onClick={browseModels} className="group flex min-h-28 flex-col items-start gap-2 rounded-2xl border border-white/15 bg-[#151519] p-4 text-left hover:border-white/40 focus-visible:outline-2 focus-visible:outline-white">
+        <button type="button" aria-label="Escolher modelo" onClick={browseModels} className="group flex min-h-20 flex-col items-start gap-1 rounded-xl border border-white/15 bg-[#151519] p-3 text-left hover:border-white/40 focus-visible:outline-2 focus-visible:outline-white">
           <span className="flex w-full items-center justify-between"><LayoutTemplate size={23} className="text-zinc-300"/><ArrowRight size={17} className="text-zinc-400"/></span>
           <span className="text-base font-semibold text-white">Escolher modelo</span><span className="text-sm text-zinc-400">{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar.</span>
         </button>
-        {onUseSavedBrand&&<button type="button" aria-label="Usar marca existente" onClick={onUseSavedBrand} className="group col-span-2 flex sm:col-span-1 min-h-28 flex-col items-start gap-2 rounded-2xl border border-white/15 bg-[#151519] p-4 text-left hover:border-white/40 focus-visible:outline-2 focus-visible:outline-white">
+        {onUseSavedBrand&&<button type="button" aria-label="Usar marca existente" onClick={onUseSavedBrand} className="group col-span-2 flex sm:col-span-1 min-h-20 flex-col items-start gap-1 rounded-xl border border-white/15 bg-[#151519] p-3 text-left hover:border-white/40 focus-visible:outline-2 focus-visible:outline-white">
           <span className="flex w-full items-center justify-between"><Building2 size={23} className="text-zinc-300"/><ArrowRight size={17} className="text-zinc-400"/></span>
           <span className="text-base font-semibold text-white">Usar marca existente</span><span className="text-sm text-zinc-400">Aproveite o nome, logo e identidade de sua empresa.</span>
         </button>}
       </div>
-      {customBusy&&!freeExpanded&&<p role="status" className="mx-auto max-w-5xl rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300"><Loader2 size={16} className="mr-2 inline animate-spin motion-reduce:animate-none"/>Preparando seu rascunho. Ele ficará disponível após a conclusão.</p>}
-      <section id={freeCreateId} aria-label="Criação livre com IA" hidden={!freeExpanded} className="mx-auto max-w-5xl rounded-2xl border border-white/15 bg-[#111113] p-4 sm:p-5">
+      {customBusy&&!freeExpanded&&<p role="status" className="mx-auto max-w-7xl rounded-lg border border-white/10 px-3 py-2 text-sm text-zinc-300"><Loader2 size={16} className="mr-2 inline animate-spin motion-reduce:animate-none"/>Preparando seu rascunho. Ele ficará disponível após a conclusão.</p>}
+      <section id={freeCreateId} aria-label="Criação livre com IA" hidden={!freeExpanded} className="mx-auto max-w-7xl rounded-2xl border border-white/15 bg-[#111113] p-4 sm:p-5">
         <h3 className="text-base font-semibold text-white">Crie um site do zero com IA</h3>
         <p className="mt-1 text-sm text-zinc-400">A IA escolhe páginas, cores e composição de blocos editáveis.</p>
         {freeExpanded&&<div className="mt-4 grid gap-3">
@@ -314,7 +314,13 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           {freeError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{freeError}</p>}
         </div>}
       </section>
-      <section aria-label="Criar site personalizado" className="mx-auto max-w-5xl rounded-xl border border-white/10 p-3">
+      {activeMatch.kind==='adaptation' && ordered.some(template => activeMatch.templates.includes(template)) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-300"><strong className="text-white">Bases para {activeMatch.target?.toLowerCase()}</strong> · Use a estrutura dos modelos compatíveis e personalize o conteúdo do seu negócio.</p>}
+
+      {inChat && savedModel && <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-semibold text-white hover:border-red-400" onClick={() => { open(savedModel); setEditing(true); }}>Retomar rascunho · {savedModel.name}<Pencil size={16} className="shrink-0 text-red-300"/></button>}
+      <details open={customExpanded||!!customError||ordered.length===0||undefined} className="rounded-lg border border-white/10 px-3 py-1">
+        <summary className="cursor-pointer py-1 text-sm font-medium text-zinc-300">Mais opções · criar manualmente e meus sites</summary>
+        <div className="mt-3 space-y-3">
+      <section aria-label="Criar site personalizado" className="mx-auto max-w-7xl rounded-xl border border-white/10 p-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-base font-semibold text-white">{ordered.length===0?'Não encontrou um modelo?':'Comece com uma estrutura pronta'}</p>
@@ -330,7 +336,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         </div>}
       </section>
       {customError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{customError}</p>}
-      {ownerId&&cloudScope==='account'&&<div className="mx-auto max-w-5xl">
+      {ownerId&&cloudScope==='account'&&<div className="mx-auto max-w-7xl">
         <button type="button" className="text-xs font-medium text-zinc-400 underline underline-offset-4" onClick={()=>{if(showLegacy){setShowLegacy(false);return;}if(window.confirm('Mostrar rascunhos locais antigos deste navegador? Confirme que pertencem a você antes de importar.'))setShowLegacy(true);}}>{showLegacy?'Ocultar rascunhos antigos':'Importar rascunhos antigos deste navegador'}</button>
         {showLegacy&&<div className="mt-2 space-y-1">
           {VISIBLE_IMPORTED_SITE_TEMPLATES.filter(t=>{try{return Boolean(localStorage.getItem(siteDraftKey(t.id)));}catch{return false;}}).map(t=><button type="button" key={t.id} className="block min-h-10 w-full rounded-md px-2 text-left text-xs text-white hover:bg-white/10" onClick={()=>restoreVersion({templateId:t.id,draft:readSiteDraft(t.id) as SiteDraftVaultRecord['draft']})}>Importar · {t.name}</button>)}
@@ -340,10 +346,9 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
       </div>}
       {ownerId&&<SiteDraftVaultPanel key={ownerId+':'+cloudScope} owner={ownerId} scope={cloudScope} onRestore={restoreVersion}/>}
       {!!customProjects.length&&<details className="rounded-xl border border-white/10 p-3"><summary className="min-h-9 cursor-pointer text-sm font-semibold text-white">Meus rascunhos personalizados ({customProjects.length})</summary><div className="space-y-1">{customProjects.map(project=><button type="button" key={project.id} onClick={()=>openCustom(project)} className="flex min-h-11 w-full items-center justify-between gap-3 rounded-lg px-3 text-left text-sm text-zinc-200 hover:bg-white/10"><span className="min-w-0"><span className="block truncate font-semibold">{project.name}</span><span className="block truncate text-xs text-zinc-400">{project.brief}</span></span><ArrowRight size={15} className="shrink-0"/></button>)}</div></details>}
-      {inChat && savedModel && <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-semibold text-white hover:border-red-400" onClick={() => { open(savedModel); setEditing(true); }}>Retomar rascunho · {savedModel.name}<Pencil size={16} className="shrink-0 text-red-300"/></button>}
-      {activeMatch.kind==='adaptation' && ordered.some(template => activeMatch.templates.includes(template)) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-300"><strong className="text-white">Bases para {activeMatch.target?.toLowerCase()}</strong> · Use a estrutura dos modelos compatíveis e personalize o conteúdo do seu negócio.</p>}
-
-      <div ref={modelSection} className="scroll-mt-3 space-y-3 border-t border-white/10 pt-5">
+        </div>
+      </details>
+      <div ref={modelSection} className="scroll-mt-3 space-y-2 border-t border-white/10 pt-3">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div><h3 className="text-xl font-semibold tracking-tight text-white">{segmentContext?"Modelos recomendados":"Escolha um modelo"}</h3><p className="mt-1 text-xs text-zinc-400" role="status">{ordered.length} {ordered.length===1?'modelo encontrado':'modelos encontrados'}</p></div>
           <div className="relative w-full sm:max-w-xs"><Search size={16} className="pointer-events-none absolute left-3 top-3.5 text-zinc-400"/>
