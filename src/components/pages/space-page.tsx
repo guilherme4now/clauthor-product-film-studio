@@ -386,7 +386,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     // The explicit "Crie sua marca completa" action starts a new brand.
     // Reload and the project history remain the resume paths.
     if (tool === 'complete') {
-      clearBrandEntryResume(auth.userId ?? undefined);
+      clearBrandEntryResume(auth.userId ?? undefined, 'complete');
       setPendingBrandBrief(null);
     }
     // Navigate with both view and tool together. Opening optimistically first
@@ -2646,6 +2646,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
                           onComposerContextChange={setBrandContext}
+                          onEntryToolChange={tool => { if (searchParams.get('tool') !== tool) router.replace(brandEntryHref(tool)); }}
                           onActiveBusinessChange={selectBusiness}
                           onPromptConsumed={id => setBrandLaunchPrompt(current => current.id === id ? { id, text: '' } : current)}
                           influencerEnabled={configuredVisibility.influencer}

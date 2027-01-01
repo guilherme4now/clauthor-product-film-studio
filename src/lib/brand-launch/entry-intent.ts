@@ -12,15 +12,31 @@ export function brandEntryCategory(tool: BrandEntryTool): 'marca' | 'artes' | 'i
 /** Explicit new creation clears only this account/tab's resume pointers.
  * A reload never calls this; previously saved projects remain in history.
  */
-export function clearBrandEntryResume(ownerId?: string): void {
+export function clearBrandEntryResume(ownerId?: string, tool?: BrandEntryTool): void {
   if (typeof window === 'undefined') return;
+  // A new brand in one studio must not erase an unrelated unfinished video/logo.
+  const clearIfMatching = (storage: Storage, key: string, actualField: 'purpose' | 'entryTool') => {
+    if (!tool) { storage.removeItem(key); return; }
+    const raw = storage.getItem(key);
+    if (!raw) return;
+    try {
+      const value = JSON.parse(raw);
+      if ((value?.[actualField] ?? value?.routeTool) === tool) storage.removeItem(key);
+    } catch { /* malformed legacy data cannot be matched safely */ }
+  };
   try {
     if (ownerId) {
-      localStorage.removeItem('clauthor:brand:last:' + ownerId);
-      localStorage.removeItem('clauthor:brand:start:v1:' + ownerId);
+      clearIfMatching(localStorage, 'clauthor:brand:last:' + ownerId, 'purpose');
+      const key = 'clauthor:brand:start:v1:' + ownerId;
+      clearIfMatching(localStorage, key, 'entryTool');
+      for (const candidate of tool ? [tool] : BRAND_ENTRY_TOOLS) localStorage.removeItem(key + ':' + candidate);
     }
   } catch { /* storage may be unavailable */ }
-  try { sessionStorage.removeItem('clauthor:brand:start:v1:visitor'); } catch { /* storage may be unavailable */ }
+  try {
+    const key = 'clauthor:brand:start:v1:visitor';
+    clearIfMatching(sessionStorage, key, 'entryTool');
+    for (const candidate of tool ? [tool] : BRAND_ENTRY_TOOLS) sessionStorage.removeItem(key + ':' + candidate);
+  } catch { /* storage may be unavailable */ }
 }
 export function brandEntryNeedsNaming(tool: BrandEntryTool): boolean {
   return tool === 'complete';

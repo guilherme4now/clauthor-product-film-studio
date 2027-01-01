@@ -166,11 +166,14 @@ type StartDraft = {
   quickAdvancedDetailsOpen: boolean; catalogSearchOpen: boolean; catalogQuery: string; fromChat: boolean;
   handoff?: boolean; routeTool?: string | null; updatedAt: number;
 };
-const draftKey = (ownerId?: string) => 'clauthor:brand:start:v1:' + (ownerId ?? 'visitor');
-function readStartDraft(ownerId?: string): StartDraft | null {
+const draftKey = (ownerId?: string, tool?: BrandEntryTool) => 'clauthor:brand:start:v1:' + (ownerId ?? 'visitor') + (tool ? ':' + tool : '');
+function readStartDraft(ownerId?: string, requestedTool?: string | null): StartDraft | null {
   try {
-    const value = JSON.parse((ownerId ? localStorage : sessionStorage).getItem(draftKey(ownerId)) ?? 'null');
-    if (!value || !BRAND_ENTRY_TOOLS.includes(value.entryTool) || !['segment','direct_name'].includes(value.startMode)
+    const storage = ownerId ? localStorage : sessionStorage;
+    const tool = requestedTool ? parseBrandEntryTool(requestedTool) : undefined;
+    const scoped = tool ? storage.getItem(draftKey(ownerId, tool)) : null;
+    const value = JSON.parse(scoped ?? storage.getItem(draftKey(ownerId)) ?? 'null');
+    if (!value || (tool && value.entryTool !== tool) || !BRAND_ENTRY_TOOLS.includes(value.entryTool) || !['segment','direct_name'].includes(value.startMode)
       || (value.customSegmentId !== null && !BRANDING_SEGMENT_IDS.includes(value.customSegmentId))
       || !Number.isFinite(value.updatedAt)) return null;
     for (const field of ['directName','directSegment','customSegmentText','specialty','differential','businessAudience','catalogQuery']) {
@@ -187,11 +190,26 @@ function readStartDraft(ownerId?: string): StartDraft | null {
     return value as StartDraft;
   } catch { return null; }
 }
-function saveStartDraft(ownerId: string | undefined, draft: StartDraft | null) {
+function saveStartDraft(ownerId: string | undefined, draft: StartDraft | null, tool?: BrandEntryTool) {
   try {
     const storage = ownerId ? localStorage : sessionStorage;
-    if (draft) storage.setItem(draftKey(ownerId), JSON.stringify(draft));
-    else storage.removeItem(draftKey(ownerId));
+    if (draft) {
+      // Migrate an older single-slot draft before replacing its most-recent pointer.
+      const previous = readStartDraft(ownerId);
+      if (previous && previous.entryTool !== draft.entryTool && !storage.getItem(draftKey(ownerId, previous.entryTool))) {
+        storage.setItem(draftKey(ownerId, previous.entryTool), JSON.stringify(previous));
+      }
+      const serialized = JSON.stringify(draft);
+      storage.setItem(draftKey(ownerId, draft.entryTool), serialized);
+      storage.setItem(draftKey(ownerId), serialized); // compatibility + most recent unscoped entry
+    } else if (tool) {
+      storage.removeItem(draftKey(ownerId, tool));
+      const legacy = readStartDraft(ownerId);
+      if (legacy?.entryTool === tool) storage.removeItem(draftKey(ownerId));
+    } else {
+      storage.removeItem(draftKey(ownerId));
+      for (const candidate of BRAND_ENTRY_TOOLS) storage.removeItem(draftKey(ownerId, candidate));
+    }
   } catch { /* storage may be unavailable */ }
 }
 
@@ -268,6 +286,7 @@ type BrandLaunchChatFlowProps = {
   onChatReply?: (message: string) => void;
   onPromptConsumed?: (id: number) => void;
   onComposerContextChange?: (context: BrandComposerContext) => void;
+  onEntryToolChange?: (tool: BrandEntryTool) => void;
   onActiveBusinessChange?: (business: { projectId: string; runId: string; name: string } | null) => void;
   influencerEnabled?: boolean;
   onCreditsChange?: (credits: number) => void;
@@ -280,7 +299,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, preferredBrandRunId, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, onActiveBusinessChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, preferredBrandRunId, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, onEntryToolChange, onActiveBusinessChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -413,7 +432,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const [applyingTemplateId, setApplyingTemplateId] = useState<string | null>(null);
   const [publishModalOpen, setPublishModalOpen] = useState(false);
   const [studioCategory, setStudioCategory] = useState<BrandStudioCategory>(brandEntryCategory(parseBrandEntryTool(initialDirectBrief?.purpose ?? requestedTool)));
-  const chooseEntryTool = useCallback((tool: BrandEntryTool) => {
+  const chooseEntryTool = useCallback((tool: BrandEntryTool, explicit = false) => {
     if (tool === 'influencer' && !influencerEnabled) return;
     setEntryTool(tool);
     setLogoOnly(tool === 'logo');
@@ -421,7 +440,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setStudioCategory(brandEntryCategory(tool));
     setAdvancedMode(false);
     setError('');
-  }, [influencerEnabled]);
+    if (explicit) onEntryToolChange?.(tool);
+  }, [influencerEnabled, onEntryToolChange]);
   const previousRequestedTool = useRef(requestedTool);
   useEffect(() => {
     if (requestedTool === previousRequestedTool.current) return;
@@ -605,13 +625,16 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   useEffect(() => {
     if (draftReady) return;
     if (!pickExistingBrand && (ownerId || onRequireAuth) && !initialDirectBrief && !externalPrompt?.text.trim()) {
-      const visitor = ownerId ? readStartDraft() : null;
-      const draft = visitor?.handoff ? visitor : readStartDraft(ownerId);
+      const visitor = ownerId ? readStartDraft(undefined, requestedTool) : null;
+      const draft = visitor?.handoff ? visitor : readStartDraft(ownerId, requestedTool);
       let lastUpdated = 0;
       if (ownerId) {
-        try { lastUpdated = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) ?? 'null')?.updatedAt ?? 0; } catch { /* local storage */ }
+        try {
+          const saved = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) ?? 'null');
+          if (!requestedTool || (saved?.purpose ?? saved?.routeTool) === parseBrandEntryTool(requestedTool)) lastUpdated = saved?.updatedAt ?? 0;
+        } catch { /* local storage */ }
       }
-      if (draft && (visitor?.handoff || draft.updatedAt >= lastUpdated) && (!requestedTool || draft.routeTool === requestedTool || draft.entryTool === parseBrandEntryTool(requestedTool)) && (draft.entryTool !== 'influencer' || influencerEnabled)) {
+      if (draft && (visitor?.handoff || draft.updatedAt >= lastUpdated) && (draft.entryTool !== 'influencer' || influencerEnabled)) {
         draftRestored.current = true;
         setEntryTool(draft.entryTool);
         setLogoOnly(draft.entryTool === 'logo');
@@ -630,10 +653,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setCatalogSearchOpen(draft.catalogSearchOpen);
         setCatalogQuery(draft.catalogQuery);
         setFromChat(draft.fromChat);
-        if (visitor?.handoff) saveStartDraft(undefined, null);
+        if (visitor?.handoff) saveStartDraft(undefined, null, visitor.entryTool);
       }
     }
-    if (ownerId && initialDirectBrief) saveStartDraft(undefined, null);
+    if (ownerId && initialDirectBrief) saveStartDraft(undefined, null, parseBrandEntryTool(initialDirectBrief.purpose));
     setDraftReady(true);
   }, [draftReady, ownerId, onRequireAuth, requestedTool, initialDirectBrief, externalPrompt, influencerEnabled, pickExistingBrand]);
 
@@ -646,12 +669,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   useEffect(() => {
     if (!draftReady || (!ownerId && !onRequireAuth) || busyLabel) return;
     if (runId || data) {
-      if (data?.names.length) saveStartDraft(ownerId, null);
+      if (data?.names.length) saveStartDraft(ownerId, null, entryTool);
       return;
     }
     if (customSegmentOpen || directName.trim() || directSegment.trim() || (entryTool !== parseBrandEntryTool(requestedTool)) || (entryTool === 'complete' && startMode === 'direct_name')) {
       saveStartDraft(ownerId, currentDraft());
-    } else if (!pickExistingBrand) saveStartDraft(ownerId, null);
+    } else if (!pickExistingBrand) saveStartDraft(ownerId, null, entryTool);
   }, [draftReady, ownerId, onRequireAuth, busyLabel, runId, data, currentDraft, customSegmentOpen, directName, directSegment, entryTool, startMode, requestedTool, pickExistingBrand]);
 
   useEffect(() => {
@@ -660,7 +683,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (pickExistingBrand || draftRestored.current || initialDirectBrief || externalPrompt?.text.trim() || activeRunRef.current) return;
     let saved: { id?: string; category?: typeof studioCategory; purpose?: BrandEntryTool; routeTool?: string | null; attempt?: SegmentAttempt } | null = null;
     try { saved = JSON.parse(localStorage.getItem(`clauthor:brand:last:${ownerId}`) || 'null'); } catch { return; }
-    if (!saved?.id || typeof saved.id !== 'string' || (requestedTool && saved.routeTool !== requestedTool && saved.purpose !== parseBrandEntryTool(requestedTool))) return;
+    if (!saved?.id || typeof saved.id !== 'string' || (requestedTool && (saved.purpose ?? saved.routeTool) !== parseBrandEntryTool(requestedTool))) return;
     const id = saved.id;
     setRunId(id);
     if (saved.purpose && BRAND_ENTRY_TOOLS.includes(saved.purpose) && (saved.purpose !== 'influencer' || influencerEnabled)) {
@@ -857,7 +880,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         setRunId(res.runId);
         if (ownerId) {
           try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: res.runId, category: brandEntryCategory(purpose), purpose, routeTool: requestedTool, updatedAt: Date.now() })); } catch { /* storage unavailable */ }
-          saveStartDraft(ownerId, null);
+          saveStartDraft(ownerId, null, purpose);
         }
         setHistoryOpen(false);
         void loadHistory();
@@ -916,7 +939,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           setRunId(createdRunId);
           if (ownerId) {
             try { localStorage.setItem(`clauthor:brand:last:${ownerId}`, JSON.stringify({ id: createdRunId, category: 'marca', purpose: 'complete', routeTool: requestedTool, attempt, updatedAt: Date.now() })); } catch { /* storage disabled */ }
-            saveStartDraft(ownerId, null);
+            saveStartDraft(ownerId, null, 'complete');
           }
           setData(null);
           setHistoryOpen(false);
@@ -1007,6 +1030,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     setAdvancedMode(false);
     setLogoOnly(false);
     setEntryTool('complete');
+    onEntryToolChange?.('complete');
     setStartMode(named ? 'direct_name' : 'segment');
     setStudioCategory('marca');
     setDirectName(named?.name ?? '');
@@ -1028,7 +1052,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     if (bare) reply('Vamos criar uma nova marca. Qual é o segmento do seu negócio? Você pode escrever no chat ou escolher uma opção.');
     else if (named) reply(named.segment ? 'Nome e negócio preenchidos. Revise e confirme para continuar.' : 'Nome preenchido. Qual é o segmento do negócio?');
     else reply('Entendi seu negócio. Confira o pedido e confirme para criar os nomes.');
-  }, [reply]);
+  }, [reply, onEntryToolChange]);
 
   const openBrandAction = useCallback((action: BrandChatAction, text: string, target?: string) => {
     if (busyLabel || chatLock.current) return;
@@ -1052,7 +1076,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       ));
       if (!runId || newBusiness) {
         if (runId) {
-          clearBrandEntryResume(ownerId);
+          clearBrandEntryResume(ownerId, directTool);
           setRunId(null);
           setData(null);
           setSegmentRecovery(null);
@@ -1060,7 +1084,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           setCampaignRequest(null);
           setCanvasTarget(null);
         }
-        chooseEntryTool(directTool);
+        chooseEntryTool(directTool, true);
         const requestedName = explicitTarget ?? (!runId ? target : undefined);
         if (runId || describesOwnBusiness || requestedName) setDirectName(requestedName ?? '');
         // A tool name alone is not the description of a business.
@@ -1079,7 +1103,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         return;
       }
       if (action === 'new_brand') {
-        clearBrandEntryResume(ownerId);
+        clearBrandEntryResume(ownerId, 'complete');
         setRunId(null);
         setData(null);
         setSegmentRecovery(null);
@@ -1128,6 +1152,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       if (action === 'posts' || action === 'monthly') {
         setAdvancedMode(false);
         setEntryTool('posts');
+        onEntryToolChange?.('posts');
         setLogoOnly(false);
         setStudioCategory('artes');
         if (data.project) setCampaignRequest(previous => ({ projectId: data.project!.id, text: text.slice(0, 600), id: (previous?.id ?? 0) + 1 }));
@@ -1144,7 +1169,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       openWorkspace(tabs[action]!, 'list');
       setNotice(runId ? 'Ferramenta aberta. Revise e confirme antes de gerar.' : 'Escolha uma marca existente ou crie um projeto para continuar.');
     }
-  }, [busyLabel, data, runId, influencerEnabled, openWorkspace, chooseEntryTool, prepareNamingFromChat, setRunId, ownerId, customSegmentId, specialty, customSegmentText]);
+  }, [busyLabel, data, runId, influencerEnabled, openWorkspace, chooseEntryTool, prepareNamingFromChat, setRunId, ownerId, customSegmentId, specialty, customSegmentText, onEntryToolChange]);
 
   const handleResearch = useCallback(async (text: string, target?: string) => {
     if (busyLabel || chatLock.current) return;
@@ -1535,7 +1560,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 aria-label="Ferramenta de criação"
                 title="Trocar ferramenta de criação"
                 value={entryTool}
-                onChange={(event) => chooseEntryTool(parseBrandEntryTool(event.target.value))}
+                onChange={(event) => chooseEntryTool(parseBrandEntryTool(event.target.value), true)}
                 className="min-h-11 min-w-0 max-w-full cursor-pointer rounded-xl border border-white/20 bg-[#17171b] px-3 text-[15px] font-semibold text-white [color-scheme:dark] focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400"
               >
                 {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => (
@@ -1569,7 +1594,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               disabled={generationActive}
               type="button"
               onClick={() => {
-                clearBrandEntryResume(ownerId);
+                clearBrandEntryResume(ownerId, entryTool);
                 setDirectName('');
                 setDirectSegment('');
                 setCustomSegmentOpen(false);
@@ -1702,7 +1727,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                 const Icon = { complete: Aperture, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video, commercial: Video }[tool];
                 const selected = entryTool === tool;
                 return (
-                  <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool)}
+                  <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool, true)}
                     className={`flex min-h-12 items-center gap-2 rounded-xl border px-3 py-2.5 text-left text-sm font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.98] ${selected ? 'border-red-400 bg-red-950 text-white' : 'border-white/25 bg-white/10 text-white hover:border-white/60 hover:bg-white/15'}`}>
                     <Icon size={19} strokeWidth={1.8} aria-hidden="true" className="shrink-0" />
                     <span className="flex-1">{BRAND_ENTRY_LABELS[tool]}</span>

@@ -995,3 +995,65 @@ describe('minimal naming review', () => {
     expect(calls.refine).toHaveBeenCalledWith({ data: { id: 'run-1', mode: 'shorter', deferChecks: true } });
   });
 });
+
+describe('explicit tool routing with saved drafts', () => {
+  it('opens Marca completa rather than a video draft from the same old route and preserves that draft', async () => {
+    const fixture = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Ferramenta de criação' }), { target: { value: 'commercial' } });
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Café Horizonte' } });
+    fireEvent.change(screen.getByLabelText(/Segmento ou especialidade/), { target: { value: 'Cafeteria' } });
+    fixture.unmount();
+    // Simulate the exact older saved draft: its route is complete but its real tool is commercial.
+    localStorage.removeItem('clauthor:brand:start:v1:owner-a:commercial');
+    const brand = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    expect(await screen.findByRole('heading', { name: 'Você já tem o nome da marca?' })).toBeInTheDocument();
+    expect(screen.getByRole('combobox', { name: 'Ferramenta de criação' })).toHaveValue('complete');
+    expect(screen.queryByRole('heading', { name: 'Vídeo publicitário' })).not.toBeInTheDocument();
+    expect(calls.launch).not.toHaveBeenCalled();
+    brand.unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="commercial" />);
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Café Horizonte');
+    expect(screen.getByRole('combobox', { name: 'Ferramenta de criação' })).toHaveValue('commercial');
+  });
+
+  it('keeps independently scoped briefs when opening and filling different tools', async () => {
+    const video = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="commercial" />);
+    fireEvent.change(await screen.findByLabelText('Nome da marca'), { target: { value: 'Café Horizonte' } });
+    video.unmount();
+    localStorage.removeItem('clauthor:brand:start:v1:owner-a:commercial');
+    const logo = render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="logo" />);
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('');
+    fireEvent.change(screen.getByLabelText('Nome da marca'), { target: { value: 'Maré' } });
+    logo.unmount();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="commercial" />);
+    expect(await screen.findByLabelText('Nome da marca')).toHaveValue('Café Horizonte');
+  });
+
+  it('does not resume a completed video project via a stale complete route pointer', async () => {
+    localStorage.setItem('clauthor:brand:last:owner-a', JSON.stringify({ id: 'old-video', category: 'commercial', purpose: 'commercial', routeTool: 'complete' }));
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="complete" />);
+    expect(await screen.findByRole('heading', { name: 'Você já tem o nome da marca?' })).toBeInTheDocument();
+    expect(calls.get).not.toHaveBeenCalled();
+  });
+
+  it('reports explicit tool changes so the workspace can update the route, without firing on initial mount', async () => {
+    const navigate = vi.fn();
+    const { rerender } = render(<BrandLaunchChatFlow embedded requestedTool="complete" onEntryToolChange={navigate} />);
+    expect(navigate).not.toHaveBeenCalled();
+    fireEvent.change(await screen.findByRole('combobox', { name: 'Ferramenta de criação' }), { target: { value: 'commercial' } });
+    expect(navigate).toHaveBeenCalledExactlyOnceWith('commercial');
+    rerender(<BrandLaunchChatFlow embedded requestedTool="commercial" onEntryToolChange={navigate} />);
+    expect(navigate).toHaveBeenCalledTimes(1);
+  });
+});
+
+it('starting a new complete brand clears only its own draft, not an unfinished video', () => {
+  const draft = JSON.stringify({ entryTool: 'commercial', routeTool: 'complete' });
+  localStorage.setItem('clauthor:brand:start:v1:owner-a', draft);
+  localStorage.setItem('clauthor:brand:start:v1:owner-a:commercial', draft);
+  localStorage.setItem('clauthor:brand:start:v1:owner-a:complete', JSON.stringify({ entryTool: 'complete' }));
+  clearBrandEntryResume('owner-a', 'complete');
+  expect(localStorage.getItem('clauthor:brand:start:v1:owner-a:complete')).toBeNull();
+  expect(localStorage.getItem('clauthor:brand:start:v1:owner-a:commercial')).toBe(draft);
+  expect(localStorage.getItem('clauthor:brand:start:v1:owner-a')).toBe(draft);
+});
