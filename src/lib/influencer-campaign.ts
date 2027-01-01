@@ -195,7 +195,13 @@ export async function generateVideo(campaignId: string, durationSeconds: number)
       if (body?.noCharge === true && (body.code === 'PRODUCT_IMAGE' || body.code === 'FACE_IMAGE')) {
         throw Object.assign(new Error(body.error || 'A foto precisa ser corrigida.'), { referenceProblem: {code:body.code, message:body.error} as ReferenceProblem });
       }
-      throw new Error(typeof body?.error === 'string' ? body.error : 'Não foi possível preparar o vídeo. Tente novamente.');
+      // An HTTP error may still carry the persisted job ID (e.g. a provider
+      // rejected a job after reservation). Recover that exact job, never start another.
+      if (typeof body?.generationId === 'string' && body.generationId) return { generationId: body.generationId };
+      const message = typeof body?.error === 'string' ? body.error : 'Não foi possível confirmar o pedido de vídeo.';
+      const noCharge = body?.code !== 'ACTIVE_VIDEO_GENERATION' &&
+        (body?.noCharge === true || [400, 401, 402, 404].includes(error.context.status));
+      throw Object.assign(new Error(message), { definiteNoCharge: noCharge });
     }
     throw new Error(await readFunctionError(error));
   }

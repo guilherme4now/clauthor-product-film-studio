@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendConversationMessage, type WorkspaceConversationMessage } from '@/lib/workspace-conversation';
+import { appendConversationMessage, partitionStudioMessages, type WorkspaceConversationMessage } from '@/lib/workspace-conversation';
 
 describe('workspace conversation', () => {
   it('adds every submitted user message with its exact text', () => {
@@ -11,6 +11,17 @@ describe('workspace conversation', () => {
     expect(second[1]).toEqual({ id: 'message-2', role: 'user', text: 'Use um tom descontraído' });
   });
 
+  it('preserves the previous universal chat separately from messages in the opened studio', () => {
+    const site = appendConversationMessage([], 'assistant', 'Cor alterada.', 'site-1');
+    const ugc = appendConversationMessage(site, 'assistant', 'Vídeo pronto.', 'ugc-1');
+    expect(partitionStudioMessages(ugc, 'site-1')).toEqual({previous: site, current: [ugc[1]]});
+    expect(partitionStudioMessages(ugc, null)).toEqual({previous: [], current: ugc});
+  });
+  it('does not duplicate a job milestone on remount, but preserves milestones of another job', () => {
+    const first = appendConversationMessage([], 'assistant', 'Vídeo pronto.', 'ugc:job1:completed');
+    expect(appendConversationMessage(first, 'assistant', 'Vídeo pronto.', 'ugc:job1:completed')).toBe(first);
+    expect(appendConversationMessage(first, 'assistant', 'Vídeo pronto.', 'ugc:job2:completed')).toHaveLength(2);
+  });
   it('does not erase previous messages when an assistant answer arrives', () => {
     const existing: WorkspaceConversationMessage[] = [{ id: 'message-1', role: 'user', text: 'Abrir Reels IA' }];
     const result = appendConversationMessage(existing, 'assistant', 'O time está pronto.', 'message-2');

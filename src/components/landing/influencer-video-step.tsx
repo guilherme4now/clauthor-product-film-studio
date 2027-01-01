@@ -65,6 +65,9 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const [statusMessage, setStatusMessage] = useState('');
   const [activeGenerationId, setActiveGenerationId] = useState<string | null>(null);
   const requestLock = useRef(false);
+  // Only reconcile newly observed jobs after an ambiguous submission; an older
+  // completed video is not proof that the new request succeeded.
+  const submissionBaseline = useRef<Set<string> | null>(null);
   const [timing, setTiming] = useState<Timing | null>(null);
   const mountedRef = useRef(true);
   const autoStartedRef = useRef(false);
@@ -82,11 +85,12 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       request: `Criando um vídeo de ${duration} segundos com a foto real do produto`,
       video: {
         state: (phase === 'generating' || phase === 'waiting') ? 'generating' : phase === 'done' ? 'completed' : 'failed',
+        generationId: activeGenerationId ?? undefined,
         startedAt: timing.startedAt,
         endedAt: timing.endedAt,
       },
     });
-  }, [phase, timing, duration, onActivityChange]);
+  }, [phase, timing, duration, activeGenerationId, onActivityChange]);
 
   useEffect(() => {
     mountedRef.current = true;
@@ -138,7 +142,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
             setTiming({ startedAt: now, endedAt: now });
             setPhase('failed');
           } else {
-            void runGeneration(initialDuration);
+            void runGeneration(initialDuration, gens);
           }
         }
       })
@@ -216,9 +220,10 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
   const cost = pricing[duration] ?? CREDIT_COSTS[duration] ?? 1;
   const canGenerate = walletReady && credits >= cost;
 
-  async function runGeneration(selectedDuration: number) {
+  async function runGeneration(selectedDuration: number, knownGenerations = generations) {
     if (requestLock.current) return;
     requestLock.current = true;
+    submissionBaseline.current = new Set(knownGenerations.map(generation => generation.id));
     setFailure('');
     setReferenceFailure(false);
     setStatusMessage('');
@@ -239,24 +244,29 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
       }
       const gens = await refreshHistory();
       if (!mountedRef.current) return;
-      const active = gens?.find(g => g.status === 'processing' || g.status === 'queued');
-      if (active) {
-        setActiveGenerationId(active.id);
-        setTiming({startedAt: new Date(active.createdAt).getTime(), endedAt:null});
+      const found = findSubmittedGeneration(gens);
+      if (found) {
+        setActiveGenerationId(found.id);
+        setDuration(found.durationSeconds);
+        setTiming({startedAt: new Date(found.createdAt).getTime(), endedAt:null});
         setStatusMessage('Pedido encontrado no histórico. Acompanhando sem nova cobrança.');
-        await waitForVideo(active.id);
-      } else if (!gens) {
-        setStatusMessage('Não conseguimos confirmar o pedido. Verifique o histórico antes de tentar novamente.');
-        setPhase('waiting');
-      } else {
+        await waitForVideo(found.id);
+      } else if (err instanceof Error && 'definiteNoCharge' in err && err.definiteNoCharge === true) {
         setFailure(errorText(err));
         setPhase('failed');
         stopTimer();
+      } else {
+        setStatusMessage('Não conseguimos confirmar o pedido. Consulte o histórico novamente; nenhum novo vídeo será iniciado por esta tela enquanto a situação estiver indefinida.');
+        setPhase('waiting');
       }
     } finally {
       requestLock.current = false;
     }
   }
+
+  const findSubmittedGeneration = (gens: VideoGeneration[] | null | undefined) =>
+    gens?.find(g => g.status === 'processing' || g.status === 'queued') ??
+    gens?.find(g => submissionBaseline.current !== null && !submissionBaseline.current.has(g.id));
 
   const resumeStatus = async () => {
     if (requestLock.current) return;
@@ -268,13 +278,14 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
         setStatusMessage('O histórico está indisponível. Tente consultar novamente.');
         return;
       }
-      const active = gens?.find(g => g.id === activeGenerationId) ?? gens?.find(g => g.status === 'processing' || g.status === 'queued');
+      const active = gens?.find(g => g.id === activeGenerationId) ?? findSubmittedGeneration(gens);
       const id = active?.id ?? activeGenerationId;
       if (!id) {
-        setFailure('Nenhum pedido ativo foi encontrado no histórico. Confira seu saldo antes de iniciar novamente.');
-        setPhase('failed'); stopTimer(); return;
+        setStatusMessage('Ainda não encontramos um pedido confirmado. Consulte novamente ou fale com o suporte antes de iniciar outro vídeo.');
+        return;
       }
       setActiveGenerationId(id);
+      if (active) { setDuration(active.durationSeconds); setTiming({startedAt: new Date(active.createdAt).getTime(), endedAt:null}); }
       setPhase('generating');
       await waitForVideo(id);
     } finally {
@@ -323,7 +334,7 @@ export function InfluencerVideoStep({ campaignId, accent, initialDuration = VIDE
     return (
       <div className="infl-state">
         <LoaderCircle size={22} className="auth-spinner" style={{ color: accent }} />
-        <p>Carregando seus créditos...</p>
+        <p>Recuperando seu vídeo e saldo…</p>
       </div>
     );
   }

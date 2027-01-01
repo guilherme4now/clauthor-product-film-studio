@@ -402,16 +402,18 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" title="Desfazer apenas a última edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span>Desfazer chat</span></button>}
         <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span>Salvar rascunho</span></button>
         {ownerId&&<button type="button" disabled={cloudBusy} className={secondary} onClick={()=>void saveCloud()}>{cloudBusy?'Salvando na nuvem…':'Salvar na nuvem'}</button>}
-        <button type="button" disabled={!!download||!html} className={secondary} onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span>{download||'Baixar site'}</span></button>
+        <button type="button" disabled={!!download||!html||!!uploading} className={secondary} onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span>{download||'Baixar site'}</span></button>
           </div>
         </details>
-        <button type="button" className="site-publish-primary inline-flex items-center justify-center gap-2 rounded-lg bg-[#d82b43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#bf2439]" aria-label="Publicar site" onClick={()=>{setTab('publish');setPublishOpened(true);setMobilePane('edit');setFocusPreview(false);}}><Globe2 size={15}/> Publicar site</button>
+        <button type="button" className="site-publish-primary inline-flex items-center justify-center gap-2 rounded-lg bg-[#d82b43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#bf2439] disabled:cursor-not-allowed disabled:opacity-50" aria-label="Publicar site" disabled={!!uploading} onClick={()=>{setTab('publish');setPublishOpened(true);setMobilePane('edit');setFocusPreview(false);}}><Globe2 size={15}/> Publicar site</button>
       </div>
     </div>
     <div className="site-editor-save-strip flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#141417] px-3 py-2 text-xs">
       <span className="text-zinc-300">{navigating?'Modo de navegação: teste os links do modelo.':'Modo de edição: clique em um texto, foto ou seção do site.'}</span>
       <span className={saveStatus==='error'?'text-red-300':saveStatus==='saved'?'text-emerald-300':'text-zinc-400'}>{saveStatus==='saved'?'Salvo neste dispositivo':saveStatus==='error'?'Falha ao salvar · baixe o ZIP':'Salvamento automático local'}</span>
     </div>
+    {uploading&&<p role="status" className="flex items-center gap-2 border-b border-white/10 px-3 py-2 text-xs text-zinc-300"><Loader2 size={14} className="animate-spin motion-reduce:animate-none"/> Preparando imagem… Aguarde para publicar ou baixar o site.</p>}
+    {uploadError&&<div role="alert" className="flex items-center justify-between gap-2 bg-red-950/50 px-3 py-2 text-xs text-red-200"><span>{uploadError}</span><button type="button" className="min-h-9 shrink-0 rounded-lg px-2 hover:bg-white/10" onClick={()=>setUploadError('')}>Fechar aviso</button></div>}
     {cloudFeedback&&<p role="status" className="px-3 py-2 text-xs text-emerald-300">{cloudFeedback}</p>}
     {<div className="site-chat-mobile-panes flex gap-1 border-b border-white/10 px-2 py-1 md:!hidden" role="group" aria-label="Modo do editor">
       <button type="button" className={'min-h-11 flex-1 rounded-lg text-sm font-semibold '+(mobilePane==='edit'?'bg-white text-black':'text-zinc-300')} aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
@@ -429,7 +431,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
           <button type="submit" disabled={!editorCommand.trim()||aiBusy} className="min-h-10 w-full rounded-lg bg-white px-3 text-xs font-semibold text-black disabled:opacity-40">Aplicar pedido</button>
         </form>}
         <div role="group" aria-label="Ferramentas de edição" className="mb-3 grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#101012] pb-3">
-          {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300 hover:bg-white/10')}>{label}</button>)}
+          {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} disabled={id==='publish'&&!!uploading} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs disabled:opacity-50 disabled:cursor-not-allowed '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300 hover:bg-white/10')}>{label}</button>)}
         </div>
         {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
         {tab==='text'&&aiExpanded&&!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
@@ -472,13 +474,12 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
             <span className="block text-xs text-zinc-300">Logo</span>
             {draft.logo&&<img src={draft.logo} alt="Logo atual" className="h-14 max-w-full rounded-lg bg-zinc-700/50 object-contain p-2"/>}
             <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,'logo');}}/></label>
-            {brandAssetsAvailable&&<button type="button" disabled={!!uploading} className={secondary+' ml-2'} onClick={()=>useBrandImage('logo','logo')}>Usar logo salvo da marca</button>}{uploadError&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
+            {brandAssetsAvailable&&<button type="button" disabled={!!uploading} className={secondary+' ml-2'} onClick={()=>useBrandImage('logo','logo')}>Usar logo salvo da marca</button>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
           </div>
           <button className={secondary} disabled={!!uploading||!!customProjectId&&!html} onClick={reset}>{freeLayout?'Restaurar versão aberta':customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
         </div>}
         {(tab==='text'||tab==='image')&&<div className="space-y-3">
           <p className="text-xs text-zinc-400">{tab==='image'?'Clique na foto da prévia ou escolha abaixo. Fotos de até 20 MB são compactadas automaticamente.':'Clique no texto da prévia ou procure abaixo. As alterações aparecem automaticamente.'}</p>
-          {uploadError&&tab==='image'&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}
           {tab==='image'&&!fields.some(f=>f.kind==='image')&&<p className="text-xs text-zinc-400">Nenhuma imagem editável nesta página. Escolha outra página.</p>}
           <input type="search" className={field} value={query} onChange={e=>setQuery(e.target.value)} placeholder={tab==='text'?'Buscar texto…':'Buscar imagem…'} aria-label="Buscar elemento"/>
           {fields.filter(f=>f.kind===tab&&(f.label+' '+f.value+' '+(draft.pages[page]?.[f.key]||'')).toLowerCase().includes(query.toLowerCase())).sort((a,b)=>Number(b.key===selected)-Number(a.key===selected)).map(f=>{

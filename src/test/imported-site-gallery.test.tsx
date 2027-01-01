@@ -5,7 +5,7 @@ import { resolve, dirname, relative } from 'node:path';
 import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, RETIRED_SITE_MODEL_IDS, importedSiteUrl, FEATURED_SITE_MODEL_IDS, rankSiteModels } from '@/lib/templates/imported-site-templates';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 
-afterEach(()=>{cleanup();vi.restoreAllMocks();vi.unstubAllGlobals();});
+afterEach(()=>{cleanup();vi.useRealTimers();vi.restoreAllMocks();vi.unstubAllGlobals();});
 describe('locally hosted original site templates', () => {
   it('ships all 108 bundled site structures, pages, offline assets and license notice', () => {
     expect(IMPORTED_SITE_TEMPLATES).toHaveLength(108);
@@ -162,8 +162,13 @@ describe('locally hosted original site templates', () => {
     fireEvent.load(failed);
     expect(screen.getByText('Abra o site para visualizar o layout.')).toBeTruthy();
     const second=screen.getByTitle('Miniatura de Nacre Estética');
+    vi.useFakeTimers();
     setNear(second,true);
     expect(container.querySelectorAll('iframe')).toHaveLength(1);
+    act(()=>vi.advanceTimersByTime(12001));
+    expect(container.querySelectorAll('iframe')).toHaveLength(0);
+    expect(screen.getByRole('button',{name:'Abrir site Nacre Estética'})).toBeEnabled();
+    vi.useRealTimers();
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Mesa de Brasa'}));
     expect(screen.getByTitle('Site original Mesa de Brasa')).toHaveAttribute('sandbox','allow-scripts');
     expect(container.querySelectorAll('iframe')).toHaveLength(0); // release other previews while full site is open

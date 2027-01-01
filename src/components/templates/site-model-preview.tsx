@@ -71,6 +71,13 @@ export function SiteModelPreview({ template, onOpen, paused = false }: {
 
 function RenderedModel({ template, scale }: { template: ImportedSiteTemplate; scale: number }) {
   const [state, setState] = useState<'loading'|'ready'|'error'>('loading');
+  useEffect(() => {
+    if (state !== 'loading') return;
+    // Slow or failed static assets must not leave a perpetual spinner. The
+    // full-site action remains available even when the thumbnail times out.
+    const timer = window.setTimeout(() => setState(current => current === 'loading' ? 'error' : current), 12000);
+    return () => window.clearTimeout(timer);
+  }, [state]);
   return <>
     {state !== 'error' && <iframe
       title={`Layout de ${template.name}`}

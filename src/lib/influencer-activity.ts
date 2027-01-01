@@ -7,6 +7,7 @@ export interface InfluencerWorkspaceActivity {
   request: string;
   video?: {
     state: InfluencerVideoActivityState;
+    generationId?: string;
     startedAt: number;
     endedAt: number | null;
   };

@@ -41,6 +41,44 @@ describe('Influencer video recovery', () => {
     await waitFor(()=>expect(download).toHaveAttribute('href','https://example.test/refreshed.mp4'));
     expect(mocks.start).not.toHaveBeenCalled();
   });
+  it('recovers a newly completed job after a lost submission response without submitting again', async () => {
+    vi.useFakeTimers();
+    const completed = {...current, status:'completed'};
+    mocks.history.mockResolvedValueOnce([]).mockResolvedValue([completed]);
+    mocks.start.mockRejectedValue(new Error('network disconnected'));
+    mocks.status.mockResolvedValue({status:'completed',videoUrl:'https://example.test/recovered.mp4'});
+    render(<InfluencerVideoStep {...props} autoStart />);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+    expect(screen.getByRole('link',{name:'Baixar vídeo MP4'})).toHaveAttribute('href','https://example.test/recovered.mp4');
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+  it('never treats an unconfirmed request as failed after an initially empty history', async () => {
+    vi.useFakeTimers();
+    mocks.history.mockResolvedValue([]);
+    mocks.start.mockRejectedValue(new Error('network disconnected'));
+    render(<InfluencerVideoStep {...props} autoStart />);
+    await act(async()=>{await vi.advanceTimersByTimeAsync(10);});
+    expect(screen.getByText('Seu pedido está em verificação')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Consultar status'}));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(10);});
+    expect(screen.getByText(/Ainda não encontramos um pedido confirmado/)).toBeInTheDocument();
+    expect(screen.queryByText('Revisar e tentar novamente')).not.toBeInTheDocument();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    mocks.history.mockResolvedValue([{...current,status:'completed'}]);
+    mocks.status.mockResolvedValue({status:'completed',videoUrl:'https://example.test/recovered.mp4'});
+    fireEvent.click(screen.getByRole('button',{name:'Consultar status'}));
+    await act(async()=>{await vi.advanceTimersByTimeAsync(6000);});
+    expect(screen.getByRole('link',{name:'Baixar vídeo MP4'})).toHaveAttribute('href','https://example.test/recovered.mp4');
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+  it('allows a review and explicit retry only on a definite no-charge response', async () => {
+    mocks.history.mockResolvedValue([]);
+    mocks.start.mockRejectedValue(Object.assign(new Error('Saldo insuficiente'),{definiteNoCharge:true}));
+    render(<InfluencerVideoStep {...props} autoStart />);
+    expect(await screen.findByText('Saldo insuficiente')).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Revisar e tentar novamente'})).toBeInTheDocument();
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
   it('offers a support review on an uncertain request without buying again', async () => {
     vi.useFakeTimers();
     mocks.status.mockResolvedValue({status:'processing',reviewRequired:true,message:'Pedido sem confirmação'});

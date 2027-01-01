@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { readFileSync } from 'node:fs';
 import { ImportedSiteEditor } from '@/components/templates/imported-site-editor';
 import { IMPORTED_SITE_TEMPLATES } from '@/lib/templates/imported-site-templates';
@@ -128,7 +128,8 @@ describe('editor de sites profissional: regressões de uso',()=>{
   });
   it('abre upload pelo chat, troca imagem na página e mantém o editor de fotos livre do assistente de texto',async()=>{
     vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
-    vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:800,close:vi.fn()})));
+    let finishImage!: (bitmap:unknown)=>void;
+    vi.stubGlobal('createImageBitmap',vi.fn(()=>new Promise(resolve=>{finishImage=resolve;})));
     vi.spyOn(HTMLCanvasElement.prototype,'getContext').mockReturnValue({fillStyle:'',fillRect:vi.fn(),drawImage:vi.fn()} as unknown as CanvasRenderingContext2D);
     vi.spyOn(HTMLCanvasElement.prototype,'toDataURL').mockReturnValue(image);
     const reply=vi.fn();
@@ -138,6 +139,15 @@ describe('editor de sites profissional: regressões de uso',()=>{
     expect(screen.queryByRole('region',{name:'Assistente de edição do site'})).toBeNull();
     const file=new File([new Uint8Array(2_000_000)],'produto.jpg',{type:'image/jpeg'});
     fireEvent.change(input,{target:{files:[file]}});
+    expect(screen.getByText(/Aguarde para publicar ou baixar o site/)).toBeInTheDocument();
+    expect(screen.getByRole('button',{name:'Publicar site'})).toBeDisabled();
+    expect(screen.getByRole('button',{name:'Publicar'})).toBeDisabled();
+    fireEvent.click(screen.getByText('Mais opções'));
+    expect(screen.getByRole('button',{name:'Baixar site'})).toBeDisabled();
+    fireEvent.click(screen.getByRole('button',{name:'Textos'}));
+    expect(screen.getByText(/Aguarde para publicar ou baixar o site/)).toBeInTheDocument();
+    await act(async()=>finishImage({width:1200,height:800,close:vi.fn()}));
+    await waitFor(()=>expect(screen.getByRole('button',{name:'Publicar site'})).toBeEnabled());
     await waitFor(()=>expect(readSiteDraft(model.id).pages['index.html']?.[field.key]).toBe(image));
     await waitFor(()=>expect(screen.getByTitle('Prévia personalizada Ledgerline').getAttribute('srcdoc')).toContain(image));
     expect(reply).toHaveBeenCalledWith(1,expect.stringContaining('Trocar imagem'));

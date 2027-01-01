@@ -19,7 +19,7 @@ import {
   verifyVideoCreditsCheckoutAndCredit,
 } from '@/lib/billing/stripe-tokens.functions';
 import { FormEvent, lazy, useCallback, useEffect, useMemo, useRef, useState, type CSSProperties, type ComponentProps, type MouseEvent as ReactMouseEvent, Suspense } from 'react';
-import { appendConversationMessage } from '@/lib/workspace-conversation';
+import { appendConversationMessage, partitionStudioMessages } from '@/lib/workspace-conversation';
 import { archiveConversation, readConversationArchive, sameConversation, mergeConversationArchives, type ArchivedConversation } from '@/lib/chat/conversation-archive';
 import { ConversationArchivePanel } from '@/components/space/conversation-archive-panel';
 import { listCloudConversationArchive, saveCloudConversationArchive } from '@/lib/chat/cloud-conversation-archive.functions';
@@ -511,7 +511,12 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [conversationMessages, setConversationMessages] = useState<Array<{ id: string; role: 'user' | 'assistant'; text: string }>>(
     () => auth.userId && onboardingSession.conversationOwnerId === auth.userId ? onboardingSession.conversation : [],
   );
-  const [influencerActivity, setInfluencerActivity] = useState<InfluencerWorkspaceActivity>({ state: 'idle', activeStep: 0, request: '' });
+  const [scopedInfluencerActivity, setScopedInfluencerActivity] = useState<{owner: string | null | undefined; activity: InfluencerWorkspaceActivity} | null>(null);
+  const influencerActivity: InfluencerWorkspaceActivity = scopedInfluencerActivity?.owner === auth.userId && scopedInfluencerActivity
+    ? scopedInfluencerActivity.activity : { state: 'idle', activeStep: 0, request: '' };
+  const setInfluencerActivity = useCallback((activity: InfluencerWorkspaceActivity) => {
+    setScopedInfluencerActivity({ owner: auth.userId, activity });
+  }, [auth.userId]);
   const [influencerStep, setInfluencerStep] = useState(0);
   const [reelsActivity, setReelsActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [reelsRequest, setReelsRequest] = useState({ id: 0, text: '' });
@@ -542,6 +547,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   currentChatOwner.current = auth.userId;
   const messageRef = useRef(conversationMessages);
   messageRef.current = conversationMessages;
+  const [studioBoundary, setStudioBoundary] = useState<string | null>(null);
   const selectBusiness = useCallback((business: ChatBusiness | null) => {
     if (!auth.userId) return;
     setSelectedBusiness(current => current?.owner === auth.userId && current.business?.projectId === business?.projectId
@@ -641,6 +647,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     });
     return () => { active = false; };
   }, [auth.userId]);
+
+  useEffect(() => {
+    setStudioBoundary(creationWindowActive && continuityHydratedFor === auth.userId ? messageRef.current.at(-1)?.id ?? null : null);
+  }, [creationWindowActive, view, creationRouteTool, auth.userId, continuityHydratedFor]);
+
+  useEffect(() => {
+    if (view !== 'influencer') { setScopedInfluencerActivity(null); setInfluencerStep(0); }
+  }, [view, auth.userId]);
 
   useEffect(() => {
     if (!auth.userId || continuityHydratedFor !== auth.userId) return;
@@ -806,9 +820,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     return () => { resize.disconnect(); mutation.disconnect(); };
   }, [view, conversationMessages, threadEl]);
 
-  const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string) => {
+  const addConversationMessage = useCallback((role: 'user' | 'assistant', text: string, id?: string) => {
     localChatEdited.current = true;
-    setConversationMessages((current) => appendConversationMessage(current, role, text));
+    setConversationMessages((current) => appendConversationMessage(current, role, text, id));
   }, []);
 
   // Site replies belong to the command that opened the current editor; video
@@ -824,26 +838,15 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     siteReply(message);
   }, [siteReply]);
 
-  const lastInfluencerMilestoneRef = useRef<string>('');
   useEffect(() => {
-    if (view !== 'influencer') {
-      lastInfluencerMilestoneRef.current = '';
-      return;
+    const video = influencerActivity.video;
+    if (view !== 'influencer' || !auth.userId || continuityHydratedFor !== auth.userId || !video?.generationId) return;
+    if (video.state === 'completed') {
+      addConversationMessage('assistant', 'Seu vídeo UGC está pronto. Retome o estúdio para conferir e baixar o MP4.', `ugc:${video.generationId}:completed`);
+    } else if (video.state === 'generating') {
+      addConversationMessage('assistant', 'Seu pedido UGC está em acompanhamento. O estúdio mostrará o vídeo assim que for confirmado.', `ugc:${video.generationId}:generating`);
     }
-    let key = '';
-    let msg = '';
-    if (influencerActivity.video?.state === 'completed') {
-      key = 'video-done';
-      msg = 'Vídeo UGC pronto! Tela limpa (sem faixas ou textos sobre a imagem) — ative a marca d’água discreta se quiser e baixe o MP4 acima.';
-    } else if (influencerActivity.video?.state === 'generating') {
-      key = 'video-generating';
-      msg = 'Gerando o vídeo limpo da sua apresentadora segurando o produto real… O player aparecerá aqui automaticamente assim que finalizar.';
-    }
-    if (key && key !== lastInfluencerMilestoneRef.current) {
-      lastInfluencerMilestoneRef.current = key;
-      addConversationMessage('assistant', msg);
-    }
-  }, [view, influencerActivity.video?.state, addConversationMessage]);
+  }, [view, auth.userId, continuityHydratedFor, influencerActivity.video?.generationId, influencerActivity.video?.state, addConversationMessage]);
 
   const HOME_ACCEPTED_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'video/mp4', 'video/webm', 'video/quicktime', 'application/pdf', 'text/plain', 'text/csv', 'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'];
 
@@ -2153,7 +2156,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
               activity: conversationTeam.executionSteps[index] ?? agent.role,
               color: conversationTeam.accent,
             }));
-  const lastUserMessage = [...conversationMessages].reverse().find((message) => message.role === 'user')?.text ?? '';
+  const accountConversation = auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : [];
+  const studioConversation = partitionStudioMessages(accountConversation, creationWindowActive ? studioBoundary : null);
+  const visibleConversation = studioConversation.current;
+  const lastUserMessage = [...visibleConversation].reverse().find((message) => message.role === 'user')?.text ?? '';
 
   const legalTeam = allTeams.find((t) => t.id === 'squad-juridico');
   const headerTitle: Record<View, string> = {
@@ -2367,14 +2373,18 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
             <div className={cn('ms-chat-home', !isWelcomeChat && 'has-conversation')}>
               {!isWelcomeChat && (
                 <div className="ms-conversation-thread" ref={attachThread} role="log" aria-label="Conversa com os agentes" aria-live="polite">
-                  {(auth.userId && continuityHydratedFor === auth.userId ? conversationMessages : []).map((message, idx) => {
+                  {studioConversation.previous.length > 0 && <details className="cl-studio-previous-chat" key={`${view}:${creationRouteTool}:${studioBoundary}`}>
+                    <summary>Conversa anterior · {studioConversation.previous.length} mensagens</summary>
+                    <div>{studioConversation.previous.map(message => <div key={message.id} className={cn('ms-conversation-message', `is-${message.role}`)}><div className="ms-msg-bubble"><span className="ms-msg-author">{message.role === 'user' ? 'Você' : 'Clauthor'}</span><ChatMessageBody text={message.text} role={message.role}/></div></div>)}</div>
+                  </details>}
+                  {visibleConversation.map((message, idx) => {
                     const isLatestAssistant =
                       message.role === 'assistant' &&
-                      idx === conversationMessages.length - 1 &&
+                      idx === visibleConversation.length - 1 &&
                       conversationActivity.state === 'working';
                     const prevUserText =
-                      message.role === 'assistant' && idx > 0 && conversationMessages[idx - 1]?.role === 'user'
-                        ? conversationMessages[idx - 1].text
+                      message.role === 'assistant' && idx > 0 && visibleConversation[idx - 1]?.role === 'user'
+                        ? visibleConversation[idx - 1].text
                         : '';
                     const guidedActions =
                       message.role === 'assistant'
@@ -2404,7 +2414,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                             {message.role === 'user' ? 'Você' : 'Clauthor'}
                           </span>
                           <ChatMessageBody text={message.text} role={message.role} />
-                          {message.role === 'assistant' && idx === conversationMessages.length - 1 && (view === 'home' || view === 'solutions') &&
+                          {message.role === 'assistant' && idx === visibleConversation.length - 1 && (view === 'home' || view === 'solutions') &&
                             /\b(aprova[cç][aã]o|aprovar|aprova|aprovo|valida[cç][aã]o)\b/i.test(message.text) && (
                             <div className="mt-3 flex flex-wrap gap-2" role="group" aria-label="Revisar proposta do chat">
                               <button type="button" className="bw-ghost" disabled={routing || homeUploading} onClick={() => { setFreeText('Solicito ajustes nesta proposta: '); composerInputRef.current?.focus(); }}><RefreshCw size={13} /> Pedir ajustes</button>
@@ -2626,6 +2636,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       </div>}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando UGC…</p></div>}>
                         <InfluencerWizard
+                          key={auth.userId ?? 'visitor'}
                           team={influencerTeam}
                           variant="workspace"
                           embedded

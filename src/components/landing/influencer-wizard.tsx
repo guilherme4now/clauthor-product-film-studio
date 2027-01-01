@@ -370,12 +370,16 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
 
   useEffect(() => {
     if (!isWorkspace) return;
-    setActivity({
+    const next: InfluencerWorkspaceActivity = {
       state: 'idle',
       activeStep: Math.max(0, step - 1),
-      request: draft.product.name ? `Criar um vídeo para ${draft.product.name}` : 'Criar um vídeo com influenciadora virtual',
-    });
-  }, [isWorkspace, step, draft.product.name]);
+      request: draft.product.name ? `Criar um vídeo para ${draft.product.name}` : 'Criar um vídeo UGC',
+    };
+    setActivity(next);
+    // Returning to the product stage must clear the prior campaign's live
+    // player status. Step 3 owns its independent server-driven activity.
+    if (step < 3) onWorkspaceActivityChange?.(next);
+  }, [isWorkspace, step, draft.product.name, onWorkspaceActivityChange]);
 
   useEffect(() => {
     if (isWorkspace) return;

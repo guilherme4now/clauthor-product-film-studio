@@ -550,3 +550,9 @@
  .ms-v2-recent-list { grid-template-columns:minmax(0,1fr); gap:6px; }
  .ms-v2-recent-brand { min-height:48px; }
 }
+
+/* Keep the universal chat accessible while the current studio gets its own view. */
+.cl-studio-previous-chat { margin: 0 auto 16px; width: min(100%, 740px); color: var(--text-2); }
+.cl-studio-previous-chat > summary { min-height: 44px; padding: 12px 14px; cursor: pointer; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
+.cl-studio-previous-chat > div { padding: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
+.cl-studio-previous-chat > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
