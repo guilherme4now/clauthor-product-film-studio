@@ -5,6 +5,9 @@ import { initialSiteDraft, type EditField } from './imported-site-editor';
 const fields:EditField[]=[{kind:'text',key:'t0',label:'h1',heading:true,value:'Olá, mundo'},{kind:'text',key:'t1',label:'p',value:'Descrição'},{kind:'image',key:'i0',label:'foto',value:'hero.webp'}];
 describe('site commands',()=>{
   it('parses deliberate local edits without intercepting ordinary chat',()=>{
+    expect(parseSiteChatCommand('Coloca meu logo')).toEqual({kind:'logo'});
+    expect(parseSiteChatCommand('Troca a imagem')).toEqual({kind:'image',target:''});
+    expect(parseSiteChatCommand('Como colocar meu logo?')).toBeNull();
     expect(parseSiteChatCommand('Mude a cor do site para azul')).toEqual({kind:'value',field:'color',value:'azul'});
     expect(parseSiteChatCommand('Nome: Barbearia Horizonte')).toEqual({kind:'value',field:'name',value:'Barbearia Horizonte'});
     expect(parseSiteChatCommand('Troque o texto “Descrição” por “Nossa história”')).toEqual({kind:'replace',from:'Descrição',value:'Nossa história'});

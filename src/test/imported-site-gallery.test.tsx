@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
-import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, RETIRED_SITE_MODEL_IDS, importedSiteUrl } from '@/lib/templates/imported-site-templates';
+import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, RETIRED_SITE_MODEL_IDS, importedSiteUrl, FEATURED_SITE_MODEL_IDS, rankSiteModels } from '@/lib/templates/imported-site-templates';
 import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
 
 afterEach(cleanup);
@@ -108,7 +108,12 @@ describe('locally hosted original site templates', () => {
       expect(doc.body.textContent).toContain('Demonstração');
     }
     render(<ImportedSiteGallery pageHeading/>);
-    expect(screen.getAllByTitle(/^Miniatura de /).slice(4,31).map(el=>el.getAttribute('title'))).toEqual(models.map(m=>'Miniatura de '+m.name));
+    const shown=screen.getAllByTitle(/^Miniatura de /).map(el=>el.getAttribute('title'));
+    const ranked=rankSiteModels(VISIBLE_IMPORTED_SITE_TEMPLATES);
+    expect(shown).toEqual(ranked.map(m=>'Miniatura de '+m.name));
+    expect(ranked.slice(0,6).map(m=>m.id)).toEqual([...FEATURED_SITE_MODEL_IDS]);
+    expect(new Set(ranked.slice(0,6).map(m=>m.segment)).size).toBe(6);
+    expect(ranked.filter(m=>'collection' in m)).toHaveLength(27);
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'biciclet'}});
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(2);
     fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'relojoaria'}});
@@ -127,6 +132,13 @@ describe('locally hosted original site templates', () => {
     expect(screen.getByText(/Não há um modelo compatível/)).toBeTruthy();
   });
 
+  it('filters popular industries without requiring the visitor to type',()=>{
+    render(<ImportedSiteGallery inChat/>);
+    fireEvent.change(screen.getByLabelText('Filtrar segmento'),{target:{value:'grupo:automotivo'}});
+    expect(screen.getByTitle('Miniatura de Vértice Motors')).toBeTruthy();
+    expect(screen.getByTitle('Miniatura de Rota Viva')).toBeTruthy();
+    expect(screen.queryByTitle('Miniatura de Mesa de Brasa')).toBeNull();
+  });
   it('filters by the new business segments and opens their original previews', () => {
     render(<ImportedSiteGallery/>);
     const select=screen.getByLabelText('Filtrar segmento');
@@ -176,10 +188,10 @@ describe('locally hosted original site templates', () => {
       // Read the rendered options and thumbnails once per catalog. Repeated
       // accessibility-tree scans over dozens of iframes time out on busy CI runners.
       const miniatureTitles=new Set(screen.getAllByTitle(/^Miniatura de /).map(element=>element.getAttribute('title')));
-      const segmentLabels=new Set(screen.getAllByRole('option').map(element=>element.textContent?.trim()));
+      const segmentValues=new Set(screen.getAllByRole('option').map(element=>(element as HTMLOptionElement).value));
       for(const model of IMPORTED_SITE_TEMPLATES.filter(t=>RETIRED_SITE_MODEL_IDS.has(t.id))){
         expect(miniatureTitles.has('Miniatura de '+model.name)).toBe(false);
-        expect(segmentLabels.has(model.label)).toBe(false);
+        expect(segmentValues.has(model.id)).toBe(false);
         expect(existsSync('public'+importedSiteUrl(model.id))).toBe(true);
       }
       fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'Marigold'}});

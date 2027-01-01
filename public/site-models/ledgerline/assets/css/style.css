@@ -512,3 +512,6 @@
 
 .site-footer { border-top: 1px solid var(--ll-rule); }
 .site-footer .wordmark { font-size: 1.05rem; }
+
+/* Closed native navigation drawers must not contribute to document width. */
+dialog.drawer:not([open]) { display: none !important; }

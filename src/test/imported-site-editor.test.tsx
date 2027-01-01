@@ -305,6 +305,7 @@ describe('edição pelo chat',()=>{
     mockFiles();
     const reply=vi.fn();
     const {rerender}=render(<ImportedSiteGallery inChat onEditReply={reply}/>);
+    fireEvent.change(screen.getByLabelText('Buscar sites por nome ou segmento'),{target:{value:'Cacau Dourado'}});
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Cacau Dourado'}));
     rerender(<ImportedSiteGallery inChat onEditReply={reply} editRequest={{id:1,command:{kind:'value',field:'name',value:'Cacau Horizonte'}}}/>);
     await waitFor(()=>expect(screen.getByLabelText('Nome da marca')).toHaveValue('Cacau Horizonte'));
@@ -314,6 +315,9 @@ describe('edição pelo chat',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Desfazer edição do chat'}));
     await waitFor(()=>expect(screen.getByLabelText('Nome da marca')).toHaveValue(''));
     await waitFor(()=>expect(JSON.parse(localStorage.getItem(key)??'{}').name).toBe(''));
+    rerender(<ImportedSiteGallery inChat onEditReply={reply} editRequest={{id:2,command:{kind:'logo'}}}/>);
+    await waitFor(()=>expect(reply).toHaveBeenCalledWith(2,expect.stringContaining('Enviar logo')));
+    expect(screen.getByLabelText('Enviar logo')).toBeTruthy();
   });
   it('does not undo a chat edit over a subsequent manual change',async()=>{
     mockFiles();

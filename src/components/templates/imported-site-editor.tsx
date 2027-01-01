@@ -142,6 +142,10 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     let message:string;
     if(loadFailed&&command.kind!=='value'&&command.kind!=='undo')message='A página não carregou. Clique em Tentar novamente antes de editar.';
     else if (command.kind==='undo') message=undoChat();
+    else if(command.kind==='logo'){
+      setTab('brand');setMobilePane('edit');setFocusPreview(false);
+      message='Abra Enviar logo na aba Identidade para escolher seu arquivo. Se você estiver editando uma marca, também poderá usar o logo salvo.';
+    }
     else if(command.kind==='image'){
       const images=fields.filter(f=>f.kind==='image');
       const target=command.target.toLowerCase();
@@ -461,7 +465,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
           <label className="flex min-h-11 items-center gap-2 rounded-lg border border-white/15 p-2 text-xs"><input type="checkbox" checked={draft.whatsappButton??false} onChange={e=>{const whatsappButton=e.target.checked;setDraft(d=>({...d,whatsappButton}));}}/> Mostrar botão fixo de WhatsApp</label>
           <p className="text-xs text-zinc-400">Formulários, carrinho e pagamentos dos modelos são demonstrativos. Para funcionar, precisam de integração.</p>
         </div>}
-        {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} customProjectId={customProjectId} draft={draft} onDraftChange={setDraft} onSaveDraft={save}/></Suspense></div>}
+        {publishOpened&&<div hidden={tab!=='publish'}><Suspense fallback={<p className="text-xs text-zinc-400">Carregando publicação…</p>}><ImportedSitePublishPanel template={template} customProjectId={customProjectId} draft={draft} onDraftChange={setDraft} onSaveDraft={save} onExport={()=>void exportSite()} exporting={!!download}/></Suspense></div>}
         <p className="mt-5 text-[11px] text-zinc-500">{ownerId?'O rascunho local e as versões salvas na nuvem são independentes.':'Rascunho local.'} O ZIP inclui todas as páginas, imagens, scripts e licenças.</p>
       </div>
       <div className="site-chat-preview order-1 flex min-h-0 justify-center overflow-hidden bg-[#060608] p-2 md:order-2">

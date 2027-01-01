@@ -10,6 +10,7 @@ export type SiteChatCommand =
   | { kind: 'undo' }
   | { kind: 'ai'; instruction: string; translate?: boolean }
   | { kind: 'image'; target: string }
+  | { kind: 'logo' }
   | { kind: 'add-block'; title: string; preset: CustomBlockPreset }
   | { kind: 'style'; target:'title'|'section'; name?:string; property:'background'|'color'|'size'|'padding'|'align'; value:string }
   | { kind: 'section'; action: 'hide'|'show'|'up'|'down'; target: string };
@@ -32,7 +33,8 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
     return {kind:'style',target,name:target==='section'?visual[2].replace(/^se[cç][aã]o(?: de)?\s+/i,''):undefined,property,value:unquote(visual[3])};
   }
   if(/^(?:centralize|centralizar) (?:o )?t[ií]tulo(?: principal)?$/i.test(text))return {kind:'style',target:'title',property:'align',value:'center'};
-  const image=text.match(/^(?:troque|trocar|mude|mudar|substitua|substituir|alterar|altere|enviar|subir)\s+(?:a |uma )?(?:imagem|foto)(?:\s+(?:d[oa]|de|do)\s+(.+))?$/i);
+  if (/^(?:coloque|coloca|colocar|use|usar|envie|enviar|suba|subir|troque|troca|trocar|mude|muda|mudar|adicione|adicionar)\s+(?:(?:o|a|meu|minha|um|uma)\s+)?(?:logo|logotipo)(?:\s+(?:da marca|da empresa|salvo|no site))?$/i.test(text)) return {kind:'logo'};
+  const image=text.match(/^(?:troque|troca|trocar|mude|muda|mudar|substitua|substituir|alterar|altere|envie|enviar|suba|subir|coloque|coloca|colocar)\s+(?:a |uma )?(?:imagem|foto)(?:\s+(?:d[oa]|de|do)\s+(.+))?$/i);
   if(image)return {kind:'image',target:image[1]?.trim()||''};
   const section=text.match(/^(oculte|ocultar|esconda|esconder|remova|remover|mostre|mostrar|exiba|exibir|suba|subir|desça|descer)\s+(?:(?:o|a)\s+)?(?:bloco|se[cç][aã]o)(?:\s+(?:d[eoao]))?\s+(.+)$/i);
   if(section){const verb=normalize(section[1]);return {kind:'section',action:/^(ocult|escond|remov)/.test(verb)?'hide':/^(mostr|exib)/.test(verb)?'show':/^(sub)/.test(verb)?'up':'down',target:unquote(section[2])};}
@@ -57,7 +59,7 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
 }
 
 export type SiteEditResult = {ok:true;draft:SiteDraft;message:string} | {ok:false;message:string};
-export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'undo'|'ai'|'image'}>, draft: SiteDraft, page: string, fields: EditField[], nativeSections:SiteSection[]=[]): SiteEditResult {
+export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'undo'|'ai'|'image'|'logo'}>, draft: SiteDraft, page: string, fields: EditField[], nativeSections:SiteSection[]=[]): SiteEditResult {
   if(command.kind==='style'){
     const {target,property}=command;
     if(target==='title'&&!['color','size','align'].includes(property)||target==='section'&&!['background','color','padding'].includes(property))return {ok:false,message:'Essa opção não se aplica ao elemento escolhido.'};

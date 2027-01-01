@@ -123,6 +123,25 @@ export const VISIBLE_IMPORTED_SITE_TEMPLATES = IMPORTED_SITE_TEMPLATES.filter(
   template => !RETIRED_SITE_MODEL_IDS.has(template.id) && !('custom' in template),
 );
 
+/** Editorial curation: six distinct industries, then original showcase work,
+ * then standard and legacy sites. The catalog stays complete and searchable. */
+export const FEATURED_SITE_MODEL_IDS = [
+  'mesa-de-brasa', 'nacre-estetica', 'pulso-social', 'vertice-motors',
+  'ferro-cedro', 'atelier-norte',
+] as const satisfies readonly ImportedSiteTemplate['id'][];
+
+export function rankSiteModels(models: readonly ImportedSiteTemplate[], preferred: readonly ImportedSiteTemplate[] = []) {
+  const preferredIds = new Set(preferred.map(model => model.id));
+  const score = (model: ImportedSiteTemplate) => {
+    const featured = (FEATURED_SITE_MODEL_IDS as readonly string[]).indexOf(model.id);
+    if (featured >= 0) return featured;
+    if ('premium' in model || 'studio' in model || 'collection' in model) return 10;
+    if ('origin' in model) return 20;
+    return 30;
+  };
+  return [...models].sort((a, b) => Number(preferredIds.has(b.id)) - Number(preferredIds.has(a.id)) || (preferredIds.has(a.id) && preferredIds.has(b.id) ? 0 : score(a) - score(b)));
+}
+
 export function importedSiteUrl(id: ImportedSiteTemplate['id']) {
   return `/site-models/${id}/index.html`;
 }

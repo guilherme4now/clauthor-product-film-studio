@@ -31,6 +31,15 @@ describe('jornada de publicação do usuário',()=>{
     expect(screen.queryByRole('button',{name:'Pagar com cartão'})).toBeNull();
     expect(mocked.start).not.toHaveBeenCalled();
   });
+  it('allows external HTML ZIP export even for a guest without starting a payment',async()=>{
+    mocked.session.mockResolvedValue({data:{session:null}});
+    const onExport=vi.fn();
+    render(<ImportedSitePublishPanel {...props} onExport={onExport}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Baixar ZIP do site'}));
+    expect(onExport).toHaveBeenCalledTimes(1);
+    expect(mocked.start).not.toHaveBeenCalled();
+    expect(mocked.publish).not.toHaveBeenCalled();
+  });
   it('continues the selected model after login without charging a guest',async()=>{
     mocked.session.mockResolvedValue({data:{session:null}});
     render(<ImportedSitePublishPanel {...props}/>);

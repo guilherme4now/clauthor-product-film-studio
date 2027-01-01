@@ -242,3 +242,6 @@
     to { opacity:1; transform:translateY(0); }
   }
 }
+
+/* Closed native navigation drawers must not contribute to document width. */
+dialog.drawer:not([open]) { display: none !important; }

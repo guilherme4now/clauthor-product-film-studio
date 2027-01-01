@@ -215,3 +215,6 @@
 }
 
 .gallery-strip .ph { aspect-ratio: 4 / 3; border-radius: var(--bs-radius-2); }
+
+/* Closed native navigation drawers must not contribute to document width. */
+dialog.drawer:not([open]) { display: none !important; }

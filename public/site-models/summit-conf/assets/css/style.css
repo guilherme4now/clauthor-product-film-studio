@@ -155,3 +155,9 @@
     to { opacity:1; transform:translateY(0); }
   }
 }
+
+/* Closed native navigation drawers must not contribute to document width. */
+dialog.drawer:not([open]) { display: none !important; }
+@media (max-width: 360px) {
+  .marquee-title { font-size: clamp(2rem, 11vw, 2.65rem); overflow-wrap: anywhere; }
+}

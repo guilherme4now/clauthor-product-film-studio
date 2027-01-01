@@ -1,7 +1,7 @@
 import { BASIC_SITE_HOSTING } from '@/lib/billing/site-hosting-offer';
 import { useEffect, useRef, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Copy, ExternalLink, Globe, Loader2 } from 'lucide-react';
+import { Copy, Download, ExternalLink, Globe, Loader2 } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { useLiveAddons } from '@/lib/billing/use-live-addons';
 import { startMercadoPagoPurchase, checkMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
@@ -17,7 +17,7 @@ type SiteSummary={runId:string;subdomain:string;brandName:string;published:boole
 type Payment={paymentId:string;pixCopyPaste?:string;qrCodeBase64?:string};
 type Access='active'|'purchase_required'|'review';
 
-export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDraft,customProjectId}:{template:ImportedSiteTemplate;customProjectId?:string;draft:SiteDraft;onDraftChange:(draft:SiteDraft)=>void;onSaveDraft:()=>boolean}) {
+export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDraft,customProjectId,onExport,exporting}:{template:ImportedSiteTemplate;customProjectId?:string;draft:SiteDraft;onDraftChange:(draft:SiteDraft)=>void;onSaveDraft:()=>boolean;onExport?:()=>void;exporting?:boolean}) {
   const callAccess=useServerFn(getImportedPublishAccessFn);
   const callPublish=useServerFn(publishImportedSiteFn);
   const callLoad=useServerFn(loadImportedSiteFn);
@@ -125,6 +125,12 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   });
   const loginHref='/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'');
   return <div className="space-y-3 text-xs text-zinc-300">
+    {onExport&&<section aria-label="Hospedar fora do Clauthor" className="space-y-3 rounded-xl border border-white/15 p-4">
+      <h3 className="text-sm font-semibold text-white">Publicar na sua hospedagem</h3>
+      <p>Baixe seu site HTML5 para Hostinger ou outro provedor. A hospedagem e o domínio são contratados separadamente; formulários e pagamentos integrados exigem configuração.</p>
+      <button type="button" onClick={onExport} disabled={exporting} className={secondary+' min-h-11 w-full'}><Download size={15}/>{exporting?'Preparando arquivos…':'Baixar ZIP do site'}</button>
+      <details><summary className="cursor-pointer font-medium text-white">Como publicar na Hostinger</summary><ol className="mt-2 list-decimal space-y-1 pl-5"><li>Abra o Gerenciador de Arquivos do hPanel.</li><li>Envie e extraia o ZIP na pasta public_html do domínio.</li><li>Conecte o domínio seguindo os registros DNS fornecidos pela Hostinger.</li><li>Verifique o site e o certificado HTTPS.</li></ol></details>
+    </section>}
     <h3 className="text-base font-semibold text-white">Coloque seu site no ar</h3>
     <div className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
       <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Criação do site</p><p className="text-zinc-400">Edite e baixe o HTML</p></div><span className="font-semibold text-emerald-300">Grátis</span></div>

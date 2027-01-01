@@ -78,6 +78,15 @@ describe('custom HTML site creation',()=>{
     fireEvent.click(screen.getByRole('button',{name:'Modelos'}));
     expect(screen.getByText('Meus rascunhos personalizados (1)')).toBeTruthy();
   });
+  it('lets a beginner describe a business without searching the catalog first',async()=>{
+    mockFiles();
+    render(<ImportedSiteGallery inChat/>);
+    fireEvent.click(screen.getByRole('button',{name:'Criar site personalizado'}));
+    fireEvent.change(screen.getByLabelText('Como é o site que você quer?'),{target:{value:'Empresa de inspeção de turbinas eólicas'}});
+    fireEvent.click(screen.getByRole('button',{name:/Continuar para o editor/}));
+    expect((await screen.findByTestId('custom-editor')).textContent).toContain('personalizado-servicos');
+    expect(listCustomSiteProjects()).toHaveLength(1);
+  });
   it('offers SaaS model, optional AI editing and custom creation without generating on search',async()=>{
     mockFiles();
     render(<ImportedSiteGallery inChat searchRequest={{id:1,query:'SaaS para restaurantes'}}/>);

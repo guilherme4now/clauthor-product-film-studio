@@ -10,7 +10,7 @@ import { matchSiteCatalog } from '@/lib/templates/site-catalog-match';
 import { cleanSiteBrief } from '@/lib/templates/site-brief';
 import { createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, restoreCloudCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
 import { readSiteDraft,siteDraftKey } from '@/lib/templates/imported-site-editor';
-import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
+import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, rankSiteModels, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
 type SiteGalleryProps = {
   segmentContext?: string;
@@ -26,6 +26,19 @@ type SiteGalleryProps = {
   onSelectedName?: (name: string) => void;
 };
 const CHAT_BATCH = 6;
+const SITE_DISCOVERY_GROUPS = {
+  'grupo:gastronomia': {label:'Gastronomia',segments:['restaurante','restaurante-arabe','restaurante-mexicano','sushi','hamburgueria','pizzaria','cafeteria','acai','padaria','bebidas']},
+  'grupo:beleza': {label:'Beleza e bem-estar',segments:['estetica','clinica','salao','spa','cosmeticos','barbearia']},
+  'grupo:tecnologia': {label:'Tecnologia e SaaS',segments:['saas','startup','tech','audio']},
+  'grupo:automotivo': {label:'Automotivo',segments:['loja-veiculos','autopecas','locadora']},
+  'grupo:criativo': {label:'Design e marketing',segments:['design-digital','marketing','infoprodutor']},
+  'grupo:imoveis': {label:'Arquitetura e imóveis',segments:['arquitetura','imobiliaria','construtora','engenharia']},
+  'grupo:vendas': {label:'Produtos e lojas',segments:['produtos','moda','joalheria','calcados','loja-esportiva']},
+} as const;
+function inDiscoveryGroup(template: ImportedSiteTemplate, category: string) {
+  const group=SITE_DISCOVERY_GROUPS[category as keyof typeof SITE_DISCOVERY_GROUPS];
+  return group && (group.segments as readonly string[]).includes(template.segment);
+}
 export function ImportedSiteGallery({ segmentContext, pageHeading = false, editorBrand: providedBrand, ownerId, cloudScope='account', inChat = false, searchRequest, editRequest, onEditReply, onSelectedName }: SiteGalleryProps) {
   const editorBrand=providedBrand??(ownerId?{scope:'account:'+ownerId,name:''}:undefined);
   const [cloudDraft,setCloudDraft]=useState<SiteDraft|undefined>();
@@ -37,6 +50,9 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const [customProject,setCustomProject]=useState<CustomSiteProject|null>(null);
   const [customProjects,setCustomProjects]=useState<CustomSiteProject[]>([]);
   const [customBusy,setCustomBusy]=useState(false);
+  const [customExpanded,setCustomExpanded]=useState(false);
+  const [customBrief,setCustomBrief]=useState('');
+  const briefInput=useRef<HTMLTextAreaElement>(null);
   const [customError,setCustomError]=useState('');
   const [startAi,setStartAi]=useState(false);
   const [resumeAiBrief,setResumeAiBrief]=useState('');
@@ -93,6 +109,8 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     setEditing(false);
     setCategory('');
     setQuery(searchRequest.query);
+    setCustomBrief('');
+    setCustomExpanded(false);
     setVisibleCount(CHAT_BATCH);
   }, [inChat, searchRequest]);
   useEffect(() => {
@@ -117,14 +135,9 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const contextualMatch = useMemo(() => matchSiteCatalog(segmentContext || ''), [segmentContext]);
   const ordered = useMemo(() => {
     const ranked = query.trim()
-      ? catalogMatch.templates
-      : [...VISIBLE_IMPORTED_SITE_TEMPLATES].sort((a, b) => {
-        if (segmentContext && contextualMatch.kind !== 'none') {
-          return Number(contextualMatch.templates.includes(b)) - Number(contextualMatch.templates.includes(a));
-        }
-        return Number("premium" in b) - Number("premium" in a) || Number("collection" in b) - Number("collection" in a);
-      });
-    return ranked.filter(template => !category || template.id === category || template.segment === category);
+      ? rankSiteModels(catalogMatch.templates)
+      : rankSiteModels(VISIBLE_IMPORTED_SITE_TEMPLATES, segmentContext && contextualMatch.kind !== 'none' ? contextualMatch.templates : []);
+    return ranked.filter(template => !category || template.id === category || template.segment === category || inDiscoveryGroup(template,category));
   }, [segmentContext, category, query, catalogMatch, contextualMatch]);
   const activeMatch = query.trim() ? catalogMatch : contextualMatch;
   const adaptationTarget = selected && !customProject && activeMatch.kind === 'adaptation' && activeMatch.templates.includes(selected)
@@ -164,15 +177,17 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   };
   const createCustom=async()=>{
     if(customLock.current)return;
-    if(!brief){setCustomError('Descreva seu negócio no campo de busca acima para criar um site.');searchInput.current?.focus();return;}
+    const description=cleanSiteBrief(customBrief.trim()||brief);
+    if(!description){setCustomExpanded(true);setCustomError('');return;}
     const navigation=++customNavigation.current;
     customLock.current=true;setCustomBusy(true);setCustomError('');
     try {
-      const project=await createCustomSiteProject(brief,editorBrand);
+      const project=await createCustomSiteProject(description,editorBrand);
       if(mounted.current){setCustomProjects(listCustomSiteProjects(editorBrand?.scope));if(customNavigation.current===navigation)openCustom(project);}
     } catch(e){if(mounted.current)setCustomError(e instanceof Error?e.message:'Não foi possível criar o site. Tente novamente.');}
     finally{customLock.current=false;if(mounted.current)setCustomBusy(false);}
   };
+  useEffect(()=>{if(customExpanded)briefInput.current?.focus();},[customExpanded]);
   const selectedBrand=customProject?{...editorBrand,scope:customDraftScope(customProject.id),name:customProject.name}:editorBrand;
   const selectedName=customProject?customProject.name:selected?.name;
   const closeModel = () => {
@@ -238,21 +253,33 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           <p className="mt-1 text-sm text-zinc-400">{inChat ? <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos gratuitos · Hospedagem R$ 10/30 dias</> : <>{VISIBLE_IMPORTED_SITE_TEMPLATES.length} modelos HTML gratuitos para personalizar. Hospede um site por R$ 10,00 a cada 30 dias.</>}</p>
         </div>
         <div className="flex w-full flex-wrap items-center gap-2 sm:w-auto">
-          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Ex.: SaaS para restaurantes…" value={query} onChange={e=>{customNavigation.current++;setCategory('');setQuery(e.target.value);setCustomError('');}}
+          <input ref={searchInput} type="search" aria-label="Buscar sites por nome ou segmento" placeholder="Ex.: SaaS para restaurantes…" value={query} onChange={e=>{customNavigation.current++;setCategory('');setQuery(e.target.value);setCustomBrief('');setCustomExpanded(false);setCustomError('');}}
             className="min-h-11 min-w-0 flex-1 rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-sm text-white placeholder:text-zinc-500 sm:max-w-64" />
         <label className="sr-only" htmlFor="imported-site-segment">Filtrar segmento</label>
-        <select id="imported-site-segment" className="min-h-11 max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => {customNavigation.current++;setQuery('');setCategory(e.target.value);}}>
+        <select id="imported-site-segment" className="min-h-11 max-w-full rounded-xl border border-white/15 bg-[#131315] px-3 py-2 text-xs text-white" value={category} onChange={(e) => {customNavigation.current++;setQuery('');setCustomBrief('');setCustomExpanded(false);setCategory(e.target.value);}}>
           <option value="">Todos os segmentos</option>
           <option value="barbearia">Todas as barbearias</option>
           <option value="pet">Todos os negócios pet</option>
-          {VISIBLE_IMPORTED_SITE_TEMPLATES.map((template) => <option key={template.id} value={template.id}>{template.label}</option>)}
+          <optgroup label="Segmentos populares">{Object.entries(SITE_DISCOVERY_GROUPS).map(([id,group])=><option key={id} value={id}>{group.label}</option>)}</optgroup>
+          <optgroup label="Todos os modelos">{rankSiteModels(VISIBLE_IMPORTED_SITE_TEMPLATES).map(template=><option key={template.id} value={template.id}>{template.name} · {template.label}</option>)}</optgroup>
         </select>
         </div>
       </header>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-white/10 bg-white/[0.035] p-3 sm:px-4">
-        <div className="min-w-0"><p className="text-sm font-semibold text-white">{ordered.length===0?'Vamos criar um site para você':'Prefere um site personalizado?'}</p><p className="mt-1 text-xs text-zinc-400">{ordered.length===0?'Não há um modelo compatível. Crie um rascunho original a partir da descrição.':'Crie uma estrutura nova com a descrição do seu negócio, sem consumir créditos.'}</p></div>
-        <button type="button" disabled={customBusy} onClick={()=>void createCustom()} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-white px-4 text-sm font-semibold text-black hover:bg-zinc-200 disabled:opacity-50"><Sparkles size={16}/>{customBusy?'Criando site…':'Criar site personalizado'}</button>
-      </div>
+      <section aria-label="Criar site personalizado" className="rounded-2xl border border-white/15 bg-white/[0.035] p-4 sm:p-5">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0">
+            <p className="text-base font-semibold text-white">{ordered.length===0?'Não encontrou um modelo?':'Crie um site do seu jeito'}</p>
+            <p className="mt-1 text-xs text-zinc-400">{ordered.length===0?'Não há um modelo compatível. Descreva seu negócio para criar um site personalizado.':'Descreva seu negócio. Comece com uma estrutura editável e personalize com IA.'}</p>
+          </div>
+          <button type="button" disabled={customBusy} onClick={()=>void createCustom()} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[#dc2846] px-4 text-sm font-semibold text-white hover:bg-[#bf2439] disabled:opacity-50"><Sparkles size={16}/>{customBusy?'Criando site…':'Criar site personalizado'}</button>
+        </div>
+        {customExpanded&&<div className="mt-4 space-y-2">
+          <label htmlFor="custom-site-brief" className="text-sm font-medium">Como é o site que você quer?</label>
+          <textarea id="custom-site-brief" ref={briefInput} maxLength={300} rows={3} value={customBrief} onChange={e=>setCustomBrief(e.target.value)} className="w-full rounded-xl border border-white/15 bg-[#131315] p-3 text-sm text-white" placeholder="Ex.: Barbearia premium, cores preto e dourado, serviços e agendamento pelo WhatsApp."/>
+          <p className="text-xs text-zinc-400">Você pode descrever um estilo de referência, sem copiar o site de outra marca.</p>
+          <button type="button" onClick={()=>void createCustom()} disabled={!customBrief.trim()||customBusy} className="min-h-11 rounded-lg bg-white px-4 text-sm font-semibold text-black disabled:opacity-50">Continuar para o editor <span aria-hidden="true">→</span></button>
+        </div>}
+      </section>
       {customError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{customError}</p>}
       {ownerId&&cloudScope==='account'&&<div className="rounded-lg border border-white/10 p-3">
         <button type="button" className="text-xs font-medium text-zinc-300 underline underline-offset-4" onClick={()=>{if(showLegacy){setShowLegacy(false);return;}if(window.confirm('Mostrar rascunhos locais antigos deste navegador? Confirme que pertencem a você antes de importar.'))setShowLegacy(true);}}>{showLegacy?'Ocultar rascunhos antigos':'Importar rascunhos antigos deste navegador'}</button>
@@ -267,6 +294,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
       {inChat && savedModel && <button type="button" className="flex min-h-11 w-full items-center justify-between gap-2 rounded-xl border border-white/15 bg-white/[0.06] px-4 py-3 text-left text-sm font-semibold text-white hover:border-red-400" onClick={() => { open(savedModel); setEditing(true); }}>Retomar rascunho · {savedModel.name}<Pencil size={16} className="shrink-0 text-red-300"/></button>}
       {activeMatch.kind==='adaptation' && ordered.some(template => activeMatch.templates.includes(template)) && <p role="status" className="rounded-xl border border-white/10 bg-white/[0.04] px-4 py-3 text-sm text-zinc-300"><strong className="text-white">Bases para {activeMatch.target?.toLowerCase()}</strong> · Use a estrutura dos modelos compatíveis e personalize o conteúdo do seu negócio.</p>}
 
+      {!query.trim()&&!category&&ordered.length>0&&<h3 className="text-base font-semibold text-white">{segmentContext?"Modelos recomendados":"Modelos em destaque"}</h3>}
       <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
         {(inChat ? ordered.slice(0, visibleCount) : ordered).map((template) => (
           <article key={template.id} className="overflow-hidden rounded-2xl border border-white/10 bg-white/[0.035]">
