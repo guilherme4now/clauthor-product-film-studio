@@ -164,7 +164,7 @@ const GLOBAL_EXTRA_AI_CATALOG: ReadonlyArray<{
 ];
 
 /** Loads AI credentials & routing preferences (server env Secrets + Admin api_keys_config, cached 45s). */
-export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
+export async function loadBackupAICredentials(signal?: AbortSignal): Promise<BackupAICredentials> {
   if (cachedCreds && Date.now() < cachedCreds.expiresAt) {
     return cachedCreds.value;
   }
@@ -234,7 +234,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
 
   try {
     const admin = createServiceClient();
-    const { data } = await admin
+    const query = admin
       .from('api_keys_config')
       .select('id, config_data')
       .in('id', [
@@ -248,6 +248,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
         'custom_openai_ai',
         ...GLOBAL_EXTRA_AI_CATALOG.map((p) => p.id),
       ]);
+    const { data } = await (signal ? query.abortSignal(signal) : query);
 
     const extraById = new Map(GLOBAL_EXTRA_AI_CATALOG.map((p) => [p.id, p]));
 
@@ -340,7 +341,7 @@ export async function loadBackupAICredentials(): Promise<BackupAICredentials> {
   }
 
   creds.extraChatProviders = Array.from(extraMap.values());
-  cachedCreds = { expiresAt: Date.now() + 45_000, value: creds };
+  if (!signal?.aborted) cachedCreds = { expiresAt: Date.now() + 45_000, value: creds };
   return creds;
 }
 
@@ -955,10 +956,14 @@ export async function generateChatWithFailover(input: {
   maxTokens?: number;
   temperature?: number;
   jsonMode?: boolean;
+  signal?: AbortSignal;
+  skipPublicFallback?: boolean;
 }): Promise<FailoverChatResult> {
+  if (input.signal?.aborted) return chatDeadlineResult();
   let result = await generateChatPassOnce(input);
-  for (let attempt = 0; attempt < 2 && !result.ok && result.code === 'rate_limited'; attempt++) {
-    await sleep(computeBackoffDelayMs(attempt, 950));
+  for (let attempt = 0; attempt < 2 && !input.signal?.aborted && !result.ok && result.code === 'rate_limited'; attempt++) {
+    await chatBackoff(computeBackoffDelayMs(attempt, 950), input.signal);
+    if (input.signal?.aborted) return chatDeadlineResult();
     clearShortRateLimitCooldowns([
       'lovable_chat',
       'google_gemini_chat',
@@ -969,7 +974,30 @@ export async function generateChatWithFailover(input: {
     ]);
     result = await generateChatPassOnce(input);
   }
-  return result;
+  return input.signal?.aborted ? chatDeadlineResult() : result;
+}
+
+function chatDeadlineResult(): FailoverChatResult {
+  return { ok: false, code: 'error', error: 'O tempo limite de resposta da IA foi atingido.' };
+}
+
+function chatBackoff(ms: number, signal?: AbortSignal): Promise<void> {
+  if (!signal) return sleep(ms);
+  if (signal.aborted) return Promise.resolve();
+  return new Promise(resolve => {
+    const done = () => {
+      clearTimeout(timer);
+      signal.removeEventListener('abort', done);
+      resolve();
+    };
+    const timer = setTimeout(done, ms);
+    signal.addEventListener('abort', done, { once: true });
+  });
+}
+
+function chatAttemptSignal(signal: AbortSignal | undefined, ms: number): AbortSignal {
+  const timeout = AbortSignal.timeout(ms);
+  return signal ? AbortSignal.any([signal, timeout]) : timeout;
 }
 
 async function tryLovableChat(
@@ -978,6 +1006,7 @@ async function tryLovableChat(
     maxTokens?: number;
     temperature?: number;
     jsonMode?: boolean;
+    signal?: AbortSignal;
   },
   hasOtherProvider: boolean,
   state: ProviderAttemptState,
@@ -989,6 +1018,7 @@ async function tryLovableChat(
 
   const models = ['google/gemini-3-flash-preview', 'google/gemini-3.5-flash'] as const;
   for (const model of models) {
+    if (input.signal?.aborted) return null;
     try {
       const res = await generateChatCompletion({
         model,
@@ -996,13 +1026,14 @@ async function tryLovableChat(
         ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
         ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
         ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
-      });
+      }, input.signal ? { signal: input.signal } : undefined);
       const text = extractChatText(res.choices?.[0]?.message?.content);
       if (text) {
         const tokensUsed = Number((res as { usage?: { total_tokens?: number } }).usage?.total_tokens ?? 0);
         return { ok: true, text, provider: 'lovable', model, tokensUsed };
       }
     } catch (error) {
+      if (input.signal?.aborted) return null;
       if (error instanceof PaymentRequiredError) {
         state.sawPaymentRequired = true;
         markProviderExhausted('lovable_chat', 'payment_required');
@@ -1033,6 +1064,7 @@ async function tryGoogleGeminiDirectChat(
     maxTokens?: number;
     temperature?: number;
     jsonMode?: boolean;
+    signal?: AbortSignal;
     images?: Array<{ mimeType: string; data: string }>;
   },
   state: ProviderAttemptState,
@@ -1057,6 +1089,7 @@ async function tryGoogleGeminiDirectChat(
   const textModels = buildOrderedModelList(creds.googleGeminiTextModel, DEFAULT_GEMINI_TEXT_MODELS);
 
   for (const model of textModels) {
+    if (input.signal?.aborted) return null;
     try {
       const resp = await fetch(
         `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent?key=${encodeURIComponent(creds.googleGeminiKey)}`,
@@ -1074,7 +1107,7 @@ async function tryGoogleGeminiDirectChat(
               ...(input.jsonMode ? { responseMimeType: 'application/json' } : {}),
             },
           }),
-          signal: AbortSignal.timeout(30_000),
+          signal: chatAttemptSignal(input.signal, 30_000),
         },
       );
       if (isQuotaStatus(resp.status)) {
@@ -1118,10 +1151,11 @@ async function tryOpenAICompatibleChat(
     maxTokens?: number;
     temperature?: number;
     jsonMode?: boolean;
+    signal?: AbortSignal;
   },
   state: ProviderAttemptState,
 ): Promise<FailoverChatResult | null> {
-  if (isProviderInCooldown(prov.id)) return null;
+  if (input.signal?.aborted || isProviderInCooldown(prov.id)) return null;
   try {
     const resp = await fetch(`${prov.baseUrl}/chat/completions`, {
       method: 'POST',
@@ -1136,7 +1170,7 @@ async function tryOpenAICompatibleChat(
         ...(typeof input.maxTokens === 'number' && input.maxTokens > 0 ? { max_tokens: input.maxTokens } : {}),
         ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: chatAttemptSignal(input.signal, 30_000),
     });
 
     if (isQuotaStatus(resp.status)) {
@@ -1178,10 +1212,11 @@ async function tryAnthropicChat(
     messages: Array<{ role: 'system' | 'user' | 'assistant'; content: string }>;
     maxTokens?: number;
     temperature?: number;
+    signal?: AbortSignal;
   },
   state: ProviderAttemptState,
 ): Promise<FailoverChatResult | null> {
-  if (isProviderInCooldown(prov.id)) return null;
+  if (input.signal?.aborted || isProviderInCooldown(prov.id)) return null;
   try {
     const systemText = input.messages
       .filter((m) => m.role === 'system')
@@ -1206,7 +1241,7 @@ async function tryAnthropicChat(
         ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
         messages: conversation.length > 0 ? conversation : [{ role: 'user', content: systemText || 'Olá' }],
       }),
-      signal: AbortSignal.timeout(30_000),
+      signal: chatAttemptSignal(input.signal, 30_000),
     });
 
     if (isQuotaStatus(resp.status)) {
@@ -1249,8 +1284,12 @@ async function generateChatPassOnce(input: {
   maxTokens?: number;
   temperature?: number;
   jsonMode?: boolean;
+  signal?: AbortSignal;
+  skipPublicFallback?: boolean;
 }): Promise<FailoverChatResult> {
-  const creds = await loadBackupAICredentials();
+  if (input.signal?.aborted) return chatDeadlineResult();
+  const creds = await loadBackupAICredentials(input.signal);
+  if (input.signal?.aborted) return chatDeadlineResult();
   const hasAnyBackup = Boolean(
     creds.googleGeminiKey ||
       creds.litellmUrl && creds.litellmKey ||
@@ -1277,6 +1316,7 @@ async function generateChatPassOnce(input: {
   }
 
   for (const slot of order) {
+    if (input.signal?.aborted) return chatDeadlineResult();
     let hit: FailoverChatResult | null = null;
     if (slot === 'google_gemini_direct') {
       hit = await tryGoogleGeminiDirectChat(creds, input, state);
@@ -1320,6 +1360,7 @@ async function generateChatPassOnce(input: {
     if (hit) return hit;
   }
 
+  if (input.signal?.aborted) return chatDeadlineResult();
   if (creds.litellmUrl && creds.litellmKey && creds.litellmPriority !== 'primary') {
     const hit = await tryOpenAICompatibleChat(
       { id: 'litellm_chat', baseUrl: creds.litellmUrl, apiKey: creds.litellmKey, model: creds.litellmModel },
@@ -1330,6 +1371,7 @@ async function generateChatPassOnce(input: {
   }
 
   for (const extra of creds.extraChatProviders) {
+    if (input.signal?.aborted) return chatDeadlineResult();
     const hit =
       extra.kind === 'anthropic'
         ? await tryAnthropicChat(extra, input, state)
@@ -1338,7 +1380,8 @@ async function generateChatPassOnce(input: {
   }
 
   // Final open-source community safety net (Pollinations.ai — works even without an API key)
-  if (!isProviderInCooldown('pollinations_public_chat') && !creds.extraChatProviders.some((p) => p.id === 'pollinations_chat')) {
+  if (input.signal?.aborted) return chatDeadlineResult();
+  if (!input.skipPublicFallback && !isProviderInCooldown('pollinations_public_chat') && !creds.extraChatProviders.some((p) => p.id === 'pollinations_chat')) {
     try {
       const resp = await fetch('https://gen.pollinations.ai/v1/chat/completions', {
         method: 'POST',
@@ -1349,7 +1392,7 @@ async function generateChatPassOnce(input: {
           ...(typeof input.temperature === 'number' ? { temperature: input.temperature } : {}),
           ...(input.jsonMode ? { response_format: { type: 'json_object' } } : {}),
         }),
-        signal: AbortSignal.timeout(18_000),
+        signal: chatAttemptSignal(input.signal, 18_000),
       });
       if (resp.ok) {
         const body = (await resp.json()) as {

@@ -5,6 +5,7 @@ import {
   foldName,
   nextRunnableStep,
   normalizeNameOptions,
+  quickNamingDirection,
   type BrandNameOption,
   type BrandRun,
   type NameRefineMode,
@@ -608,7 +609,7 @@ export async function publishWebsiteForRun(
   return saved;
 }
 
-async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
+async function runStep(deps: Deps, run: BrandRun, key: StepKey, namingOnly = false): Promise<void> {
   const { repo, generator } = deps;
   const u = run.userId;
   switch (key) {
@@ -621,6 +622,14 @@ async function runStep(deps: Deps, run: BrandRun, key: StepKey): Promise<void> {
       return;
     }
     case 'positioning': {
+      if (namingOnly) {
+        // Naming already receives the entire brief. A separate model call here adds
+        // latency without being a prerequisite for generating useful suggestions.
+        await repo.updateStep(u, run.id, key, {
+          status: 'completed', message: quickNamingDirection(run.brief), finishedAt: now(),
+        });
+        return;
+      }
       const { text, model } = await generator.positioning(run.brief);
       await repo.setRunError(u, run.id, undefined, model);
       await repo.updateStep(u, run.id, key, { status: 'completed', message: text, finishedAt: now() });
@@ -758,7 +767,7 @@ export async function executeBrandRun(deps: Deps, userId: string, runId: string,
     });
     if (!started) return null;
     try {
-      await runStep(deps, started, step.key);
+      await runStep(deps, started, step.key, opts.namingOnly);
     } catch (e) {
       const message = e instanceof Error ? e.message : 'Erro inesperado.';
       await repo.updateStep(userId, runId, step.key, { status: 'failed', error: message, finishedAt: now() });

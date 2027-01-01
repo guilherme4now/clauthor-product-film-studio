@@ -12,6 +12,21 @@ export const CREATIVE_AVAILABILITY_DISCLAIMER =
   'Sugestão criativa gerada por IA. Não afirma disponibilidade de domínio, razão social ou registro de marca sem consulta oficial específica.';
 
 export const NAME_OPTIONS_COUNT = 18;
+/** The conversational flow starts with a manageable set. Advanced projects keep their configured count. */
+export const QUICK_NAME_OPTIONS_COUNT = 10;
+
+/** Initial creative direction is grounded in the submitted brief, not a second AI request.
+ * The full strategy is generated later, after the customer chooses a name.
+ */
+export function quickNamingDirection(brief: BrandBrief): string {
+  if (brief.positioning) return brief.positioning;
+  return [
+    brief.specialty || brief.segment || brief.brief,
+    brief.differential && `Diferencial: ${brief.differential}`,
+    brief.audience && `Público: ${brief.audience}`,
+    brief.style.length && `Estilo: ${brief.style.join(', ')}`,
+  ].filter(Boolean).join(' · ').slice(0, 300);
+}
 
 /* ───────────── Brief ───────────── */
 

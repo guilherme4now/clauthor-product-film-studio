@@ -100,6 +100,8 @@ describe('brand-launch pipeline', () => {
     expect(domainCalls).toBe(0);
     await executeBrandRun(deps, 'u1', run.id, { namingOnly: true });
     expect(deps.generator.calls.names).toBe(1);
+    expect(deps.generator.calls.positioning).toBe(0);
+    expect(result?.steps.find(step => step.key === 'positioning')?.message).toContain(brief.brief);
   });
 
   it('runs pre-approval steps (including trademark + domains), persists 10 names and awaits approval', async () => {

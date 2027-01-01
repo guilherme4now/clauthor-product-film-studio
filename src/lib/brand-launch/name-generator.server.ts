@@ -55,6 +55,9 @@ async function complete(system: string, user: string): Promise<{ text: string; m
       { role: 'user', content: user },
     ],
     jsonMode: true,
+    // Limit multi-provider retries to a single interactive naming budget.
+    signal: AbortSignal.timeout(45_000),
+    skipPublicFallback: true,
   });
   if (res.ok && res.text.trim()) {
     return { text: res.text, model: `${res.provider}:${res.model}` };
@@ -388,7 +391,7 @@ Gere exatamente ${count} nomes CRIATIVOS, MEMORÁVEIS e QUE FAÇAM REAL SENTIDO 
 NUNCA afirme que domínio, razão social ou marca estão disponíveis (trate tudo apenas como sugestão criativa).
 Evite clichês genéricos saturados e respeite estritamente palavras proibidas.
 Responda {"names":[{"name","meaning","rationale","pronunciation","pronunciationEase":"alta|media|complexa","genericRisk":"baixo|medio|alto","spellingVariations":["..."],"sloganSuggestions":["..."],"concept","personality":[],"scores":{"differentiation":0-100,"memorability":0-100,"segmentFit":0-100},"linguisticRisks":[],"domainSuggestions":["nome.com.br"]}]}.
-Os scores são estimativas qualitativas suas, seja crítico. Em linguisticRisks liste riscos reais ou [] se não vê nenhum.`,
+Seja conciso: meaning e concept até 80 caracteres cada, rationale até 140 caracteres, somente uma variação, um slogan curto, até três traços de personalidade e dois domínios sugeridos por nome. Não repita a mesma justificativa em vários campos. Os scores são estimativas qualitativas suas, seja crítico. Em linguisticRisks liste riscos reais ou [] se não vê nenhum.`,
     );
     if (result) {
       const parsed = parseJson(result.text);

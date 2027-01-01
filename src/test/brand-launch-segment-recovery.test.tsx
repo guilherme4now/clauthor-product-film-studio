@@ -1,10 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { brandBriefSchema } from '@/lib/brand-launch/domain';
 import { clearBrandEntryResume } from '@/lib/brand-launch/entry-intent';
 import { BRANDING_SEGMENT_PROFILES } from '@/lib/branding/segment-intelligence';
 
-const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), digital: vi.fn(), artworks: vi.fn(), retryArtwork: vi.fn(), refreshArtwork: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
+const calls = vi.hoisted(() => ({ create: vi.fn(), execute: vi.fn(), domains: vi.fn(), approve: vi.fn(), refine: vi.fn(), get: vi.fn(), list: vi.fn(), lookup: vi.fn(), research: vi.fn(), launch: vi.fn(), dna: vi.fn(), identity: vi.fn(), media: vi.fn(), digital: vi.fn(), artworks: vi.fn(), retryArtwork: vi.fn(), refreshArtwork: vi.fn(), logo: vi.fn(), mockups: vi.fn(), website: vi.fn(), unused: vi.fn() }));
 vi.mock('@/lib/templates/site-chat-edit.functions',()=>({proposeSiteTextEdits:vi.fn()}));
 vi.mock('@tanstack/react-start', () => ({ useServerFn: (fn: unknown) => fn }));
 vi.mock('@/lib/branding/admin-branding-catalog.functions', () => ({ listPublishedBrandingCatalogFn: async () => [] }));
@@ -13,11 +13,11 @@ vi.mock('@/lib/chat/general-assistant.functions', () => ({ runGeneralChatAssista
 vi.mock('@/components/space/chat-message-renderer', () => ({ ChatMessageBody: ({ text }: { text: string }) => <p>{text}</p> }));
 vi.mock('@/lib/brand-launch/brand-launch.functions', () => ({
   createBrandRunFn: calls.create, executeBrandRunFn: calls.execute, getBrandRunFn: calls.get, listBrandProjectsFn: calls.list,
-  analyzeBrandConflictsFn: calls.unused, applyBrandToMockupBoardFn: calls.unused, approveNameFn: calls.unused,
-  checkNameDomainsFn: calls.unused, editWebsiteChatFn: calls.unused, generateBrandDigitalArtFn: calls.digital,
+  analyzeBrandConflictsFn: calls.unused, applyBrandToMockupBoardFn: calls.unused, approveNameFn: calls.approve,
+  checkNameDomainsFn: calls.domains, editWebsiteChatFn: calls.unused, generateBrandDigitalArtFn: calls.digital,
   generateBrandDnaFn: calls.dna, generateMockupsFn: calls.mockups, generateLogoProposalsFn: calls.logo,
   generateVisualIdentityFn: calls.identity, generateWebsiteFn: calls.website, launchDirectBrandNameFn: calls.launch,
-  publishWebsiteFn: calls.unused, regenerateMockupFn: calls.unused, regenerateNamesFn: calls.unused,
+  publishWebsiteFn: calls.unused, regenerateMockupFn: calls.unused, regenerateNamesFn: calls.refine,
   updateWebsiteFn: calls.unused,
 }));
 vi.mock('@/components/brand-launch/branding-entitlement-bar', () => ({
@@ -157,7 +157,7 @@ describe('Brand Studio segment selection and recovery', () => {
     expect(screen.queryByText(/primeira venda no Pix/i)).not.toBeInTheDocument();
     startStarter(/Moda e fitness/);
     expect(await screen.findByText('Flor do Vale')).toBeInTheDocument();
-    expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['moda-fitness'].label }) });
+    expect(calls.create).toHaveBeenCalledWith({ data: expect.objectContaining({ segment: BRANDING_SEGMENT_PROFILES['moda-fitness'].label, suggestionCount: 10 }) });
     expect(calls.execute).toHaveBeenCalledWith({ data: { id: 'run-1', namingOnly: true } });
     expect(calls.get).toHaveBeenCalledTimes(1);
     expect(calls.execute.mock.invocationCallOrder[0]).toBeLessThan(calls.get.mock.invocationCallOrder[0]);
@@ -921,5 +921,77 @@ describe('Reuse the explicitly selected chat brand', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Usar esta marca' }));
     await waitFor(() => expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } }));
     expect(calls.launch).not.toHaveBeenCalled();
+  });
+});
+
+describe('minimal naming review', () => {
+  it('shows real progress phases before the request completes and removes the preloader on success', async () => {
+    let save!: (value: unknown) => void;
+    let generate!: (value: unknown) => void;
+    let load!: (value: unknown) => void;
+    calls.create.mockImplementationOnce(() => new Promise(resolve => { save = resolve; }));
+    calls.execute.mockImplementationOnce(() => new Promise(resolve => { generate = resolve; }));
+    calls.get.mockImplementationOnce(() => new Promise(resolve => { load = resolve; }));
+    render(<BrandLaunchChatFlow embedded />);
+    startStarter(/Cafeterias e alimentação/);
+    const panel = screen.getByRole('region', { name: 'Progresso da criação de nomes' });
+    expect(within(panel).getByRole('heading')).toHaveTextContent('Preparando seu projeto');
+    expect(within(panel).getByText('Salvar seu projeto').closest('li')).toHaveAttribute('aria-current', 'step');
+    expect(calls.execute).not.toHaveBeenCalled();
+    await act(async () => { save({ runId: 'run-1', projectId: 'project-1' }); });
+    expect(within(panel).getByRole('heading')).toHaveTextContent('Criando seus nomes');
+    expect(within(panel).getByText('Criar sugestões').closest('li')).toHaveAttribute('aria-current', 'step');
+    await act(async () => { generate({ ok: true }); });
+    expect(within(panel).getByRole('heading')).toHaveTextContent('Organizando suas sugestões');
+    await act(async () => { load(snapshot()); });
+    expect(await screen.findByRole('heading', { name: 'Escolha o nome da sua marca' })).toBeInTheDocument();
+    expect(screen.queryByRole('region', { name: 'Progresso da criação de nomes' })).not.toBeInTheDocument();
+    expect(calls.create).toHaveBeenCalledTimes(1);
+    expect(calls.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('does not start an implicit domain check or brand approval when clicking the name; keeps inconclusive choices visible', async () => {
+    const names = [
+      { id: 'name-1', name: 'Flor do Vale', rationale: 'Nome de teste' },
+      { id: 'name-2', name: 'Cedro', rationale: 'Outra proposta' },
+    ];
+    calls.get.mockResolvedValueOnce(snapshot('awaiting_approval', names));
+    render(<BrandLaunchChatFlow embedded />);
+    startStarter(/Cafeterias e alimentação/);
+    fireEvent.click(await screen.findByRole('heading', { name: 'Flor do Vale' }));
+    expect(calls.domains).not.toHaveBeenCalled();
+    expect(calls.approve).not.toHaveBeenCalled();
+    calls.get.mockResolvedValueOnce(snapshot('awaiting_approval', [
+      { ...names[0], domainChecks: [{ domain: 'flordovale.com.br', status: 'unknown', source: 'simulado' }] },
+      names[1],
+    ] as typeof names));
+    fireEvent.click(screen.getByRole('button', { name: 'Consultar domínio de Flor do Vale' }));
+    expect(await screen.findByText('Consulta de domínio inconclusiva.')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Flor do Vale' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cedro' })).toBeInTheDocument();
+    expect(calls.domains).toHaveBeenCalledWith({ data: { runId: 'run-1', nameId: 'name-1' } });
+    expect(calls.approve).not.toHaveBeenCalled();
+  });
+
+  it('keeps previous names while refining and discloses local fallback', async () => {
+    calls.get.mockResolvedValueOnce(snapshot());
+    let refine!: (value: unknown) => void;
+    calls.refine.mockImplementationOnce(() => new Promise(resolve => { refine = resolve; }));
+    render(<BrandLaunchChatFlow embedded />);
+    startStarter(/Cafeterias e alimentação/);
+    await screen.findByRole('heading', { name: 'Flor do Vale' });
+    fireEvent.click(screen.getByRole('button', { name: 'Mais curtos' }));
+    expect(screen.getByRole('heading', { name: 'Criando novas sugestões' })).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Flor do Vale' })).toBeInTheDocument();
+    expect(screen.getByRole('button', { name: 'Escolher Flor do Vale' })).toBeDisabled();
+    const local = snapshot('awaiting_approval', [
+      { id: 'name-1', name: 'Flor do Vale', rationale: 'Nome de teste' },
+      { id: 'name-2', name: 'Cedro', rationale: 'Outra proposta' },
+    ]);
+    calls.get.mockResolvedValueOnce({ ...local, run: { ...local.run, model: 'clauthor-local-engine' } });
+    await act(async () => { refine({ added: 1 }); });
+    expect(await screen.findByText(/A última geração usou o catálogo local/)).toBeInTheDocument();
+    expect(screen.getByRole('heading', { name: 'Cedro' })).toBeInTheDocument();
+    expect(calls.refine).toHaveBeenCalledWith({ data: { id: 'run-1', mode: 'shorter', deferChecks: true } });
   });
 });

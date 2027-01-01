@@ -44,9 +44,10 @@ import {
   Utensils,
 } from 'lucide-react';
 import { BrandMarkIcon } from './brand-mark-icon';
+import { BrandNamingProgress, type NamingPhase } from './brand-naming-progress';
 import { findPremiumBoard, PREMIUM_SOCIAL_BOARDS, premiumAssetUrl } from '@/lib/branding/premium-social-directions';
 import {
-  CREATIVE_AVAILABILITY_DISCLAIMER,
+  QUICK_NAME_OPTIONS_COUNT,
   STEP_LABELS,
   TRADEMARK_DISCLAIMER,
   brandBriefSchema,
@@ -519,6 +520,17 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
+  const [namingPhase, setNamingPhase] = useState<NamingPhase | null>(null);
+  const [namingBusiness, setNamingBusiness] = useState('');
+  const namesHeadingRef = useRef<HTMLHeadingElement>(null);
+  const previousNamingPhase = useRef<NamingPhase | null>(null);
+  useEffect(() => {
+    if (previousNamingPhase.current && !namingPhase && namesHeadingRef.current) {
+      namesHeadingRef.current.focus({ preventScroll: true });
+      namesHeadingRef.current.scrollIntoView?.({ block: 'nearest', behavior: 'auto' });
+    }
+    previousNamingPhase.current = namingPhase;
+  }, [namingPhase]);
   const generationActive = Boolean(busyLabel || artBusy || boardBatchProgress || applyingBoardId || generatingMaterial3DId || siteEditBusy || applyingTemplateId || regenMockupId);
   useEffect(() => {
     if (!generationActive) { setElapsedSeconds(0); return; }
@@ -893,11 +905,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       setError('');
       setNotice('');
       setSegmentRecovery(null);
+      setNamingBusiness(preparedBrief?.specialty || preparedBrief?.segment || attempt.brief?.specialty || attempt.brief?.segment || clean);
+      setNamingPhase(attempt.runId ? (attempt.executionCompleted ? 'loading' : 'generating') : 'saving');
       setBusyLabel(attempt.runId ? 'Retomando a criação da sua marca…' : 'Preparando o seu segmento e criando o projeto…');
       try {
         if (!attempt.runId) {
           const brief = attempt.brief ?? brandBriefSchema.parse({ brief: normalizedBrief, ...(segmentId ? { segment: BRANDING_SEGMENT_PROFILES[segmentId].label } : {}) });
-          const { runId: createdRunId } = await createRun({ data: brief });
+          const { runId: createdRunId } = await createRun({ data: { ...brief, suggestionCount: QUICK_NAME_OPTIONS_COUNT } });
           attempt = { ...attempt, runId: createdRunId };
           setRunId(createdRunId);
           if (ownerId) {
@@ -910,10 +924,12 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
         const target = attempt.runId!;
         // Loading an auxiliary project snapshot must not prevent naming from starting.
         if (!attempt.executionCompleted) {
+          setNamingPhase('generating');
           setBusyLabel('Criando sugestões de nomes…');
           await execRun({ data: { id: target, namingOnly: true } });
           attempt = { ...attempt, executionCompleted: true };
         }
+        setNamingPhase('loading');
         const result = await refreshRun(target);
         if (result.run.steps.some(step => ['understand', 'positioning', 'names', 'differentiation'].includes(step.key) && step.status === 'failed') || (result.run.status === 'failed' && result.names.length === 0)) {
           attempt = { ...attempt, executionCompleted: false };
@@ -939,6 +955,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       } finally {
         if (attempt.runId) void loadHistory();
         segmentStartLock.current = false;
+        setNamingPhase(null);
         setBusyLabel(null);
       }
     },
@@ -1361,7 +1378,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
 
   /** 1-CLICK MAGIC: approves name → generates Brand DNA → Logo SVG → 8 Mockups → Website automatically! */
   const handleOneClickLaunch = async (nameId: string, nameLabel: string) => {
-    if (!runId || busyLabel) return;
+    if (!runId || busyLabel || segmentStartLock.current) return;
+    segmentStartLock.current = true;
     setError('');
     setNotice('');
     try {
@@ -1378,6 +1396,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Erro durante a criação automática da marca.');
     } finally {
+      segmentStartLock.current = false;
       setBusyLabel(null);
     }
   };
@@ -1492,11 +1511,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
     onEdit={openArtworkCanvas}
   />;
 
-  const nonHiddenNames = (data?.names ?? []).filter((n) => !n.hidden);
-  const availableDomainNames = nonHiddenNames.filter(
-    (n) => !n.domainChecks || n.domainChecks.length === 0 || n.domainChecks.some((d) => d.status === 'available'),
-  );
-  const visibleNames = availableDomainNames.length > 0 ? availableDomainNames : nonHiddenNames;
+  // New batches appear first, without losing or re-generating previous suggestions.
+  const visibleNames = (data?.names ?? []).filter((n) => !n.hidden).sort((a, b) => (b.batch ?? 0) - (a.batch ?? 0));
   const compactEntryHeader = embedded && !data && !busyLabel && draftReady && !namingFocused && !runId;
 
   return (
@@ -1675,7 +1691,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
           }}>Recuperar projeto</button>
         </div>}
         {!data && !busyLabel && draftReady && (!runId || segmentRecovery) ? (
-          <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : embedded ? 'py-0 sm:py-2' : 'py-4 sm:py-6'} text-center`}>
+          <div className={`flex flex-col items-center justify-center ${namingFocused ? 'py-2 sm:py-3' : embedded ? 'py-2 sm:py-5' : 'py-4 sm:py-7'} text-center`}>
             {!namingFocused && <>
             {!embedded && <>
             <h1 className="text-[22px] font-semibold tracking-[-0.03em] text-white sm:text-[26px]">
@@ -1698,9 +1714,9 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             </>}
             {embedded && entryTool !== 'complete' && <h1 className="sr-only">{BRAND_ENTRY_LABELS[entryTool]}</h1>}
             {entryTool === 'complete' && (<>
-            {embedded && <h1 className="text-lg font-semibold tracking-tight text-white sm:text-xl">Você já tem o nome da marca?</h1>}
+            {embedded && <h1 className="text-2xl font-semibold tracking-[-0.04em] text-white sm:text-3xl">Você já tem o nome da marca?</h1>}
             {/* Naming mode */}
-            <div className="mt-5 inline-flex flex-wrap justify-center rounded-full bg-white/[0.05] p-1 text-xs ring-1 ring-white/[0.08]">
+            <div className="mt-4 flex w-full max-w-xl flex-wrap items-center gap-1 rounded-2xl border border-white/10 bg-white/[0.035] p-1.5 text-sm">
               <button
                 type="button"
                 onClick={() => {
@@ -1708,7 +1724,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   setLogoOnly(false);
                   setError('');
                 }}
-                className={`min-h-11 rounded-full px-4 py-1.5 font-medium transition ${
+                aria-pressed={startMode === 'segment'}
+                className={`min-h-12 flex-1 rounded-xl px-3 py-2 font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   startMode === 'segment'
                     ? 'bg-white text-[#0A0A0C] shadow-sm'
                     : 'text-white/65 hover:text-white'
@@ -1722,7 +1739,8 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                   setStartMode('direct_name');
                   setError('');
                 }}
-                className={`min-h-11 rounded-full px-4 py-1.5 font-medium transition ${
+                aria-pressed={startMode === 'direct_name'}
+                className={`min-h-12 flex-1 rounded-xl px-3 py-2 font-semibold transition focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${
                   startMode === 'direct_name'
                     ? 'bg-white text-[#0A0A0C] shadow-sm'
                     : 'text-white/65 hover:text-white'
@@ -1730,13 +1748,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               >
                 Já tenho o nome
               </button>
-              <button
-                type="button"
-                onClick={() => openWorkspace('names', 'new')}
-                className="min-h-11 rounded-full px-4 py-1.5 font-medium text-emerald-200 transition hover:bg-emerald-500/15 hover:text-white"
-              >
-                Mais opções
-              </button>
+
             </div>
 
             </>)}
@@ -1802,38 +1814,13 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
               </form>
             ) : (
               <div className={`${namingFocused ? 'mt-1 max-w-xl' : 'mt-5 max-w-3xl'} w-full space-y-3`}>
-                {!customSegmentOpen && <div className="grid w-full grid-cols-2 gap-2 text-left lg:grid-cols-3">
-                  {STARTER_CARDS.map((card) => {
-                    const Icon = card.icon;
-                    return (
-                      <button
-                        key={card.title}
-                        type="button"
-                        aria-pressed={customSegmentOpen && customSegmentId === card.segmentId}
-                        onClick={() => chooseStarterSegment(card.segmentId)}
-                        className={`group flex min-h-14 min-w-0 items-center gap-2 rounded-xl p-2.5 ring-1 transition duration-200 hover:bg-white/[0.06] hover:ring-white/[0.16] active:scale-[0.99] ${customSegmentOpen && customSegmentId === card.segmentId ? 'bg-white/[0.10] ring-white/35' : 'bg-white/[0.03] ring-white/[0.07]'}`}
-                      >
-                        <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.06] text-white/90 ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11] group-hover:text-white">
-                          <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
-                        </span>
-                        <div className="min-w-0 flex-1">
-                          <strong className="block break-words text-[12px] sm:text-[13px] font-medium tracking-[-0.01em] text-white">
-                            {card.title}
-                          </strong>
-                        </div>
-                      </button>
-                    );
-                  })}
-
-                  {/* 6th card: Any other business */}
+                {!customSegmentOpen && <div className="grid w-full grid-cols-1 gap-2.5 text-left min-[340px]:grid-cols-2 lg:grid-cols-3" role="group" aria-label="Escolha seu tipo de negócio">
+                  <h2 className="col-span-full mb-1 text-lg font-semibold tracking-tight text-white">Qual é o seu negócio?</h2>
+                  {/* The search entry makes uncommon niches easy to find immediately. */}
                   <button
                     type="button"
                     onClick={() => { setCatalogSearchOpen(true); setCatalogQuery(''); setShowAllMatches(false); setFromChat(false); setCustomSegmentOpen(true); }}
-                    className={`group col-span-full flex min-h-12 items-center gap-2 rounded-xl px-3 py-2 text-left transition duration-200 hover:-translate-y-0.5 active:scale-[0.99] ${
-                      customSegmentOpen
-                        ? 'bg-white/[0.08] ring-1 ring-white/30'
-                        : 'bg-white/[0.02] ring-1 ring-dashed ring-white/[0.15] hover:bg-white/[0.05] hover:ring-white/25'
-                    }`}
+                    className="group col-span-full flex min-h-14 items-center gap-3 rounded-xl border border-white/15 bg-white/[0.035] px-3 py-2.5 text-left transition hover:border-white/35 hover:bg-white/[0.07] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
                   >
                     <span className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white/[0.07] text-white ring-1 ring-white/[0.1]">
                       <Plus size={18} strokeWidth={1.7} aria-hidden="true" />
@@ -1842,9 +1829,33 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       <strong className="block break-words text-[12px] sm:text-[13px] font-medium tracking-[-0.01em] text-white">
                         Todos os segmentos
                       </strong>
-                      <p className="text-[11px] text-white/55">{BRANDING_SEGMENT_IDS.length} opções</p>
+                      <p className="text-xs text-white/70">Buscar ou descrever seu negócio · {BRANDING_SEGMENT_IDS.length} opções</p>
                     </div>
+                    <ChevronRight size={18} className="shrink-0 text-white/70" aria-hidden="true" />
                   </button>
+                  {STARTER_CARDS.map((card) => {
+                    const Icon = card.icon;
+                    return (
+                      <button
+                        key={card.title}
+                        type="button"
+                        aria-pressed={customSegmentOpen && customSegmentId === card.segmentId}
+                        onClick={() => chooseStarterSegment(card.segmentId)}
+                        className="group flex min-h-[106px] min-w-0 flex-col items-start justify-between gap-3 rounded-2xl border border-white/12 bg-[#161619] p-4 text-left transition hover:border-white/45 hover:bg-white/[0.065] focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white motion-safe:active:scale-[0.99]"
+                      >
+                        <span className="inline-flex size-9 shrink-0 items-center justify-center rounded-xl bg-white/[0.07] text-white ring-1 ring-white/[0.08] transition group-hover:bg-white/[0.11]">
+                          <Icon size={18} strokeWidth={1.6} aria-hidden="true" />
+                        </span>
+                        <div className="min-w-0 flex-1">
+                          <strong className="block break-words text-sm font-semibold leading-snug tracking-tight text-white">
+                            {card.title}
+                          </strong>
+                        </div>
+                      </button>
+                    );
+                  })}
+
+
                 </div>}
 
                 {customSegmentOpen && (
@@ -1860,11 +1871,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         setError(err instanceof Error ? err.message : 'Revise o briefing do seu negócio.');
                       }
                     }}
-                    className="space-y-4 rounded-[20px] bg-white/[0.035] p-4 text-left ring-1 ring-white/[0.10] sm:p-5"
+                    className="space-y-5 rounded-2xl border border-white/12 bg-[#151518] p-4 text-left sm:p-7"
                   >
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                      <h1 className="text-xl font-semibold tracking-tight text-white">Criar nomes</h1>
-                      <button type="button" onClick={() => setCustomSegmentOpen(false)} className="rounded-lg px-2 py-2 text-xs font-medium text-white/65 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Voltar aos segmentos">← Voltar</button>
+                      <h1 className="text-2xl font-semibold tracking-tight text-white">Criar nomes</h1>
+                      <button type="button" onClick={() => setCustomSegmentOpen(false)} className="min-h-11 rounded-lg px-3 text-sm font-medium text-white/75 transition hover:bg-white/10 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-white" aria-label="Voltar aos segmentos">← Voltar</button>
                     </div>
                     {catalogSearchOpen ? (
                       <div className="space-y-3">
@@ -1885,7 +1896,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         <button type="button" onClick={() => { setCustomSegmentId(null); setSpecialty(catalogQuery.trim()); setFromChat(false); setCatalogQuery(''); setCatalogSearchOpen(false); }} className="min-h-11 w-full rounded-xl border border-dashed border-white/20 px-3 py-2 text-left text-xs font-medium text-white/80 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white break-words">{catalogQuery.trim() ? `Usar “${catalogQuery.trim()}” como meu negócio` : 'Descrever meu negócio'}</button>
                       </div>
                     ) : <>
-                    <div className="flex items-center justify-between gap-3 rounded-xl bg-black/20 px-3 py-1.5" aria-label="Segmento escolhido" role="group">
+                    <div className="flex items-center justify-between gap-3 rounded-xl border border-white/10 bg-black/20 px-4 py-2" aria-label="Segmento escolhido" role="group">
                       <div className="min-w-0">
                         <p className="text-xs text-white/60">{fromChat ? 'Segmento identificado' : 'Segmento'}</p>
                         <p className="break-words text-sm font-medium text-white">{customSegmentId ? BRANDING_SEGMENT_PROFILES[customSegmentId].label : 'Negócio personalizado'}</p>
@@ -1924,10 +1935,11 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         </div>}
                       </div>}
                     </div>
+                    <p className="text-sm text-white/65">Comece com {QUICK_NAME_OPTIONS_COUNT} sugestões. Você poderá gerar mais.</p>
                     <button type="submit" disabled={!customSegmentId && specialty.trim().length < 2 && customSegmentText.trim().length < 2}
-                      className="inline-flex min-h-12 w-full items-center justify-center gap-1.5 rounded-xl bg-white px-4 py-3 text-sm font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
+                      className="inline-flex min-h-14 w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-3 text-base font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98] disabled:opacity-35 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-4 focus-visible:outline-white">
                       Gerar nomes para minha marca
-                      <ChevronRight size={13} strokeWidth={2} aria-hidden="true" />
+                      <ChevronRight size={17} strokeWidth={2} aria-hidden="true" />
                     </button>
                     </>}
                   </form>
@@ -1978,201 +1990,121 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             )}
 
             {/* Live progress pill */}
-            {busyLabel && (
+            {namingPhase && <BrandNamingProgress phase={namingPhase} elapsed={elapsedSeconds} business={namingBusiness} />}
+            {busyLabel && !namingPhase && (
               <div className="inline-flex items-center gap-2.5 rounded-full bg-white/[0.05] px-4 py-2 text-xs font-medium text-white/85 ring-1 ring-white/[0.1]">
                 <Loader2 size={14} strokeWidth={1.8} className="animate-spin text-white/80" aria-hidden="true" />
                 <span>{busyLabel}</span>
               </div>
             )}
 
-            {/* Step 1: Effortless Apple-style Brand Name Cards */}
             {data && visibleNames.length > 0 && !approved && (
-              <div className="space-y-3.5">
-                <div className="flex flex-wrap items-baseline justify-between gap-2">
-                  <p className="text-[13.5px] text-white/75">
-                    {entryTool === 'posts' ? 'Selecione o nome para preparar a campanha de 15 postagens.' : <>Selecione um nome para preparar a identidade visual da marca.</>}
-                  </p>
-                  <div className="flex items-center gap-2">
-                    <span className="text-[11px] text-white/40">{visibleNames.length} sugestões</span>
-                    <button
-                      type="button"
-                      onClick={() => openWorkspace('names', 'list')}
-                      className="rounded-full bg-white/[0.06] px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/25 hover:bg-emerald-500/15"
-                    >
-                      Ver detalhes Naming v2
-                    </button>
+              <section aria-labelledby="bl-name-results" className="space-y-5">
+                <div className="flex flex-wrap items-start justify-between gap-3">
+                  <div className="min-w-0">
+                    <h2 id="bl-name-results" ref={namesHeadingRef} tabIndex={-1} className="text-2xl font-semibold tracking-[-0.04em] text-white sm:text-3xl">Escolha o nome da sua marca</h2>
+                    <p className="mt-1 text-sm leading-relaxed text-white/70">
+                      {visibleNames.length} sugestões. {entryTool === 'posts' ? 'Escolha um nome para preparar suas postagens.' : 'Escolha seu favorito para começar a identidade visual.'}
+                    </p>
                   </div>
-                </div>
-                <p className="text-[11px] text-white/55">Consulte INPI e domínio nos nomes que mais gostar. As sugestões não significam disponibilidade ou registro.</p>
-                <p className="text-[11px] text-white/45">{CREATIVE_AVAILABILITY_DISCLAIMER}</p>
-
-                <div className="grid gap-2.5 sm:grid-cols-2">
-                  {visibleNames.map((n) => (
-                    <div
-                      key={n.id}
-                      className="group flex flex-col gap-2.5 rounded-[22px] bg-white/[0.03] p-4 ring-1 ring-white/[0.08] transition duration-200 hover:bg-white/[0.055] hover:ring-white/[0.16]"
-                    >
-                      <div className="flex items-start justify-between gap-3">
-                        <button
-                          type="button"
-                          onClick={() => void handleCheckDomain(n.id)}
-                          title="Clique para verificar .com.br e .com via RDAP"
-                          className="text-left"
-                        >
-                          <span className="block text-[16px] font-semibold tracking-[-0.02em] text-white transition group-hover:text-white">
-                            {n.name}
-                          </span>
-                          {n.pronunciation && (
-                            <span className="text-[11px] text-white/40">{n.pronunciation}</span>
-                          )}
-                        </button>
-                        <button
-                          type="button"
-                          disabled={busyLabel !== null}
-                          onClick={() => void handleOneClickLaunch(n.id, n.name)}
-                          className="inline-flex shrink-0 items-center gap-1 rounded-full bg-white px-3 py-1.5 text-[11.5px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.97] disabled:opacity-40"
-                        >
-                          {entryTool === 'posts' ? 'Preparar 15 postagens' : 'Criar marca'}
-                          <ChevronRight size={12} strokeWidth={2.2} aria-hidden="true" />
-                        </button>
-                      </div>
-
-                      {n.meaning && (
-                        <p className="text-[11.5px] text-white/75">
-                          <span className="text-white/45">Significado:</span> {n.meaning}
-                        </p>
-                      )}
-                      <p className="line-clamp-2 text-[12px] leading-relaxed text-white/55">{n.rationale}</p>
-                      {(n.sloganSuggestions?.[0] || n.genericRisk) && (
-                        <div className="flex flex-wrap items-center gap-1.5 text-[10.5px]">
-                          {n.sloganSuggestions?.[0] && (
-                            <span className="rounded-full bg-white/[0.05] px-2 py-0.5 italic text-white/65">
-                              “{n.sloganSuggestions[0]}”
-                            </span>
-                          )}
-                          {n.genericRisk && (
-                            <span className="rounded-full bg-white/[0.05] px-2 py-0.5 text-white/50">
-                              Risco genérico: {n.genericRisk === 'baixo' ? 'baixo' : n.genericRisk === 'alto' ? 'alto' : 'médio'}
-                            </span>
-                          )}
-                        </div>
-                      )}
-
-                      {/* Clean frosted Domain + INPI status pills (only available domains shown) */}
-                      <div className="mt-auto flex flex-wrap items-center gap-1.5 pt-1 text-[10.5px]">
-                        {n.domainChecks && n.domainChecks.length > 0 ? (
-                          (() => {
-                            const freeDomains = n.domainChecks.filter((d) => d.status === 'available');
-                            if (freeDomains.length === 0) {
-                              return (
-                                <button
-                                  type="button"
-                                  title="Nenhum domínio livre encontrado nesta consulta — clique para reconsultar"
-                                  onClick={() => void handleCheckDomain(n.id)}
-                                  className="inline-flex items-center gap-1.5 rounded-full bg-white/[0.05] px-2.5 py-0.5 font-medium text-white/55 ring-1 ring-white/10 transition hover:bg-white/[0.1]"
-                                >
-                                  Sem domínio livre
-                                </button>
-                              );
-                            }
-                            return freeDomains.slice(0, 3).map((d) => (
-                              <button
-                                key={d.domain}
-                                type="button"
-                                title={d.detail || `${d.source} — domínio liberado`}
-                                onClick={() => void handleCheckDomain(n.id)}
-                                className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/12 px-2.5 py-0.5 font-medium text-emerald-200 ring-1 ring-emerald-400/25 transition hover:opacity-90"
-                              >
-                                <span className="h-1.5 w-1.5 rounded-full bg-emerald-400" />
-                                {d.domain} · livre
-                              </button>
-                            ));
-                          })()
-                        ) : (
-                          <button
-                            type="button"
-                            disabled={checkingDomainId === n.id}
-                            onClick={() => void handleCheckDomain(n.id)}
-                            className="inline-flex items-center gap-1 rounded-full bg-white/[0.04] px-2.5 py-0.5 text-white/65 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white"
-                          >
-                            {checkingDomainId === n.id ? (
-                              <Loader2 size={10} strokeWidth={1.8} className="animate-spin" />
-                            ) : (
-                              <Globe size={10} strokeWidth={1.7} />
-                            )}
-                            Checar domínio
-                          </button>
-                        )}
-                        {(() => {
-                          const liveRep = data.trademarkReports.find((r) => r.nameOptionId === n.id);
-                          const tmLevel = liveRep ? liveRep.risk : (n.trademark?.level ?? null);
-                          const tmLoaded = liveRep ? liveRep.baseLoaded : (n.trademark?.baseLoaded ?? false);
-                          const tmSource = formatInpiSourceForUser(liveRep?.source ?? n.trademark?.source);
-                          const tmVersion = formatInpiBaseVersionForUser(
-                            liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Clique para ver status e processos no INPI',
-                          );
-                          const isThisChecking = inpiModalLoading && inpiModalTarget?.nameId === n.id;
-                          return (
-                            <span className="inline-flex items-center gap-1">
-                              <button
-                                type="button"
-                                disabled={busyLabel !== null}
-                                onClick={() => void openInpiInspector(n.id, n.name)}
-                                title={`${tmSource} · ${tmVersion} — clique para abrir detalhes e consultar este nome no INPI`}
-                                className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 font-medium transition hover:opacity-90 disabled:opacity-50 ${riskBadgeClass(tmLevel)}`}
-                              >
-                                {isThisChecking && <Loader2 size={10} className="animate-spin" />}
-                                INPI: {riskText(tmLevel, tmLoaded)}
-                              </button>
-                              <InpiRiskHelpButton
-                                risk={tmLevel}
-                                baseLoaded={tmLoaded}
-                                brandName={n.name}
-                                onInspectName={() => void openInpiInspector(n.id, n.name)}
-                              />
-                            </span>
-                          );
-                        })()}
-                      </div>
-                    </div>
-                  ))}
+                  <button type="button" disabled={Boolean(busyLabel)} onClick={() => openWorkspace('names', 'list')}
+                    className="min-h-11 rounded-xl border border-white/15 px-3 text-sm font-medium text-white/75 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40">
+                    Todas as ferramentas
+                  </button>
                 </div>
 
-                {/* Minimalist Apple refine chips */}
-                <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                  {(
-                    [
-                      ['more', 'Mais 10 opções'],
+                {data.run.model === 'clauthor-local-engine' && <p role="status" className="rounded-xl border border-white/15 bg-white/5 px-4 py-3 text-sm text-white/80">A última geração usou o catálogo local porque a IA não respondeu. As sugestões anteriores continuam salvas. Você pode tentar gerar novas opções.</p>}
+
+                <div className="space-y-2">
+                  <p className="text-sm font-medium text-white/85">Quer outras opções?</p>
+                  <div className="flex flex-wrap gap-2" role="group" aria-label="Refinar sugestões">
+                    {([
+                      ['more', 'Gerar mais'],
                       ['shorter', 'Mais curtos'],
                       ['sophisticated', 'Mais sofisticados'],
                       ['portuguese', 'Em português'],
                       ['international', 'Internacionais'],
-                    ] as const
-                  ).map(([mode, label]) => (
-                    <button
-                      key={mode}
-                      type="button"
-                      disabled={busyLabel !== null}
-                      onClick={async () => {
-                        if (!runId) return;
-                        setError('');
-                        setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`);
-                        try {
-                          await regenNames({ data: { id: runId, mode, deferChecks: true } });
-                          await refreshRun(runId);
-                        } catch (err) {
-                          setError(err instanceof Error ? err.message : 'Não foi possível gerar mais nomes agora.');
-                        } finally {
-                          setBusyLabel(null);
-                        }
-                      }}
-                      className="rounded-full bg-white/[0.04] px-3 py-1 text-[11.5px] font-medium text-white/70 ring-1 ring-white/[0.08] transition hover:bg-white/[0.1] hover:text-white active:scale-[0.98] disabled:opacity-40"
-                    >
-                      {label}
-                    </button>
-                  ))}
+                    ] as const).map(([mode, label]) => (
+                      <button key={mode} type="button" disabled={Boolean(busyLabel)}
+                        onClick={async () => {
+                          if (!runId || segmentStartLock.current || busyLabel) return;
+                          segmentStartLock.current = true;
+                          setError('');
+                          setNamingBusiness(data.run.brief.specialty || data.run.brief.segment || data.run.brief.brief);
+                          setNamingPhase('refining');
+                          setBusyLabel(`Gerando nomes (${label.toLowerCase()})…`);
+                          try {
+                            await regenNames({ data: { id: runId, mode, deferChecks: true } });
+                            await refreshRun(runId);
+                          } catch (err) {
+                            setError(err instanceof Error ? err.message : 'Não foi possível gerar mais nomes agora.');
+                          } finally {
+                            segmentStartLock.current = false;
+                            setNamingPhase(null);
+                            setBusyLabel(null);
+                          }
+                        }}
+                        className="min-h-11 rounded-xl border border-white/15 bg-white/[0.035] px-3 text-sm font-medium text-white/85 transition hover:border-white/40 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-40">
+                        {label}
+                      </button>
+                    ))}
+                  </div>
                 </div>
-              </div>
+
+                <p className="text-sm leading-relaxed text-white/65">Consulte domínio e INPI nos nomes que gostar. Uma sugestão não garante disponibilidade ou registro.</p>
+
+                <div className="grid min-w-0 gap-3 sm:grid-cols-2">
+                  {visibleNames.map((n, index) => {
+                    const freeDomains = n.domainChecks?.filter(d => d.status === 'available') ?? [];
+                    const checked = Boolean(n.domainChecks?.length);
+                    const inconclusive = n.domainChecks?.some(d => d.status === 'unknown');
+                    const liveRep = data.trademarkReports.find(r => r.nameOptionId === n.id);
+                    const tmLevel = liveRep ? liveRep.risk : (n.trademark?.level ?? null);
+                    const tmLoaded = liveRep ? liveRep.baseLoaded : (n.trademark?.baseLoaded ?? false);
+                    const tmSource = formatInpiSourceForUser(liveRep?.source ?? n.trademark?.source);
+                    const tmVersion = formatInpiBaseVersionForUser(liveRep?.baseVersion ?? n.trademark?.baseVersion ?? 'Consulta sob demanda');
+                    const disabled = Boolean(busyLabel);
+                    return (
+                      <article key={n.id} aria-label={n.name} className="flex min-w-0 flex-col overflow-hidden rounded-2xl border border-white/12 bg-[#151518]">
+                        {/* Neutral typographic preview, not a fabricated logo. */}
+                        <div className={`flex min-h-[120px] flex-col items-center justify-center gap-1.5 px-5 py-7 text-center ${index % 3 === 0 ? 'bg-[#eeeae3] text-[#272624]' : index % 3 === 1 ? 'bg-[#252b29] text-[#f2f4f2]' : 'bg-[#dce4eb] text-[#26313b]'}`}>
+                          <h3 className="max-w-full break-words text-[clamp(1.5rem,4vw,2.125rem)] font-semibold leading-tight tracking-[-0.045em]">{n.name}</h3>
+                          {n.sloganSuggestions?.[0] && <p className="max-w-full break-words text-xs leading-relaxed opacity-80">{n.sloganSuggestions[0]}</p>}
+                        </div>
+                        <div className="flex flex-1 flex-col gap-3 p-4 sm:p-5">
+                          {(n.meaning || n.rationale) && <p className="break-words text-sm leading-relaxed text-white/85">{n.meaning || n.rationale}</p>}
+                          {n.meaning && n.rationale && n.meaning !== n.rationale && <details className="text-sm text-white/70">
+                            <summary className="min-h-9 cursor-pointer py-2 font-medium text-white/75 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white">Por que esse nome?</summary>
+                            <p className="mt-1 break-words leading-relaxed">{n.rationale}</p>
+                            {n.pronunciation && n.pronunciation !== n.name && <p className="mt-1">Pronúncia: {n.pronunciation}</p>}
+                          </details>}
+                          {freeDomains.length > 0 && <p className="break-all text-sm font-medium text-emerald-200">{freeDomains.map(d => d.domain).join(' · ')} <span className="font-normal text-white/65">livre na consulta</span></p>}
+                          {checked && !freeDomains.length && <p role="status" className="text-xs text-white/70">{inconclusive ? 'Consulta de domínio inconclusiva.' : 'Domínios consultados já registrados.'}</p>}
+                          <div className="mt-auto grid grid-cols-2 gap-2 pt-1">
+                            <button type="button" aria-label={`Consultar domínio de ${n.name}`} disabled={disabled || Boolean(checkingDomainId)}
+                              onClick={() => void handleCheckDomain(n.id)}
+                              className="inline-flex min-h-11 min-w-0 items-center justify-center gap-1.5 rounded-xl border border-white/15 px-2 text-center text-xs font-medium text-white/80 hover:bg-white/10 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-45">
+                              {checkingDomainId === n.id ? <Loader2 size={15} className="shrink-0 motion-safe:animate-spin" aria-hidden="true"/> : <Globe size={15} className="shrink-0" aria-hidden="true"/>}
+                              {checkingDomainId === n.id ? 'Consultando' : 'Domínio'}
+                            </button>
+                            <button type="button" aria-label={`Consultar INPI de ${n.name}`} disabled={disabled || inpiModalLoading}
+                              onClick={() => void openInpiInspector(n.id, n.name)} title={`${tmSource} · ${tmVersion}`}
+                              className={`inline-flex min-h-11 min-w-0 items-center justify-center gap-1 rounded-xl border px-2 text-center text-xs font-medium hover:brightness-125 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white disabled:opacity-45 ${riskBadgeClass(tmLevel)}`}>
+                              {inpiModalLoading && inpiModalTarget?.nameId === n.id && <Loader2 size={14} className="shrink-0 motion-safe:animate-spin" aria-hidden="true"/>}
+                              {tmLoaded && tmLevel ? `INPI: ${riskText(tmLevel, tmLoaded)}` : 'Consultar INPI'}
+                            </button>
+                          </div>
+                          <button type="button" disabled={disabled || Boolean(checkingDomainId) || inpiModalLoading} aria-label={`Escolher ${n.name}`}
+                            onClick={() => void handleOneClickLaunch(n.id, n.name)}
+                            className="inline-flex min-h-12 w-full items-center justify-center gap-2 rounded-xl bg-white px-3 py-2 text-sm font-semibold text-[#151518] transition hover:bg-white/90 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white disabled:opacity-40">
+                            {entryTool === 'posts' ? 'Preparar 15 postagens' : 'Escolher este nome'} <ChevronRight size={17} aria-hidden="true"/>
+                          </button>
+                        </div>
+                      </article>
+                    );
+                  })}
+                </div>
+              </section>
             )}
 
             {/* Step 2: Sticky-Header Central de Criação (no long chat scrolling!) */}
@@ -3622,7 +3554,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     : regenMockupId
                       ? 'Gerando nova versão fotorrealista do mockup…'
                       : null);
-        if (!floatingStatus || typeof document === 'undefined') return null;
+        if (namingPhase || !floatingStatus || typeof document === 'undefined') return null;
         return createPortal(
           <div
             role="status"
