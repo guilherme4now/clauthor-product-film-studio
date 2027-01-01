@@ -48,6 +48,32 @@ beforeEach(() => {
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe('UX de recuperação de campanhas', () => {
+  it('makes the campaign photo and visual references available before opening advanced settings, without generation', async () => {
+    mocks.load.mockResolvedValue(fixture());
+    render(<SocialCampaign15Studio projectId="visual-campaign" dna={dna}/>);
+    const photo=await screen.findByLabelText('Foto própria para toda a campanha');
+    expect(photo.closest('details')).toBeNull();
+    const cards=screen.getAllByTestId(/^social-art-card-/);
+    expect(cards).toHaveLength(15);
+    expect(screen.getByText('Personalizar campanha, referências e fotos').closest('details')).not.toHaveAttribute('open');
+    expect(screen.getAllByText(/Referência · aguardando geração|^Aguardando geração$/)).toHaveLength(15);
+    expect(screen.getByRole('button',{name:'Gerar arte 1 (1 crédito)'})).toBeVisible();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('authorizes individual artwork downloads by project and asset before accessing the image', async () => {
+    const existing=fixture();
+    existing.items[0]={...existing.items[0]!,imageUrl:'https://example.test/first.png',generatedAssetId:'first-asset'};
+    mocks.load.mockResolvedValue(existing);
+    mocks.download.mockResolvedValue({allowed:false});
+    const fetchImage=vi.fn();
+    vi.stubGlobal('fetch',fetchImage);
+    render(<SocialCampaign15Studio projectId="download-one" dna={dna}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Baixar arte 1'}));
+    await waitFor(()=>expect(mocks.download).toHaveBeenCalledWith(expect.objectContaining({projectId:'download-one',assetType:'social_art',assetId:'first-asset'})));
+    expect(fetchImage).not.toHaveBeenCalled();
+    expect(screen.queryByRole('button',{name:'Baixar arte 2'})).not.toBeInTheDocument();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
   it('recupera a campanha, conserva a imagem ao mudar formato e salva o tema editado', async () => {
     const existing = fixture();
     existing.items[0] = { ...existing.items[0]!, imageUrl: 'https://example.test/arte.png', generatedAssetId: 'image-1' };

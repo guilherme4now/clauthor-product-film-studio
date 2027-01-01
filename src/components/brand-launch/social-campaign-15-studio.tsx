@@ -1,5 +1,5 @@
 import { BrandCompleteOfferPreview } from './brand-project-media-panel';
-import { buildSocialCampaignDownload } from '@/lib/branding/social-campaign-download';
+import { buildSocialCampaignDownload, buildSocialArtDownload } from '@/lib/branding/social-campaign-download';
 import { downloadZipArchive } from '@/lib/studio/zip-export';
 import { BrandingSegmentOptions } from '@/components/brand-launch/branding-segment-options';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -205,6 +205,7 @@ function SocialCampaign15StudioSession({
   const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
   const [downloadingCampaign, setDownloadingCampaign] = useState(false);
+  const [downloadingArt, setDownloadingArt] = useState<string | null>(null);
   const downloadInFlight = useRef(false);
   const [research, setResearch] = useState<SocialCampaignDraft['research']>();
 
@@ -761,6 +762,26 @@ function SocialCampaign15StudioSession({
       if (mounted.current) setDownloadingCampaign(false);
     }
   };
+  const downloadSingleArt = async (item: SocialCampaignPostItem) => {
+    if (!item.imageUrl || !item.generatedAssetId || downloadInFlight.current) return;
+    downloadInFlight.current = true; setDownloadingArt(item.id); setError('');
+    try {
+      await requestAuthorizedDownload({
+        projectId, assetType: 'social_art', assetId: item.generatedAssetId,
+        filename: `post-${String(item.index).padStart(2,'0')}`,
+        onAuthorized: async () => {
+          try {
+            const entry = await buildSocialArtDownload(item);
+            if (!mounted.current) return;
+            const url = URL.createObjectURL(new Blob([new Uint8Array(entry.data)]));
+            const anchor = document.createElement('a'); anchor.href = url; anchor.download = entry.filename.split('/').at(-1)!; anchor.click();
+            window.setTimeout(() => URL.revokeObjectURL(url), 1000);
+            setNotice(`Arte ${item.index} preparada para download.`);
+          } catch (error) { if (mounted.current) setError(error instanceof Error ? error.message : 'Não foi possível baixar a arte.'); }
+        },
+      });
+    } finally { downloadInFlight.current = false; if (mounted.current) setDownloadingArt(null); }
+  };
   const activeCanvasItem = canvasArtId ? items.find((i) => i.id === canvasArtId) ?? null : null;
 
   if (!canEditDraft) return (
@@ -812,7 +833,7 @@ function SocialCampaign15StudioSession({
             >
               <Calendar size={12} /> Calendário Editorial
             </button>
-            <button type="button" className={btnGhost} disabled={!canDownloadCampaign || downloadingCampaign || batchRunning || Boolean(busyId)}
+            <button type="button" className={btnGhost} disabled={!canDownloadCampaign || downloadingCampaign || Boolean(downloadingArt) || batchRunning || Boolean(busyId)}
               onClick={() => void downloadCampaign()}>
               {downloadingCampaign ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
               {downloadingCampaign ? 'Preparando ZIP…' : 'Baixar 15 artes (ZIP)'}
@@ -880,6 +901,24 @@ function SocialCampaign15StudioSession({
               className="min-h-12 w-full rounded-xl border border-white/15 bg-black/30 px-3 py-2 text-base text-white"
             />
           </label>
+
+        <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/75">
+          <label className="block space-y-2">
+            <span className="font-semibold text-white">Foto do produto, loja ou equipe (opcional)</span>
+            <input type="file" accept="image/jpeg,image/png,image/webp"
+              aria-label="Foto própria para toda a campanha"
+              disabled={batchRunning || Boolean(busyId)}
+              onChange={event => { void selectCustomerPhoto(null, event.target.files?.[0]); event.target.value = ''; }}
+              className="block w-full text-xs text-white/70 file:mr-2 file:rounded file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-white" />
+          </label>
+          {campaignPhoto && <div className="flex items-center gap-3">
+            <img src={campaignPhoto} alt="Foto da campanha selecionada" className="h-16 w-16 rounded object-cover" />
+            <span>Foto aplicada às próximas artes, salvo quando houver foto individual.</span>
+            <button type="button" disabled={batchRunning || Boolean(busyId)}
+              onClick={() => setCampaignPhoto(undefined)} className="underline">Remover foto da campanha</button>
+          </div>}
+          <p className="text-white/50">Uma foto para as 15 artes. JPG, PNG ou WebP até 5 MB. Use fotos autorizadas; a seleção fica nesta sessão.</p>
+        </div>
 
         <div className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-4" aria-live="polite">
           <div className="flex items-center justify-between gap-2 text-sm">
@@ -1052,23 +1091,7 @@ function SocialCampaign15StudioSession({
           />
         </label>
 
-        <div className="space-y-2 rounded-xl border border-white/10 bg-black/20 p-3 text-xs text-white/75">
-          <label className="block space-y-2">
-            <span className="font-semibold text-white">Foto do seu produto ou da sua equipe (opcional)</span>
-            <input type="file" accept="image/jpeg,image/png,image/webp"
-              aria-label="Foto própria para toda a campanha"
-              disabled={batchRunning || Boolean(busyId)}
-              onChange={event => { void selectCustomerPhoto(null, event.target.files?.[0]); event.target.value = ''; }}
-              className="block w-full text-xs text-white/70 file:mr-2 file:rounded file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-white" />
-          </label>
-          {campaignPhoto && <div className="flex items-center gap-3">
-            <img src={campaignPhoto} alt="Foto da campanha selecionada" className="h-16 w-16 rounded object-cover" />
-            <span>Foto aplicada às próximas artes, salvo quando houver foto individual.</span>
-            <button type="button" disabled={batchRunning || Boolean(busyId)}
-              onClick={() => setCampaignPhoto(undefined)} className="underline">Remover foto da campanha</button>
-          </div>}
-          <p className="text-white/50">Envie uma vez para as 15 artes. A foto orienta a identidade real do produto ou pessoa; a composição varia por postagem. JPG, PNG ou WebP até 5 MB. Use fotos autorizadas. A seleção fica nesta sessão.</p>
-        </div>
+
 
         {selectedCollection?.id.startsWith(PREMIUM_SOCIAL_PREFIX) && (
           <div className="rounded-xl border border-white/10 bg-black/20 p-3">
@@ -1151,21 +1174,16 @@ function SocialCampaign15StudioSession({
             return (
               <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 p-3 text-xs sm:p-4`}>
                 {item.imageUrl ? <img src={item.imageUrl} alt={item.title} className="mb-3 aspect-[4/5] w-full rounded-xl border border-white/10 bg-black/30 object-contain" loading="lazy" /> : (
-                  <div className="mb-3 flex aspect-[4/5] flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-white/15 bg-black/20 text-center text-white/55">
-                    {busyId === item.id ? <Loader2 size={25} className="animate-spin" /> : <ImageIcon size={28} strokeWidth={1.25} />}
-                    <span className="text-xs">{busyId === item.id ? 'Gerando imagem…' : item.generatedAssetId ? 'Imagem salva indisponível' : 'Aguardando geração'}</span>
+                  <div className="relative mb-3 flex aspect-[4/5] flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/10 bg-black/20 text-center text-white/65">
+                    {!item.generatedAssetId && item.referencePreviewUrl && <img src={item.referencePreviewUrl} alt="Referência de composição, não é arte gerada" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-70"/>}
+                    <span className="relative flex items-center gap-1.5 rounded-lg bg-black/85 px-3 py-2 text-xs font-medium text-white">{busyId === item.id ? <Loader2 size={15} className="animate-spin" /> : <ImageIcon size={15} strokeWidth={1.5} />}{busyId === item.id ? 'Gerando imagem…' : item.generatedAssetId ? 'Imagem salva indisponível' : item.referencePreviewUrl ? 'Referência · aguardando geração' : 'Aguardando geração'}</span>
                   </div>
                 )}
-                {item.imageUrl&&item.generatedAssetId&&<button type="button" data-testid={`btn-edit-canvas-${item.id}`} className={btnGhost+' mb-3 min-h-10 w-full justify-center'} onClick={()=>setCanvasArtId(item.id)}><Pencil size={14}/> Editar imagem no Canvas</button>}
+                {item.imageUrl&&item.generatedAssetId&&<div className="mb-3 grid grid-cols-2 gap-2"><button type="button" data-testid={`btn-edit-canvas-${item.id}`} className={btnGhost+' min-h-11 justify-center'} onClick={()=>setCanvasArtId(item.id)} aria-label="Editar imagem no Canvas"><Pencil size={14}/> Editar</button><button type="button" className={btnGhost+' min-h-11 justify-center'} aria-label={`Baixar arte ${item.index}`} disabled={Boolean(downloadingArt)||downloadingCampaign} onClick={()=>void downloadSingleArt(item)}><Download size={14}/> {downloadingArt===item.id?'Preparando…':'Baixar'}</button></div>}
+                {!item.imageUrl && !item.generatedAssetId && <button type="button" className={btnGhost+' mb-3 min-h-11 w-full justify-center'} aria-label={`Gerar arte ${item.index} (1 crédito)`} disabled={batchRunning || Boolean(busyId)} onClick={()=>void handleGenerateOne(item,false)}><Sparkles size={14}/> Gerar arte · 1 crédito</button>}
                 <details className="space-y-3">
                   <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-white">
                     <div className="flex items-center gap-3">
-                      {!item.imageUrl && item.referencePreviewUrl && (selectedCollection?.assetIds.includes(item.referenceAssetId ?? '') || premiumPostDirection(segment, item.index)?.referenceId === item.referenceAssetId) && (
-                        <div className="w-16 shrink-0 space-y-1 sm:w-20">
-                          <img src={item.referencePreviewUrl} alt="" loading="lazy" decoding="async" className="aspect-[4/5] w-full rounded-lg object-cover" />
-                          <span className="block text-center text-[10px] text-white/55">Referência</span>
-                        </div>
-                      )}
                       <div className="min-w-0 flex-1 space-y-1">
                         <p className="text-[11px] text-white/55">Postagem {item.index} · {SOCIAL_FORMAT_LABELS[item.format]}</p>
                         <h3 className="break-words text-sm font-semibold text-white sm:text-base">{item.title}</h3>
@@ -1354,17 +1372,7 @@ function SocialCampaign15StudioSession({
 
                 <div className="flex flex-wrap items-center justify-between gap-2 pt-1">
                   <div className="flex flex-wrap gap-1.5">
-                    {!item.imageUrl ? (
-                      <button
-                        type="button"
-                        className={btnPrimary}
-                        disabled={batchRunning || Boolean(busyId) || Boolean(item.generatedAssetId)}
-                        onClick={() => void handleGenerateOne(item, false)}
-                      >
-                        {busyId === item.id ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
-                        {item.generatedAssetId ? 'Arte salva indisponível' : 'Gerar arte (1 crédito)'}
-                      </button>
-                    ) : (
+                    {item.imageUrl && (
                       <button
                         type="button"
                         data-testid={`btn-regenerate-art-${item.id}`}

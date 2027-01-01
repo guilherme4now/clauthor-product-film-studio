@@ -3,7 +3,7 @@ import { WebsiteBlockEditor } from '@/components/brand-launch/website-block-edit
 import { customSiteBlockSchema,type CustomSiteBlock } from '@/lib/templates/custom-site-block';
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 const ImportedSitePublishPanel=lazy(()=>import('./imported-site-publish-panel').then(m=>({default:m.ImportedSitePublishPanel})));
-import { ArrowDown, ArrowUp, Download, Eye, EyeOff, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2, Redo2, Plus, Maximize2, Minimize2 } from 'lucide-react';
+import { ArrowDown, ArrowUp, Download, Eye, EyeOff, ImagePlus, Loader2, Monitor, Save, Smartphone, Undo2, Redo2, Plus, Maximize2, Minimize2, Globe2 } from 'lucide-react';
 import { buildImportedSiteZip, fetchModelFile, getEditFields, getSiteSections, orderedSiteSections, initialSiteDraft, modelPages, readSiteDraft, renderImportedSite, SITE_FONTS, siteContactLinks, siteDraftKey, sitePageSource, duplicateSitePage, removeAddedSitePage, type SiteDraft, type SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 import { useServerFn } from '@tanstack/react-start';
@@ -362,7 +362,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         {<button type="button" className={secondary} disabled={!chatHistory.length||chatHistory.at(-1)?.after!==draft} aria-label="Desfazer edição do chat" title="Desfazer apenas a última edição do chat" onClick={()=>setChatNotice(undoChat())}><Undo2 size={15}/><span className="site-chat-toolbar-label"> Desfazer chat</span></button>}
         <button type="button" className={secondary} onClick={save} aria-label="Salvar rascunho"><Save size={15}/><span className="site-chat-toolbar-label">Salvar rascunho</span></button>
         {ownerId&&<button type="button" disabled={cloudBusy} className={secondary} onClick={()=>void saveCloud()}>{cloudBusy?'Salvando na nuvem…':'Salvar na nuvem'}</button>}
-        <button type="button" disabled={!!download||!html} className="inline-flex items-center gap-2 rounded-lg bg-[#e5484d] px-3 py-2 text-xs font-semibold text-white hover:bg-[#cf3d42] disabled:opacity-50" onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span className="site-chat-toolbar-label">{download||'Baixar site'}</span></button>
+        <button type="button" disabled={!!download||!html} className={secondary} onClick={exportSite} aria-label={download||"Baixar site"} title="Baixar site">{download?<Loader2 size={15} className="animate-spin"/>:<Download size={15}/>} <span className="site-chat-toolbar-label">{download||'Baixar site'}</span></button>
+        <button type="button" className="site-publish-primary inline-flex items-center justify-center gap-2 rounded-lg bg-[#d82b43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#bf2439]" aria-label="Publicar site" onClick={()=>{setTab('publish');setPublishOpened(true);setMobilePane('edit');setFocusPreview(false);}}><Globe2 size={15}/> Publicar site</button>
       </div>
     </div>
     {cloudFeedback&&<p role="status" className="px-3 py-2 text-xs text-emerald-300">{cloudFeedback}</p>}
@@ -371,7 +372,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
-    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(310px,360px)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview}>
+    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(260px,30%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,25%)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
           {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}

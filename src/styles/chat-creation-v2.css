@@ -496,3 +496,18 @@
   .site-chat-editor-grid[data-focus-preview="true"] .site-chat-controls { display:none; }
   .site-chat-editor-grid[data-focus-preview="true"] .site-chat-preview { order:0; }
 }
+
+
+/* The preview owns the workspace; the inspector and publish action stay accessible. */
+@media (min-width:768px) {
+  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(260px,30%) minmax(0,1fr); }
+}
+@media (min-width:1280px) {
+  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(270px,25%) minmax(0,1fr); }
+}
+.site-chat-editor-toolbar .site-publish-primary { min-height:40px; white-space:nowrap; }
+.site-chat-editor-toolbar button:focus-visible { outline:2px solid #ef5267; outline-offset:2px; }
+@media(max-width:767px) {
+  .site-chat-editor .site-chat-device-controls { display:flex; }
+  .site-chat-editor-toolbar .site-publish-primary { min-height:44px; flex-shrink:0; }
+}

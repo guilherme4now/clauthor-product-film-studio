@@ -1079,7 +1079,12 @@ export function AdVideoStudio({
 
       {/* ──────────────── STAGE 2: CINEMATIC STORYBOARD & VEO 3.1 THEATER ──────────────── */}
       {stage === 'storyboard' && activeProject && editBriefing && !busy && (
-        <div className="vc-result">
+        <div className={`vc-result${simpleCommercial ? " commercial-result" : ""}`}>
+          {simpleCommercial && <ol className="video-studio-steps commercial-result-steps" aria-label="Etapas de criação">
+            <li className="is-done"><span><Check size={13}/></span>Produto</li>
+            <li className={isRendering||completedVideo?'is-done':'is-current'} aria-current={isRendering||completedVideo?undefined:'step'}><span>{isRendering||completedVideo?<Check size={13}/>:2}</span>Roteiro</li>
+            <li className={hasCompletedVideo?'is-done':isRendering?'is-current':''} aria-current={isRendering||hasCompletedVideo?'step':undefined}><span>{hasCompletedVideo?<Check size={13}/>:3}</span>{hasCompletedVideo?'Vídeo pronto':isRendering?'Renderizando':'Vídeo'}</li>
+          </ol>}
           {/* Theater Video Frame (Rendering or Completed) */}
           {(isRendering || completedVideo || activeProject.videoJob.status === 'failed') && (
             <div className="vc-theater">
@@ -1089,6 +1094,7 @@ export function AdVideoStudio({
                     ref={completedVideoRef}
                     src={activeProject.videoJob.videoSignedUrl}
                     controls
+                    preload="metadata"
                     playsInline
                     onError={() => setVideoPlaybackFailed(true)}
                     className="vc-video"
@@ -1115,10 +1121,10 @@ export function AdVideoStudio({
                   <button type="button" className="vc-pill-btn !min-h-11" disabled={pollingVideo} onClick={() => void pollCurrentVideo(activeProject.id)}>Recuperar vídeo salvo</button>
                 </div>
               ) : isRendering ? (
-                <div className="vc-theater-rendering">
+                <div className="vc-theater-rendering" role="status" aria-live="polite">
                   <div className="vc-orb-pulse" />
                   <strong>Renderizando vídeo em alta definição</strong>
-                  <span>Atualizando automaticamente até o MP4 ficar pronto…</span>
+                  <span>O acompanhamento é automático. Não inicie outra geração enquanto o vídeo estiver em processamento.</span>
                   <button
                     type="button"
                     className="vc-pill-btn"
@@ -1147,7 +1153,7 @@ export function AdVideoStudio({
           )}
 
           {/* Clean Editorial Header + Single Luminous Approve Button */}
-          {simpleCommercial && <div className="flex flex-wrap items-center gap-2 px-1 pb-3 text-xs text-white/65"><span className="text-white/75">{activeProject.productImagePath ? "Referência vinculada" : "Referência"}</span><span>→</span><span className="font-semibold text-white">Revisar roteiro</span><span>→</span><span>Gerar vídeo</span></div>}
+
           <div className="vc-story-head">
             <div className="vc-story-title">
               {activeProductPreview && (
@@ -1283,6 +1289,7 @@ export function AdVideoStudio({
                 </div>
               </div>
 
+              {simpleCommercial && !hasCompletedVideo && generateVoiceover && <section className="commercial-narration" aria-label="Locução prevista"><h4>Locução prevista</h4><p>{editBriefing.voiceover || 'Sem fala definida. Edite o roteiro antes de gerar, se desejar uma locução.'}</p></section>}
               {/* Horizontal Cinema Filmstrip Storyboard */}
               <div className="vc-filmstrip" aria-label="Storyboard cena a cena">
                 {editBriefing.storyboard.map((scene) => (

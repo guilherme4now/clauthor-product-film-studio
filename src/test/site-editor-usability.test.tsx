@@ -92,6 +92,16 @@ describe('editor de sites profissional: regressões de uso',()=>{
     expect(close).toHaveBeenCalled();
     await expect(prepareSiteImage(file,100)).rejects.toThrow('limite');
   });
+  it('keeps preview device controls and a direct publish action available in the editor',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
+    const {container}=render(<ImportedSiteEditor template={model} autoSave/>);
+    await screen.findByTitle('Prévia personalizada Ledgerline');
+    expect(screen.getByRole('button',{name:'Publicar site'})).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Prévia celular'}));
+    expect(container.querySelector('.site-chat-editor-grid')).toHaveAttribute('data-preview-device','mobile');
+    fireEvent.click(screen.getByRole('button',{name:'Prévia desktop'}));
+    expect(container.querySelector('.site-chat-editor-grid')).toHaveAttribute('data-preview-device','desktop');
+  });
   it('abre upload pelo chat, troca imagem na página e mantém o editor de fotos livre do assistente de texto',async()=>{
     vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
     vi.stubGlobal('createImageBitmap',vi.fn(async()=>({width:1200,height:800,close:vi.fn()})));

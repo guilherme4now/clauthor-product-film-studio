@@ -158,7 +158,7 @@ interface Props {
 
 type Phase = 'loading' | 'gate' | 'editing' | 'saved' | 'error';
 
-const STEP_LABELS = ['Produto', 'Apresentador', 'Roteiro e vídeo'];
+const STEP_LABELS = ['Produto', 'Apresentador e estilo', 'Roteiro e vídeo'];
 
 function errorText(err: unknown): string {
   return err instanceof Error ? err.message : 'Algo deu errado. Tente novamente.';
@@ -686,6 +686,11 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
           <button type="button" className="btn-ghost" disabled={loadingProduct || busy} onClick={() => void useBrandProduct()}>{loadingProduct ? 'Buscando foto…' : draft.productImagePath && isSharedBrandProductPath(draft.productImagePath) ? 'Atualizar foto da marca' : 'Usar foto do produto da minha marca'}</button>
         </div>}
 
+        {isWorkspace && step === 3 && <ol className="video-studio-steps infl-review-steps" aria-label="Etapas da criação UGC">
+          <li className="is-done"><span><Check size={13}/></span>Produto</li>
+          <li className="is-done"><span><Check size={13}/></span>Apresentador e estilo</li>
+          <li className="is-current" aria-current="step"><span>3</span>Roteiro e vídeo</li>
+        </ol>}
         {step === 3 ? (
           <InfluencerPlanStep
             key={draft.id ?? 'new'}
@@ -762,7 +767,7 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             <div className="infl-express-section infl-setup-presenter" hidden={expressStep !== 2}>
               <div className="infl-express-head">
                 <div>
-                  <h3 id="ugc-presenter-heading" tabIndex={-1}>Quem apresenta seu produto?</h3>
+                  <h3 id="ugc-presenter-heading" tabIndex={-1}>Quem apresenta seu produto?</h3><p className="infl-presenter-help">Escolha um estilo de criador ou use seu próprio rosto autorizado.</p>
                 </div>
                 <button
                   type="button"
@@ -879,14 +884,22 @@ export function InfluencerWizard({ team, onClose, variant = 'modal', embedded = 
             </div>
 
             <div className="infl-express-section infl-guided-direction" hidden={expressStep !== 2}>
-              <h4>Estilo da apresentação</h4>
+              <div className="video-studio-heading"><h4>Como será a apresentação?</h4><p>Escolha o ritmo e a intenção do vídeo.</p></div>
               <div className="infl-style-pills" role="radiogroup" aria-label="Estilo do comercial">
-                {COMMERCIAL_STYLES.map((style) => (
+                {COMMERCIAL_STYLES.map((style, index) => (
                   <button
                     key={style.id}
                     type="button"
                     role="radio"
                     aria-checked={selectedStyleId === style.id}
+                    tabIndex={selectedStyleId===style.id?0:-1}
+                    onKeyDown={event=>{
+                      const keys=['ArrowRight','ArrowDown','ArrowLeft','ArrowUp'];const key=keys.indexOf(event.key);if(key<0)return;
+                      event.preventDefault();
+                      const next=(index+(key<2?1:-1)+COMMERCIAL_STYLES.length)%COMMERCIAL_STYLES.length;
+                      setSelectedStyleId(COMMERCIAL_STYLES[next].id);
+                      (event.currentTarget.parentElement?.children[next] as HTMLElement | undefined)?.focus();
+                    }}
                     className={`infl-style-pill${selectedStyleId === style.id ? ' is-active' : ''}`}
                     onClick={() => setSelectedStyleId(style.id)}
                   >

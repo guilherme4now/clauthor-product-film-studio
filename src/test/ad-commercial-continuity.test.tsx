@@ -29,6 +29,22 @@ describe('Commercial continuation',()=>{
     expect(mocks.generate.mock.calls[0][0].data.prompt).toContain('Luz dourada');
     expect(mocks.approve).not.toHaveBeenCalled();
   });
+  it('shows review and narration before generation and a vertical player after completion',async()=>{
+    render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Retomar'}));
+    expect(screen.getByRole('list',{name:'Etapas de criação'}).querySelector('[aria-current="step"]')).toHaveTextContent('Roteiro');
+    expect(screen.getByRole('region',{name:'Locução prevista'})).toHaveTextContent('Voz');
+    expect(mocks.approve).not.toHaveBeenCalled();
+    cleanup();
+    const completed={...a,videoJob:{status:'completed' as const,videoSignedUrl:'https://example.test/video.mp4'}};
+    mocks.workspace.mockResolvedValue({presets:[],projects:[completed],products:[],brands:[],signedMediaUrls:{}});
+    const {container}=render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Ver vídeo'}));
+    expect(screen.getByRole('list',{name:'Etapas de criação'})).toHaveTextContent('Vídeo pronto');
+    expect(container.querySelector('.commercial-result video')).toHaveAttribute('preload','metadata');
+    expect(screen.getByRole('link',{name:'Baixar MP4'})).toBeVisible();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
   it('does not expose the discarded three-second audio or raw gateway error on a failed commercial',async()=>{
     const failed={...a,videoJob:{status:'failed' as const,voiceoverAudioDataUrl:'data:audio/wav;base64,QA',errorMessage:'Unable to submit request because This model does not support system instructions. https://docs.example.test'}};
     mocks.workspace.mockResolvedValue({presets:[],projects:[failed],products:[],brands:[],signedMediaUrls:{}});

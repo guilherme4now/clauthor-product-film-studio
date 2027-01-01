@@ -248,6 +248,21 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     expect(mocks.saveDraft).not.toHaveBeenCalled();
   });
 
+  it('lets keyboard users choose the video style and keeps the three-step guide when reviewing the script', async () => {
+    mocks.loadDraft.mockResolvedValue(existingProductDraft());
+    render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);
+    fireEvent.load(await screen.findByRole('img'));
+    fireEvent.click(screen.getByRole('button',{name:'Continuar'}));
+    const natural=screen.getByRole('radio',{name:/Redes sociais/});
+    fireEvent.keyDown(natural,{key:'ArrowRight'});
+    expect(screen.getByRole('radio',{name:/Comercial premium/})).toHaveAttribute('aria-checked','true');
+    fireEvent.click(screen.getByRole('checkbox',{name:/Confirmo as informações/}));
+    fireEvent.click(screen.getByRole('button',{name:'Revisar roteiro e custo'}));
+    await screen.findByLabelText('Direção do vídeo');
+    expect(screen.getByRole('list',{name:'Etapas da criação UGC'}).querySelector('[aria-current="step"]')).toHaveTextContent('Roteiro e vídeo');
+    expect(mocks.requestPlan).not.toHaveBeenCalled();
+  });
+
   it('keeps the quick video direction in the persisted draft and does not start the plan until asked', async () => {
     mocks.loadDraft.mockResolvedValue(existingProductDraft());
     render(<InfluencerWizard team={team} onClose={vi.fn()} variant="workspace" embedded />);

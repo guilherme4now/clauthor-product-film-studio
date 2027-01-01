@@ -146,3 +146,21 @@
  .video-example-poster { height:78px; }
  .commercial-action .vc-primary-cta { width:100%; }
 }
+
+
+/* The finished vertical commercial is the primary deliverable, not a wide black block. */
+.commercial-result { width:100%; max-width:1000px; margin-inline:auto; min-width:0; }
+.commercial-result-steps { padding:8px 0 14px; }
+.commercial-result .vc-theater { background:#0d0d10; }
+.commercial-result .vc-video { width:min(100%,360px); height:auto; aspect-ratio:9/16; max-height: min(620px,68dvh); object-fit:contain; margin:14px auto; border-radius:10px; }
+.commercial-result .vc-theater-bar { padding:12px 16px; background:rgba(255,255,255,.025); }
+.commercial-result .vc-theater-bar .vc-primary-cta { min-height:44px; }
+.commercial-result .vc-theater-rendering { min-height:200px; }
+.commercial-narration { border:1px solid var(--border,#29292c); border-radius:12px; padding:14px; }
+.commercial-narration h4 { font-weight:650; font-size:13px; margin:0 0 6px; }
+.commercial-narration p { color:var(--text-2,#b3b3bd); font-size:14px; line-height:1.5; margin:0; overflow-wrap:anywhere; }
+@media (max-width:480px) {
+  .commercial-result .vc-video { width:min(100%,290px); max-height:58dvh; margin-block:10px; }
+  .commercial-result .vc-theater-bar { padding:10px; flex-wrap:wrap; }
+  .commercial-result .vc-theater-bar .vc-primary-cta { flex:1; justify-content:center; }
+}

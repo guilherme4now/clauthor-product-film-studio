@@ -232,3 +232,18 @@
 @media (min-width: 1024px) { .infl-guided-studio.infl-express-v2 .infl-setup-presenter .infl-avatar-grid { grid-template-columns: repeat(4,minmax(0,1fr)); } }
 .infl-stage-review .infl-choice { display:flex; flex-direction:column; align-items:flex-start; gap:4px; min-height:44px; }
 .infl-stage-review .infl-choice > span { display:block; line-height:1.35; color:var(--text-2); }
+
+
+/* A consistent three-step flow and a stronger, legible creator selection. */
+.infl-review-steps { width:100%; max-width:760px; margin-inline:auto; }
+.infl-presenter-help { font-size:13px; color:var(--text-2,#b3b3bd); margin:6px 0 0; line-height:1.45; }
+.infl-express-v2 .infl-avatar-card { background:var(--surface); }
+.infl-express-v2 .infl-avatar-card:focus-visible,.infl-express-v2 .infl-style-pill:focus-visible { outline:2px solid #ed5267; outline-offset:3px; }
+.infl-express-v2 .infl-avatar-caption { min-height:58px; }
+.infl-express-v2 .infl-guided-direction h4 { font-size:17px; font-weight:650; margin:0; }
+.infl-express-v2 .infl-style-pill { min-height:64px; }
+@media(max-width:480px) {
+  .infl-review-steps li { align-items:flex-start; }
+  .infl-express-v2 .infl-avatar-grid { gap:10px; }
+  .infl-express-v2 .infl-style-pills { grid-template-columns:repeat(2,minmax(0,1fr)); }
+}
