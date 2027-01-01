@@ -18,7 +18,7 @@ import {
   RefreshCw,
   RotateCw,
   Save,
-  Sparkles,
+  Aperture,
   Square,
   ThumbsDown,
   ThumbsUp,
@@ -924,7 +924,7 @@ export function BrandCanvasEditor(props: BrandCanvasEditorProps) {
                   onClick={() => bgFileInputRef.current?.click()}
                   className="col-span-2 inline-flex items-center justify-center gap-1 rounded-xl bg-white/[0.06] px-2.5 py-2 text-[11px] font-medium hover:bg-white/12"
                 >
-                  <Sparkles size={12} /> Trocar imagem de fundo
+                  <Aperture size={12} /> Trocar imagem de fundo
                 </button>
                 <input
                   ref={fileInputRef}

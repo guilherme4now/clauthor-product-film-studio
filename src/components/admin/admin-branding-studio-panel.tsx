@@ -23,7 +23,7 @@ import {
   Pencil,
   Plus,
   Save,
-  Sparkles,
+  Aperture,
   Trash2,
   Upload,
   X,
@@ -1093,7 +1093,7 @@ export function AdminBrandingStudioPanel() {
                 />
               )}
               <p className="rounded-xl bg-white/5 p-3 text-xs text-white/80">
-                <Sparkles size={12} className="mr-1 inline" />
+                <Aperture size={12} className="mr-1 inline" />
                 {previewAsset.prompt}
               </p>
             </div>

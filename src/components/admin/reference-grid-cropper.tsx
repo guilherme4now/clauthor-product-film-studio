@@ -6,7 +6,7 @@ import {
   Grid,
   Loader2,
   MousePointer2,
-  Sparkles,
+  Aperture,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -645,7 +645,7 @@ export function ReferenceGridCropper({
                 onClick={() => void handleAnalyzeAll()}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-white/15 bg-white/10 px-3 py-2 text-xs font-medium text-white hover:bg-white/15 disabled:opacity-50"
               >
-                {analyzing ? <Loader2 size={13} className="animate-spin" /> : <Sparkles size={13} />}
+                {analyzing ? <Loader2 size={13} className="animate-spin" /> : <Aperture size={13} />}
                 Analisar recortes com IA
               </button>
             </div>

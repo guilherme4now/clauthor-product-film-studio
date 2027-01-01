@@ -59,7 +59,22 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
 }
 
 export type SiteEditResult = {ok:true;draft:SiteDraft;message:string} | {ok:false;message:string};
-export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'undo'|'ai'|'image'|'logo'}>, draft: SiteDraft, page: string, fields: EditField[], nativeSections:SiteSection[]=[]): SiteEditResult {
+export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'undo'|'ai'|'image'|'logo'}>, draft: SiteDraft, page: string, fields: EditField[], nativeSections:SiteSection[]=[],freeLayout=false): SiteEditResult {
+  if(freeLayout&&(command.kind==='title'||command.kind==='section')){
+    const blocks=[...(draft.extraSections?.[page]??[])];
+    if(command.kind==='title'){
+      const index=blocks.findIndex(b=>b.enabled);
+      if(index<0||!command.value.trim()||command.value.length>800)return {ok:false,message:'Informe um título válido e adicione ao menos um bloco.'};
+      blocks[index]={...blocks[index],title:command.value.trim()};
+    }else{
+      const target=normalize(command.target),matches=blocks.filter(b=>normalize(b.title)===target||normalize(b.label)===target||b.id===target);
+      if(matches.length!==1)return {ok:false,message:'Informe o nome exato de um bloco na página atual.'};
+      const index=blocks.indexOf(matches[0]);
+      if(command.action==='hide'||command.action==='show')blocks[index]={...blocks[index],enabled:command.action==='show'};
+      else {const to=index+(command.action==='up'?-1:1);if(!blocks[to])return {ok:false,message:'O bloco já está no limite da página.'};[blocks[index],blocks[to]]=[blocks[to],blocks[index]];}
+    }
+    return {ok:true,draft:{...draft,extraSections:{...draft.extraSections,[page]:blocks}},message:'Bloco atualizado. Confira a prévia; você pode desfazer.'};
+  }
   if(command.kind==='style'){
     const {target,property}=command;
     if(target==='title'&&!['color','size','align'].includes(property)||target==='section'&&!['background','color','padding'].includes(property))return {ok:false,message:'Essa opção não se aplica ao elemento escolhido.'};
@@ -92,7 +107,7 @@ export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'und
   if(command.kind==='add-block'){
     const blocks=draft.extraSections?.[page]??[];
     if(blocks.length>=20)return {ok:false,message:'A página já chegou ao limite de 20 blocos personalizados.'};
-    const block={...createCustomSiteBlock(command.preset),title:command.title,label:command.title};
+    const block={...createCustomSiteBlock(command.preset),title:command.title,label:command.title,...(freeLayout?{design:{layout:command.preset==='cards'?'cards' as const:command.preset==='faq'?'faq' as const:'center' as const,tone:'light' as const},ctaLabel:''}:{})};
     return {ok:true,draft:{...draft,extraSections:{...draft.extraSections,[page]:[...blocks,block]}},message:'Bloco adicionado. Abra Blocos para preencher os textos e ajustar a posição.'};
   }
   if (command.kind === 'value') {

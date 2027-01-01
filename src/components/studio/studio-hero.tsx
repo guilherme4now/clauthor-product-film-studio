@@ -17,7 +17,7 @@ import {
   PawPrint,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   User,
   Users,
 } from 'lucide-react';
@@ -792,7 +792,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
         >
           <div className="space-y-0.5">
             <span className="inline-flex items-center gap-1.5 text-[11px] font-medium uppercase tracking-[0.12em] text-[#E5484D]">
-              <Sparkles className="h-3.5 w-3.5" />
+              <Aperture className="h-3.5 w-3.5" />
               {copy.calloutEyebrow}
             </span>
             <h2 className="font-[family-name:var(--font-sora)] text-base font-semibold leading-snug tracking-[-0.02em] text-white sm:text-lg">
@@ -1071,7 +1071,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                         <div>
                           <div className="flex items-center justify-between gap-2">
                             <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-white text-[#07070A]">
-                              <Sparkles className="h-4 w-4 text-[#E5484D]" />
+                              <Aperture className="h-4 w-4 text-[#E5484D]" />
                             </span>
                             <span className="rounded-full bg-[#E5484D]/15 px-2.5 py-0.5 text-[11px] font-semibold text-[#FF6B70]">
                               Mais rápido
@@ -1342,7 +1342,7 @@ export function StudioHero({ scope = 'general', albumSlug }: { scope?: StudioSur
                       {preparing || validatingPhoto ? (
                         <Loader2 className="h-4 w-4 animate-spin" />
                       ) : (
-                        <Sparkles className="h-4 w-4 text-[#E5484D]" />
+                        <Aperture className="h-4 w-4 text-[#E5484D]" />
                       )}
                       {publicCampaign ? 'Continuar para meu álbum' : copy.generateCta}
                       <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-0.5" />

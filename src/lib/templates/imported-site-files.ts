@@ -54,6 +54,7 @@ export const SITE_MODEL_FILES: Record<string, readonly string[]> = {
   "vila-smash": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/foto-1.webp", "img/foto-2.webp", "img/foto-3.webp", "index.html"],
   "crosta-quente": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/foto-1.webp", "index.html"],
   "bora-bun": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "img/foto-1.webp", "img/foto-2.webp", "img/foto-3.webp", "index.html"],
+  "personalizado-livre": ["CREDITS.txt", "index.html"],
   "personalizado-software": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],
   "personalizado-servicos": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],
   "personalizado-produtos": ["CREDITS.txt", "assets/css/style.css", "assets/js/preview.bundle.js", "index.html"],

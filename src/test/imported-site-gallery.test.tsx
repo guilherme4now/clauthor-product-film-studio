@@ -7,8 +7,8 @@ import { ImportedSiteGallery } from '@/components/templates/imported-site-galler
 
 afterEach(cleanup);
 describe('locally hosted original site templates', () => {
-  it('ships all 107 bundled websites, pages, offline assets and license notice', () => {
-    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(107);
+  it('ships all 108 bundled site structures, pages, offline assets and license notice', () => {
+    expect(IMPORTED_SITE_TEMPLATES).toHaveLength(108);
     expect(readFileSync('public/site-models/LICENSE.txt','utf8')).toContain('MIT License');
     expect(existsSync('public/site-models/_vendor/bootstrap.min.css')).toBe(true);
     for (const template of IMPORTED_SITE_TEMPLATES) {
@@ -19,11 +19,11 @@ describe('locally hosted original site templates', () => {
         const html = readFileSync(directory + '/' + page,'utf8');
         expect(html).toContain("form-action 'none'");
         expect(html).toContain("connect-src 'none'");
-        expect(html).toContain('assets/js/preview.bundle.js');
-        expect(html).toContain('Demonstração');
+        if(template.id==='personalizado-livre'){expect(html).toContain('clauthor-site-scaffold');expect(html).not.toContain('Demonstração');}
+        else {expect(html).toContain('assets/js/preview.bundle.js');expect(html).toContain('Demonstração');}
         expect(html).not.toContain('type="importmap"');
       }
-      expect(existsSync(directory+'/assets/js/preview.bundle.js')).toBe(true);
+      if(template.id!=='personalizado-livre')expect(existsSync(directory+'/assets/js/preview.bundle.js')).toBe(true);
       expect(importedSiteUrl(template.id)).toBe('/site-models/'+template.id+'/index.html');
     }
   });

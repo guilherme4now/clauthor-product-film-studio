@@ -29,6 +29,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const shouldSave=true; // All entry points autosave edits; untouched previews never write.
   const instructionForBrief=(value:string)=>'Adapte os textos desta página para o seguinte negócio: '+value.slice(0,300)+'. Preserve a estrutura. Remova textos incompatíveis. Escreva uma proposta clara, específica e em português. Não invente dados, preços, produtos, recursos, contatos, depoimentos ou garantias; indique informações a confirmar.';
   const {draft,setDraft,canUndo,canRedo,undo,redo}=useSiteDraftHistory(()=>initialCloudDraft??readSiteDraft(template.id,brand));
+  const freeLayout=template.id==='personalizado-livre';
+  const openedDraft=useRef(draft);
   const persistedDraft = useRef<SiteDraft|undefined>(initialCloudDraft?undefined:draft);
   const [cloudBusy,setCloudBusy]=useState(false);
   const cloudLock=useRef(false);
@@ -39,12 +41,13 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const [focusPreview,setFocusPreview]=useState(false);
   const [draggedSection,setDraggedSection]=useState('');
   const [blockId,setBlockId]=useState('');
+  const [blockInstruction,setBlockInstruction]=useState<{id:number;text:string;block:string}|null>(null);
   const [html,setHtml]=useState('');
   const [preview,setPreview]=useState('');
   const loadedPage=useRef('');
   const previewSource=useRef('');
   const previewHtml=useRef('');
-  const [tab,setTab]=useState<Tab>(startPublish?'publish':'brand');
+  const [tab,setTab]=useState<Tab>(startPublish?'publish':freeLayout?'blocks':'brand');
   const [publishOpened,setPublishOpened]=useState(startPublish);
   const [query,setQuery]=useState('');
   const [selected,setSelected]=useState('');
@@ -146,6 +149,17 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       setTab('brand');setMobilePane('edit');setFocusPreview(false);
       message='Abra Enviar logo na aba Identidade para escolher seu arquivo. Se você estiver editando uma marca, também poderá usar o logo salvo.';
     }
+    else if(freeLayout&&command.kind==='image'){
+      const chosen=pageBlocks.find(b=>b.id===blockId)||pageBlocks.find(b=>b.design?.image)||pageBlocks[0];
+      if(chosen){setBlockId(chosen.id);setTab('blocks');setMobilePane('edit');message='Escolha a imagem do bloco e salve a seção para conferir a prévia.';}
+      else message='Adicione um bloco antes de inserir sua imagem.';
+    }
+    else if(freeLayout&&command.kind==='ai'){
+      const chosen=pageBlocks.find(b=>b.id===blockId)||pageBlocks.find(b=>b.enabled);
+      if(command.translate)message='A composição foi criada em português. Você pode editar o texto de cada bloco.';
+      else if(chosen){setBlockId(chosen.id);setBlockInstruction({id:editRequest.id,text:command.instruction,block:chosen.id});setTab('blocks');setMobilePane('edit');message='Preparei a sugestão para o bloco '+chosen.title+'. Revise e confirme em Melhorar esta seção com IA.';}
+      else message='Adicione um bloco para editar seus textos com IA.';
+    }
     else if(command.kind==='image'){
       const images=fields.filter(f=>f.kind==='image');
       const target=command.target.toLowerCase();
@@ -160,8 +174,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
       else if(command.translate){prepareTranslation();message=alreadyPortuguese?'O modelo já está em português do Brasil. Você pode personalizar os textos.':'Preparei a tradução da página atual. Confira o consumo estimado e confirme; você poderá revisar antes de aplicar.';}
       else {setTab('text');setAiExpanded(true);setTranslation(false);setAiTarget(null);setAiInstruction(command.instruction);setAiPage(page);setProposal(null);setMobilePane('edit');message='Preparei o pedido. Confirme no editor para gerar uma proposta de texto com IA; nada será aplicado sem sua revisão.';}
     } else {
-      const result=applySiteChatCommand(command,draft,page,fields,nativeSections);
-      if (result.ok) {commitChatDraft(result.draft);if(command.kind==='section'){setTab('blocks');}if(command.kind==='style'){setTab(command.target==='title'?'text':'blocks');}if(command.kind==='add-block'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.at(-1)?.id??'');setMobilePane('edit');}}
+      const result=applySiteChatCommand(command,draft,page,fields,nativeSections,freeLayout);
+      if (result.ok) {commitChatDraft(result.draft);if(freeLayout&&command.kind==='title'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.find(b=>b.enabled)?.id??'');}if(command.kind==='section'){setTab('blocks');}if(command.kind==='style'){setTab(command.target==='title'?'text':'blocks');}if(command.kind==='add-block'){setTab('blocks');setBlockId(result.draft.extraSections?.[page]?.at(-1)?.id??'');setMobilePane('edit');}}
       message=result.message;
     }
     setChatNotice(message);
@@ -297,15 +311,17 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     }catch(e){if(mounted.current)setUploadError(e instanceof Error?e.message:'Não foi possível abrir a foto.');}
     finally{uploadLock.current=false;if(mounted.current)setUploading('');}
   };
+  const getBrandFile=async(slot:BrandProjectMediaSlot)=>{
+    if(!ownerId||cloudScope==='account')throw new Error('Selecione uma marca para reutilizar os arquivos.');
+    const {readBrandProjectImageFn}=await import('@/lib/branding/brand-project-media.functions');
+    const data=await readBrandProjectImageFn({data:{owner:ownerId,projectId:cloudScope,slot}});
+    const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(data);
+    if(!match)throw new Error('Não foi possível acessar a foto da marca.');
+    return new File([Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0))],slot+(match[1]==='image/png'?'.png':'.jpg'),{type:match[1]});
+  };
   const useBrandImage=(slot:BrandProjectMediaSlot,target:string)=>{
     if(!ownerId||cloudScope==='account')return;
-    void upload(async()=>{
-      const {readBrandProjectImageFn}=await import('@/lib/branding/brand-project-media.functions');
-      const data=await readBrandProjectImageFn({data:{owner:ownerId,projectId:cloudScope,slot}});
-      const match=/^data:(image\/(?:jpeg|png));base64,([A-Za-z0-9+/=]+)$/.exec(data);
-      if(!match)throw new Error('Não foi possível acessar a foto da marca.');
-      return new File([Uint8Array.from(atob(match[2]),c=>c.charCodeAt(0))],slot+(match[1]==='image/png'?'.png':'.jpg'),{type:match[1]});
-    },target);
+    void upload(()=>getBrandFile(slot),target);
   };
   const brandAssetsAvailable=!!ownerId&&cloudScope!=='account';
   const save=()=>{
@@ -335,8 +351,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     finally{cloudLock.current=false;if(mounted.current)setCloudBusy(false);}
   };
   const reset=()=>{
-    if((customProjectId&&!fields.length)||!window.confirm('Restaurar o modelo? As edições atuais serão substituídas.'))return;
-    setChatNotice('');setPage('index.html');setDraft(customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
+    if((customProjectId&&!freeLayout&&!fields.length)||!window.confirm('Restaurar o modelo? As edições atuais serão substituídas.'))return;
+    setChatNotice('');setPage('index.html');setDraft(freeLayout?openedDraft.current:customProjectId&&brief&&fields.length?seedCustomSiteDraft(brief,brand,fields):initialSiteDraft(brand));setNotice(shouldSave?'Modelo restaurado.':'Modelo restaurado. Salve para substituir o rascunho anterior.');setError('');setProposal(null);setAiInstruction('');
   };
   const exportSite=async()=>{
     setError('');setDownload('Preparando arquivos…');
@@ -379,7 +395,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(260px,30%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,25%)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
         <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
-          {tabs.map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
+          {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
         </div>
         {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
         {tab==='text'&&aiExpanded&&!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">
@@ -394,7 +410,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
           {aiNeedsLogin&&<a className={secondary+' min-h-11'} href={'/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'')+'&etapa=ia'} onClick={e=>{if(!save()){e.preventDefault();return;}try{sessionStorage.setItem('clauthor:site-ai-brief:'+template.id,brief||'');}catch{/* draft remains saved */}}}>Entrar para usar IA</a>}
           <div className="flex flex-wrap gap-2"><button type="button" disabled={aiBusy||aiNeedsLogin||(translation&&(!translationBatches.length||translationSkipped>0))} onClick={generateProposal} className="rounded-lg bg-[#b91f36] px-3 py-2 text-sm font-semibold disabled:opacity-50">{aiBusy?'Gerando…':'Gerar proposta'}</button><button type="button" disabled={aiBusy} onClick={()=>setAiInstruction('')} className={secondary}>Cancelar</button></div>
         </section>}
-        {brief && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
+        {brief && !freeLayout && <div className="mb-3 space-y-2 rounded-xl border border-white/15 p-3 text-xs text-zinc-300">
           <p className="font-semibold text-white">{customProjectId?'Seu site personalizado':'Personalize para seu negócio'}</p>
           <p className="break-words">{brief}</p><p>{customProjectId?'Estrutura criada a partir da sua descrição. Edite os textos, nome e imagens; publique apenas após revisar.':'Revise o conteúdo e as imagens antes de publicar.'}</p>
           {allowAi && !aiInstruction && !proposal && <button type="button" disabled={aiBusy || !html} onClick={()=>{setTranslation(false);setAiNeedsLogin(false);setAiTarget(null);setAiInstruction(instructionForBrief(brief));setAiPage(page);setMobilePane('edit');setProposal(null);}} className="min-h-11 w-full rounded-lg border border-white/20 px-3 font-semibold text-white hover:bg-white/10">Preparar textos com IA (opcional)</button>}
@@ -406,12 +422,12 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         </section>}
         {tab==='blocks'&&<div className="space-y-3">
           {sectionItems.length>0&&<section className="space-y-2"><h3 className="text-sm font-semibold">Seções do modelo</h3><p className="text-xs text-zinc-400">Clique para editar o fundo e o espaçamento. Arraste pelo nome ou use as setas para reorganizar seções vizinhas.</p>{sectionItems.map((item,i)=><div key={item.key} className={'flex items-center gap-1 rounded-lg border p-2 '+(draggedSection===item.key?'border-blue-400 opacity-70':'border-white/10')} onDragOver={e=>{if(draggedSection&&sectionItems.find(x=>x.key===draggedSection)?.group===item.group)e.preventDefault();}} onDrop={e=>{e.preventDefault();dropSection(item.key);}}><button type="button" draggable onDragStart={e=>{e.dataTransfer.effectAllowed='move';e.dataTransfer.setData('text/plain',item.key);setDraggedSection(item.key);}} onDragEnd={()=>setDraggedSection('')} aria-pressed={sectionId===item.key} className="min-w-0 flex-1 break-words text-left text-xs underline-offset-2 hover:underline" onClick={()=>{setSectionId(sectionId===item.key?'':item.key);setBlockId('');}}>{item.label}{item.hidden?' · Oculta':''}</button><button type="button" className={secondary} disabled={sectionItems[i-1]?.group!==item.group} onClick={()=>moveSection(i,-1)} aria-label={'Subir '+item.label}><ArrowUp size={14}/></button><button type="button" className={secondary} disabled={sectionItems[i+1]?.group!==item.group} onClick={()=>moveSection(i,1)} aria-label={'Descer '+item.label}><ArrowDown size={14}/></button><button type="button" className={secondary} onClick={()=>updateSections(sectionItems.map(x=>x.key===item.key?{...x,hidden:!x.hidden}:x))} aria-label={(item.hidden?'Mostrar ':'Ocultar ')+item.label}>{item.hidden?<EyeOff size={14}/>:<Eye size={14}/>}</button></div>)}<button className={secondary} onClick={()=>setDraft(current=>({...current,sections:{...current.sections,[page]:[]}}))}>Restaurar ordem e visibilidade</button>{sectionId&&sectionItems.some(x=>x.key===sectionId)&&appearance(sectionId,'section')}</section>}
-          <div><h3 className="text-sm font-semibold">Blocos personalizados</h3><p className="text-xs text-zinc-400">Adicione novas seções à página atual, antes do rodapé. Edite manualmente ou peça sugestões de IA.</p></div>
-          <AddSiteBlock disabled={pageBlocks.length>=20} onAdd={block=>{setPageBlocks([...pageBlocks,block]);setBlockId(block.id);setSectionId('');}}/>
+          <div><h3 className="text-sm font-semibold">{freeLayout?"Edite seu site":"Blocos personalizados"}</h3><p className="text-xs text-zinc-400">{freeLayout?"Clique em um bloco na prévia ou escolha na lista abaixo. Edite textos, imagens e composição; depois salve a seção.":"Adicione novas seções à página atual, antes do rodapé. Edite manualmente ou peça sugestões de IA."}</p></div>
+          <AddSiteBlock disabled={pageBlocks.length>=20} onAdd={block=>{setPageBlocks([...pageBlocks,freeLayout?{...block,design:{layout:'center',tone:'light'},ctaLabel:''}:block]);setBlockId(block.id);setSectionId('');}}/>
           {pageBlocks.length>0&&<label className="block text-xs text-white/70">Bloco da página<select className={field} value={blockId} onChange={e=>{setBlockId(e.target.value);setSectionId('');}}><option value="">Selecionar bloco</option>{pageBlocks.map(b=><option key={b.id} value={b.id}>{b.title||b.label}{b.enabled?'':' · Oculto'}</option>)}</select></label>}
           {selectedBlock&&<>
             <div className="flex flex-wrap gap-2"><button type="button" className={secondary} disabled={pageBlocks.indexOf(selectedBlock)===0} onClick={()=>moveBlock(-1)}>↑ Subir</button><button type="button" className={secondary} disabled={pageBlocks.indexOf(selectedBlock)===pageBlocks.length-1} onClick={()=>moveBlock(1)}>↓ Descer</button><button type="button" className={secondary+' text-red-300'} onClick={()=>{if(window.confirm('Excluir este bloco?')){setPageBlocks(pageBlocks.filter(b=>b.id!==selectedBlock.id));setBlockId('');}}}>Excluir bloco</button></div>
-            <WebsiteBlockEditor key={page+':'+selectedBlock.id+':'+JSON.stringify(selectedBlock)} block={selectedBlock} brandName={draft.name||template.name} busy={false} onSave={async b=>{const parsed=customSiteBlockSchema.parse(b);setPageBlocks(pageBlocks.map(x=>x.id===parsed.id?parsed:x));setNotice('Bloco atualizado. Confira a prévia.');}} onClose={()=>setBlockId('')}/>
+            <WebsiteBlockEditor key={page+':'+selectedBlock.id+':'+JSON.stringify(selectedBlock)} block={selectedBlock} brandImages={brandAssetsAvailable?(['product','location','logo'] as const).map(slot=>({label:BRAND_PROJECT_MEDIA_LABELS[slot],load:()=>getBrandFile(slot)})):undefined} requestedInstruction={blockInstruction?.block===selectedBlock.id?blockInstruction:undefined} imageBudget={Math.min(450_000,2_900_000-JSON.stringify(draft).length+(selectedBlock.design?.image?.length??0))} brandName={draft.name||template.name} busy={false} onSave={async b=>{const parsed=customSiteBlockSchema.parse(b);const next=pageBlocks.map(x=>x.id===parsed.id?parsed:x);if(JSON.stringify({...draft,extraSections:{...draft.extraSections,[page]:next}}).length>2_950_000)throw new Error('O site atingiu o limite de dados. Remova outra imagem antes de salvar.');setPageBlocks(next);setNotice('Bloco atualizado. Confira a prévia.');}} onClose={()=>setBlockId('')}/>
           </>}
         </div>}
         {tab==='brand'&&<div className="space-y-4">
@@ -424,7 +440,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
             <label className={secondary+' cursor-pointer'}><ImagePlus size={14}/> Enviar logo<input type="file" className="sr-only" accept="image/*" disabled={!!uploading} onChange={e=>{const file=e.target.files?.[0];e.target.value='';void upload(file,'logo');}}/></label>
             {brandAssetsAvailable&&<button type="button" disabled={!!uploading} className={secondary+' ml-2'} onClick={()=>useBrandImage('logo','logo')}>Usar logo salvo da marca</button>}{uploadError&&<p role="alert" className="text-xs text-red-300">{uploadError}</p>}{uploading==='logo'&&<p role="status" className="text-xs">Preparando logo…</p>}{draft.logo&&<button className={secondary+' ml-2'} onClick={()=>change('logo','')}>Remover</button>}
           </div>
-          <button className={secondary} disabled={!!uploading||!!customProjectId&&!html} onClick={reset}>{customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
+          <button className={secondary} disabled={!!uploading||!!customProjectId&&!html} onClick={reset}>{freeLayout?'Restaurar versão aberta':customProjectId?'Restaurar rascunho inicial':'Restaurar modelo'}</button>
         </div>}
         {(tab==='text'||tab==='image')&&<div className="space-y-3">
           <p className="text-xs text-zinc-400">{tab==='image'?'Clique na foto da prévia ou escolha abaixo. Fotos de até 20 MB são compactadas automaticamente.':'Clique no texto da prévia ou procure abaixo. As alterações aparecem automaticamente.'}</p>

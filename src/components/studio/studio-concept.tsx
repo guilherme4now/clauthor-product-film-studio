@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { Check, Copy, Loader2, LogIn, Megaphone, Palette, Sparkles, Target, Users, Wand2 } from 'lucide-react';
+import { Check, Copy, Loader2, LogIn, Megaphone, Palette, Aperture, Target, Users, SquarePen } from 'lucide-react';
 
 import { supabase } from '@/lib/supabase';
 import { lovable } from '@/integrations/lovable/index';
@@ -132,7 +132,7 @@ export function StudioConcept({ brief, concept, pieceCount, productSuggestion, c
     <div className="rounded-3xl border border-[#E5484D]/30 bg-gradient-to-b from-[#1A0D0E]/70 to-[#111]/90 p-5 shadow-[0_20px_50px_-30px_rgba(0,0,0,0.9)] sm:p-6">
       <div className="flex items-start gap-3">
         <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#E5484D]/20 text-[#FCA5A5]">
-          <Wand2 className="h-5 w-5" aria-hidden="true" />
+          <SquarePen className="h-5 w-5" aria-hidden="true" />
         </span>
         <div className="min-w-0">
           <p className="text-[11px] font-semibold uppercase tracking-[0.22em] text-[#E5484D]">Etapa 5 · Briefing</p>
@@ -211,7 +211,7 @@ export function StudioConcept({ brief, concept, pieceCount, productSuggestion, c
           disabled={loading || auth === 'loading'}
           className="mt-5 inline-flex w-full items-center justify-center gap-2 rounded-full bg-gradient-to-r from-[#E5484D] to-[#DC2626] px-6 py-3.5 text-sm font-semibold text-white shadow-[0_12px_40px_-12px_rgba(229,72,77,0.9)] transition-all hover:-translate-y-0.5 disabled:pointer-events-none disabled:opacity-60 sm:w-auto"
         >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Sparkles className="h-4 w-4" aria-hidden="true" />}
+          {loading ? <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" /> : <Aperture className="h-4 w-4" aria-hidden="true" />}
           {loading ? 'Os agentes estão criando…' : concept ? 'Gerar outra proposta' : 'Gerar proposta com IA'}
         </button>
       )}

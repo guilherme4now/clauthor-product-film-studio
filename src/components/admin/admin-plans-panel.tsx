@@ -13,7 +13,7 @@ import {
   RefreshCw,
   Save,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Tag,
   Trash2,
   X,
@@ -950,7 +950,7 @@ export function AdminPlansPanel() {
         }}
       >
         <div style={{ fontSize: 12.5, fontWeight: 700, marginBottom: 10, display: 'flex', alignItems: 'center', gap: 6 }}>
-          <Sparkles size={14} /> Álbum Avulso (Mercado Pago Pix + Cartão)
+          <Aperture size={14} /> Álbum Avulso (Mercado Pago Pix + Cartão)
         </div>
         {Number(albumPrice) < 50 && <p role="status" style={{ color: 'var(--text-2)', marginBottom: 10 }}>Atenção: ao salvar, este preço de teste será público e poderá gerar cobranças reais. Restaure R$ 50,00 antes de anunciar.</p>}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>

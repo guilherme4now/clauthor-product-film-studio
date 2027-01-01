@@ -9,7 +9,7 @@ import {
   RefreshCw,
   Send,
   Settings2,
-  Sparkles,
+  Aperture,
   Trash2,
   X,
 } from 'lucide-react';
@@ -331,7 +331,7 @@ export function PostizScheduleModal({
             }}
           >
             <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 14, fontWeight: 700, color: '#ddd6fe' }}>
-              <Sparkles size={16} /> Conecte sua conta Postiz (Cloud ou Docker grátis)
+              <Aperture size={16} /> Conecte sua conta Postiz (Cloud ou Docker grátis)
             </div>
             <ol style={{ margin: 0, paddingLeft: 18, fontSize: 12.5, lineHeight: 1.55, color: 'rgba(241,245,249,0.88)', display: 'flex', flexDirection: 'column', gap: 5 }}>
               <li>

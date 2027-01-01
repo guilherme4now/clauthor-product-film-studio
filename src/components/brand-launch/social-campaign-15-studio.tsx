@@ -16,8 +16,8 @@ import {
   Pencil,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
-  Wand2,
+  Aperture,
+  SquarePen,
   X,
 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -929,7 +929,7 @@ function SocialCampaign15StudioSession({
           {unavailableCount > 0 && <p className="text-xs text-amber-200">{unavailableCount} imagens salvas estão indisponíveis para visualização. Reabra a campanha para recuperá-las; não serão cobradas novamente pelo lote.</p>}
           {missingItems.length > 0 && <button type="button" className={btnPrimary + ' min-h-12 w-full px-4 text-sm'} disabled={batchRunning || Boolean(busyId) || !entitlement || entitlement.availableCredits < missingItems.length || draftDnaVersion !== dna.version}
             onClick={() => void handleGenerateMissing()}>
-            {batchRunning ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />}
+            {batchRunning ? <Loader2 size={16} className="animate-spin" /> : <Aperture size={16} />}
             {batchRunning ? 'Gerando artes pendentes…' : `Gerar ${missingItems.length} artes${readyCount ? ' restantes' : ''} · ${missingItems.length} créditos`}
           </button>}
           {batchRunning && <button type="button" className={btnGhost} disabled={stopRequested} onClick={() => {
@@ -952,7 +952,7 @@ function SocialCampaign15StudioSession({
         <details className="space-y-4 rounded-xl border border-white/10 p-3">
           <summary className="min-h-8 cursor-pointer py-1 text-sm font-semibold text-white/80 focus-visible:outline-2 focus-visible:outline-white">Personalizar campanha, referências e fotos</summary>
         <button type="button" className={btnGhost + ' min-h-10'} disabled={batchRunning || Boolean(busyId) || !missingItems.length || draftDnaVersion !== dna.version} onClick={() => void handlePlanEditorial()}>
-          {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <Wand2 size={14} />}
+          {busyId === 'editorial-plan' ? <Loader2 size={14} className="animate-spin" /> : <SquarePen size={14} />}
           {busyId === 'editorial-plan' ? 'Planejando os 15 conteúdos…' : 'Revisar ideias com IA (opcional)'}
         </button>
         {/* Segment, Campaign Theme, Channel Preset & Quantity */}
@@ -1180,7 +1180,7 @@ function SocialCampaign15StudioSession({
                   </div>
                 )}
                 {item.imageUrl&&item.generatedAssetId&&<div className="mb-3 grid grid-cols-2 gap-2"><button type="button" data-testid={`btn-edit-canvas-${item.id}`} className={btnGhost+' min-h-11 justify-center'} onClick={()=>setCanvasArtId(item.id)} aria-label="Editar imagem no Canvas"><Pencil size={14}/> Editar</button><button type="button" className={btnGhost+' min-h-11 justify-center'} aria-label={`Baixar arte ${item.index}`} disabled={Boolean(downloadingArt)||downloadingCampaign} onClick={()=>void downloadSingleArt(item)}><Download size={14}/> {downloadingArt===item.id?'Preparando…':'Baixar'}</button></div>}
-                {!item.imageUrl && !item.generatedAssetId && <button type="button" className={btnGhost+' mb-3 min-h-11 w-full justify-center'} aria-label={`Gerar arte ${item.index} (1 crédito)`} disabled={batchRunning || Boolean(busyId)} onClick={()=>void handleGenerateOne(item,false)}><Sparkles size={14}/> Gerar arte · 1 crédito</button>}
+                {!item.imageUrl && !item.generatedAssetId && <button type="button" className={btnGhost+' mb-3 min-h-11 w-full justify-center'} aria-label={`Gerar arte ${item.index} (1 crédito)`} disabled={batchRunning || Boolean(busyId)} onClick={()=>void handleGenerateOne(item,false)}><Aperture size={14}/> Gerar arte · 1 crédito</button>}
                 <details className="space-y-3">
                   <summary className="cursor-pointer list-none rounded-xl focus-visible:outline-2 focus-visible:outline-white">
                     <div className="flex items-center gap-3">
@@ -1411,7 +1411,7 @@ function SocialCampaign15StudioSession({
                       disabled={Boolean(busyId) || batchRunning}
                       onClick={() => void handleEnhanceCopy(item)}
                     >
-                      {busyId === `copy-${item.id}` ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
+                      {busyId === `copy-${item.id}` ? <Loader2 size={11} className="animate-spin" /> : <SquarePen size={11} />}
                       Legenda IA
                     </button>
                   </div>

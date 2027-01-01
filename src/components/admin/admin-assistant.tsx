@@ -1,7 +1,7 @@
 
 import { useServerFn } from '@tanstack/react-start';
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Send, Sparkles, LoaderCircle, MessageSquare, Plus, Trash2, Bot, X } from 'lucide-react';
+import { Send, Aperture, LoaderCircle, MessageSquare, Plus, Trash2, Bot, X } from 'lucide-react';
 import { supabase } from '@/lib/supabase';
 import { askAdminAssistant } from '@/lib/admin/admin-assistant.functions';
 
@@ -253,7 +253,7 @@ export function AdminAssistant({ adminId }: { adminId: string }) {
           <div style={{ flex: 1, overflowY: 'auto', padding: 18, display: 'flex', flexDirection: 'column', gap: 14 }}>
             {messages.length === 0 && (
               <div style={{ display: 'flex', flexDirection: 'column', gap: 10, alignItems: 'center', justifyContent: 'center', flex: 1 }}>
-                <Sparkles size={28} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
+                <Aperture size={28} style={{ color: 'hsl(var(--scheme-chart-1))' }} />
                 <p style={{ fontSize: 14, fontWeight: 600 }}>Faça uma pergunta</p>
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 6, maxWidth: 420, width: '100%' }}>
                   {QUICK_QUESTIONS.map((q) => (

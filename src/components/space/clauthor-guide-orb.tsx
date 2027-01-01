@@ -10,7 +10,7 @@ import {
   Loader2,
   Play,
   Send,
-  Sparkles,
+  Aperture,
   UserCheck,
   X,
 } from "lucide-react";
@@ -520,7 +520,7 @@ export function ClauthorGuideOrb({
                 className={`cguide-tab ${drawerTab === "support" ? "is-active" : ""}`}
                 onClick={() => setDrawerTab("support")}
               >
-                <Sparkles size={12} aria-hidden="true" />
+                <Aperture size={12} aria-hidden="true" />
                 Suporte IA
               </button>
               <button

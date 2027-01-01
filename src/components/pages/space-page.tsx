@@ -32,7 +32,7 @@ import {
   BriefcaseBusiness, Clapperboard, Clock, Coins, Compass, Copy,
   CreditCard, FileSignature, FileText, Film, Flame, Gift, Home, Images, LayoutGrid, LifeBuoy, Link2, LoaderCircle, Lock,
   Mail, Megaphone, MessageSquare, Mic, MicOff, Plug, Paperclip, PawPrint, Plus, RefreshCw, Scale, Search, Settings, ShieldCheck,
-  Sparkles, TrendingUp, UserRound, X, Zap,
+  Aperture, TrendingUp, UserRound, X, Zap,
 } from 'lucide-react';
 import {
   IconContactSheet,

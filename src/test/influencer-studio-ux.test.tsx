@@ -101,7 +101,7 @@ describe('Influencer studio: safe photo preview and explicit generation', () => 
     mocks.url.mockResolvedValueOnce(null);
     render(<Photo initial="saved-path" />);
     expect(await screen.findByText('Não foi possível abrir a foto')).toBeInTheDocument();
-    expect(status).toHaveBeenLastCalledWith('unavailable');
+    await waitFor(()=>expect(status).toHaveBeenLastCalledWith('unavailable'));
     fireEvent.click(screen.getByRole('button', {name:'Tentar novamente'}));
     const img = await screen.findByRole('img', {name:'Foto real do produto'});
     expect(status).toHaveBeenLastCalledWith('loading');

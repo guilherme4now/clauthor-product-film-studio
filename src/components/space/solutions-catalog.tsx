@@ -1,4 +1,4 @@
-import { ArrowRight, ChartNoAxesCombined, Globe, Images, Layers, LayoutGrid, PenTool, Search, Sparkles, Video, Film, type LucideIcon } from 'lucide-react';
+import { ArrowRight, ChartNoAxesCombined, Globe, Images, Layers, LayoutGrid, PenTool, Search, Aperture, Video, Film, type LucideIcon } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import type { ChatCreationTool } from './chat-creation-controls';
 import { moduleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
@@ -11,7 +11,7 @@ type Solution = SolutionAction & {
 
 const SOLUTIONS: Solution[] = [
   { id: 'website', title: 'Site', detail: 'Crie e personalize seu site', icon: Globe, group: 'creation', kind: 'tool', tool: 'website', module: 'site-studio' },
-  { id: 'complete', title: 'Marca completa', detail: 'Do nome à identidade visual', icon: Sparkles, group: 'creation', kind: 'tool', tool: 'complete', module: 'brand-launch' },
+  { id: 'complete', title: 'Marca completa', detail: 'Do nome à identidade visual', icon: Aperture, group: 'creation', kind: 'tool', tool: 'complete', module: 'brand-launch' },
   { id: 'logo', title: 'Logo', detail: 'Crie o símbolo da sua marca', icon: PenTool, group: 'creation', kind: 'tool', tool: 'logo', module: 'brand-launch' },
   { id: 'mockups', title: 'Mockups', detail: 'Visualize a marca em aplicações', icon: Layers, group: 'creation', kind: 'tool', tool: 'mockups', module: 'brand-launch' },
   { id: 'posts', title: '15 postagens', detail: 'Planeje uma campanha visual', icon: LayoutGrid, group: 'creation', kind: 'tool', tool: 'posts', module: 'brand-launch' },

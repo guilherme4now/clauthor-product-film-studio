@@ -1,5 +1,6 @@
 // Local original and pinned upstream source files. These are browsing demos, not published customer sites.
 export const IMPORTED_SITE_TEMPLATES = [
+  { id: 'personalizado-livre', name: 'Site criado com IA', label: 'Composição autoral de blocos', segment: 'consultoria', pages: 1, origin: 'clauthor', custom: true },
   { id: 'personalizado-software', name: 'Site de software', label: 'Estrutura original para software e SaaS', segment: 'saas', pages: 1, origin: 'clauthor', custom: true },
   { id: 'personalizado-servicos', name: 'Site de serviços', label: 'Estrutura original para empresas e serviços', segment: 'consultoria', pages: 1, origin: 'clauthor', custom: true },
   { id: 'personalizado-produtos', name: 'Site de produtos', label: 'Estrutura original para catálogo de produtos', segment: 'produtos', pages: 1, origin: 'clauthor', custom: true },

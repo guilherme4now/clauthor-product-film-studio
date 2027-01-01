@@ -39,7 +39,7 @@ import {
   BookOpen,
   TrendingUp,
   Layers,
-  Sparkles,
+  Aperture,
   Plus, FolderOpen,
 } from 'lucide-react';
 import {
@@ -75,7 +75,7 @@ const adminNav: NavItem[] = [
   { label: 'Tokens & Créditos', href: '/admin?tab=tokens', icon: Gauge },
   { label: 'Produção & Canais', href: '/admin?tab=production', icon: Clapperboard },
   { label: 'Álbuns & Estúdio', href: '/admin?tab=albums', icon: Images },
-  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Sparkles },
+  { label: 'Branding & Artes', href: '/admin?tab=branding_studio', icon: Aperture },
   { label: 'Referências & Grades', href: '/admin?tab=references', icon: Layers },
   { label: 'Agentes & Times', href: '/admin?tab=times', icon: CircleUserRound },
   { label: 'Configurações do site', href: '/admin?tab=site_settings', icon: Settings },

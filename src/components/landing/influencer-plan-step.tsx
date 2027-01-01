@@ -1,6 +1,6 @@
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { LoaderCircle, Sparkles } from 'lucide-react';
+import { LoaderCircle, Aperture } from 'lucide-react';
 import { TextAreaField, TextField } from './influencer-fields';
 import { InfluencerPlanResult } from './influencer-plan-result';
 import { InfluencerReferenceRepair } from './influencer-reference-repair';
@@ -354,7 +354,7 @@ export function InfluencerPlanStep({
             className="infl-preset-chip"
             onClick={() => changeBrief({ ...brief, description: preset.text, style: preset.style })}
           >
-            <Sparkles size={11} /> {preset.label}
+            <Aperture size={11} /> {preset.label}
           </button>
         ))}
       </div>
@@ -451,7 +451,7 @@ export function InfluencerPlanStep({
           }}
           style={{ background: accent }}
         >
-          <Sparkles size={15} /> Gerar roteiro com IA
+          <Aperture size={15} /> Gerar roteiro com IA
         </button>
       </div>
     </div>

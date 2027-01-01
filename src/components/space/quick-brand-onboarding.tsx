@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { ArrowRight, Check, Film, Layers, Sparkles, X } from 'lucide-react';
+import { ArrowRight, Check, Film, Layers, Aperture, X } from 'lucide-react';
 import { moduleVisible, type ModuleVisibility } from '@/lib/space/module-visibility';
 import { loadGlobalBrandKit, saveGlobalBrandKit } from '@/lib/brand-kit-store';
 
@@ -190,7 +190,7 @@ export function QuickBrandOnboarding({
                 onClick={() => jumpTo('home')}
               >
                 <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
-                  <Sparkles size={15} /> Falar com meu Time de Agentes IA
+                  <Aperture size={15} /> Falar com meu Time de Agentes IA
                 </span>
                 <ArrowRight size={14} />
               </button>
@@ -240,7 +240,7 @@ export function QuickBrandOnboarding({
                 </div>
                 <div style={{ padding: '8px 10px', borderRadius: 12, background: 'rgba(255,255,255,0.04)', border: '1px solid rgba(255,255,255,0.08)', fontSize: 11 }}>
                   <strong style={{ display: 'flex', alignItems: 'center', gap: 5, marginBottom: 2 }}>
-                    <Sparkles size={12} /> Agentes IA
+                    <Aperture size={12} /> Agentes IA
                   </strong>
                   <span style={{ opacity: 0.7 }}>No tom da marca</span>
                 </div>

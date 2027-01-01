@@ -12,7 +12,7 @@ import {
   RefreshCw,
   RotateCcw,
   SlidersHorizontal,
-  Sparkles,
+  Aperture,
   X,
 } from 'lucide-react';
 import {
@@ -405,7 +405,7 @@ export function AlbumImageEditorModal({
                     className="flex w-full items-center justify-between text-left font-semibold text-white/90"
                   >
                     <span className="inline-flex items-center gap-1.5">
-                      <Sparkles size={12} className="text-emerald-400" /> Contexto visual herdado
+                      <Aperture size={12} className="text-emerald-400" /> Contexto visual herdado
                     </span>
                     <span className="text-[10px] text-white/55">{showVisualContext ? 'Ocultar' : 'Detalhes'}</span>
                   </button>

@@ -7,7 +7,7 @@ import {
   Video,
   ShieldCheck,
   TrendingUp,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 
 export type NeedId =
@@ -209,7 +209,7 @@ export const needs: NeedConfig[] = [
     id: 'carrossel_viral',
     title: 'Quero um carrossel viral de 10 slides',
     description: 'Capa magnética, slides prontos para salvar e legenda estratégica.',
-    icon: Sparkles,
+    icon: Aperture,
     accent: '#ec4899',
     squadId: 'squad-carrossel-viral',
     briefingFields: [
@@ -303,7 +303,7 @@ export const needs: NeedConfig[] = [
     id: 'custom',
     title: 'Tenho outra necessidade',
     description: 'Descreva o que você precisa e a coordenação escolherá o melhor fluxo.',
-    icon: Sparkles,
+    icon: Aperture,
     accent: '#c81e1e',
     squadId: '',
     briefingFields: [

@@ -231,7 +231,7 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
       <div class="bento-card ${i === 0 ? 'bento-wide' : ''}">
         <div class="bento-top">
           <span class="pill-num">0${i + 1}</span>
-          <span class="spark">✦</span>
+
         </div>
         <h3>${escapeHtml(h.title)}</h3>
         <p>${escapeHtml(h.desc)}</p>
@@ -302,7 +302,6 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
   .bento-wide{grid-column:span 2;background:linear-gradient(135deg,${p.surface},${p.accent}14)}
   .bento-top{display:flex;justify-content:space-between;align-items:center;margin-bottom:14px}
   .pill-num{font-size:11px;font-weight:800;padding:4px 10px;border-radius:999px;background:${p.badgeBg};color:${p.accent}}
-  .spark{color:${p.accent};font-size:14px}
   .bento-card h3{font-size:19px;margin-bottom:8px}
   .bento-card p{font-size:14px;color:${p.muted}}
 
@@ -354,7 +353,7 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
     <section class="hero">
       <div class="wrap hero-grid">
         <div>
-          <span class="badge">✦ ${category} · Padrão Premium</span>
+          <span class="badge">${category} · Padrão Premium</span>
           <h1>${title}: experiência moderna e memorável em ${category.toLowerCase()}</h1>
           <p class="lead">${desc}</p>
           <div class="actions">
@@ -363,7 +362,7 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
           </div>
           <div class="trust-row">
             <div><strong>+500</strong>Clientes atendidos</div>
-            <div><strong>4.9 ★</strong>Avaliação média</div>
+            <div><strong>4,9/5</strong>Avaliação média</div>
             <div><strong>100%</strong>Atendimento dedicado</div>
           </div>
         </div>
@@ -413,17 +412,17 @@ export function buildTemplateLivePreviewHtml(item: TemplateCatalogItem, brandNam
         </div>
         <div class="quotes">
           <div class="quote">
-            <div class="stars">★★★★★</div>
+            <div class="stars">5/5</div>
             <p>“Atendimento impecável do início ao fim. A qualidade e o cuidado nos detalhes superaram todas as expectativas.”</p>
             <footer>— Mariana S. · Cliente verificada</footer>
           </div>
           <div class="quote">
-            <div class="stars">★★★★★</div>
+            <div class="stars">5/5</div>
             <p>“Experiência rápida, transparente e muito profissional. Recomendo de olhos fechados para quem busca excelência.”</p>
             <footer>— Rafael M. · Empresário</footer>
           </div>
           <div class="quote">
-            <div class="stars">★★★★★</div>
+            <div class="stars">5/5</div>
             <p>“Desde o primeiro contato pelo WhatsApp ficou claro o nível de organização e dedicação da equipe.”</p>
             <footer>— Camila T. · Cliente recorrente</footer>
           </div>

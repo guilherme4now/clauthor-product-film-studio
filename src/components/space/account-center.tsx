@@ -40,7 +40,7 @@ import {
   Settings,
   Shield,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Trash2,
   UserRound,
   Video,
@@ -1856,7 +1856,7 @@ export function AccountCenter({
                 className="ds-btn ds-btn-secondary ds-btn-sm"
                 onClick={() => window.dispatchEvent(new Event('clauthor:open-tour'))}
               >
-                <Sparkles size={13} /> Reabrir tour guiado
+                <Aperture size={13} /> Reabrir tour guiado
               </button>
             </div>
             <form className="ms-account-section" onSubmit={(e) => void handleCreateTicket(e)}>

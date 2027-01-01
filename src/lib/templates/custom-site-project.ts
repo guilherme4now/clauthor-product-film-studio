@@ -1,3 +1,4 @@
+import { planToDraft, type FreeSitePlan } from './free-site-plan';
 import { cleanSiteBrief, isSaasBrief, normalizeSiteText } from './site-brief';
 import { detectSegmentFromFilenameOrText } from '@/lib/branding/segment-intelligence';
 import { IMPORTED_SITE_TEMPLATES, type ImportedSiteTemplate } from './imported-site-templates';
@@ -59,6 +60,14 @@ export async function createCustomSiteProject(raw:string,brand?:SiteEditorBrand)
   const template=chooseCustomSiteTemplate(brief);
   const source=await fetchModelFile(template.id,'index.html').then(res=>res.text());
   const draft=seedCustomSiteDraft(brief,brand,getEditFields(source));
+  return persistCustomProject(template,brief,draft,brand);
+}
+export function createFreeSiteProject(raw:string,plan:FreeSitePlan,brand?:SiteEditorBrand):CustomSiteProject {
+  const brief=cleanSiteBrief(raw);
+  if(!brief)throw new Error('Descreva seu negócio antes de gerar.');
+  return persistCustomProject(customSiteTemplate('personalizado-livre')!,brief,planToDraft(plan,brand),brand);
+}
+function persistCustomProject(template:CustomTemplate,brief:string,draft:SiteDraft,brand?:SiteEditorBrand):CustomSiteProject {
   const id=crypto.randomUUID(),ownerScope=brand?.scope||'public';
   const project:CustomSiteProject={id,templateId:template.id,brief,name:draft.name,ownerScope};
   const draftKey=siteDraftKey(template.id,customDraftScope(id));

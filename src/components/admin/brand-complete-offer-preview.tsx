@@ -1,4 +1,4 @@
-import { Sparkles, Check } from 'lucide-react';
+import { Aperture, Check } from 'lucide-react';
 import { BRAND_COMPLETE_OFFER, formatBrandCompletePrice } from '@/lib/billing/brand-complete-offer';
 
 /** Admin-only preview: deliberately no payment CTA while entitlement/checkout
@@ -8,7 +8,7 @@ export function BrandCompleteOfferPreview() {
     <section aria-label="Oferta Brand Completo" className="mb-4 rounded-xl border border-[var(--border-1)] bg-[var(--bg-2)] p-4">
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
-          <h3 className="flex items-center gap-2 text-sm font-bold"><Sparkles size={15}/> {BRAND_COMPLETE_OFFER.title}</h3>
+          <h3 className="flex items-center gap-2 text-sm font-bold"><Aperture size={15}/> {BRAND_COMPLETE_OFFER.title}</h3>
           <p className="mt-1 text-xs text-[var(--text-3)]">Um projeto · pagamento único</p>
         </div>
         <span className="ds-badge">Em homologação · venda desativada</span>

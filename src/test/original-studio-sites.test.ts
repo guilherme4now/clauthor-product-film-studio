@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { readFileSync, readdirSync, existsSync } from 'node:fs';
 import { resolve, dirname } from 'node:path';
+// @ts-expect-error jsdom is installed without its optional declaration package.
 import { JSDOM } from 'jsdom';
 import { VISIBLE_IMPORTED_SITE_TEMPLATES } from '@/lib/templates/imported-site-templates';
 import { SITE_MODEL_FILES } from '@/lib/templates/imported-site-files';

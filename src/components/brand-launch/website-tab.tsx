@@ -17,7 +17,6 @@ import {
   Rocket,
   Save,
   Smartphone,
-  Sparkles,
   Tablet,
 } from 'lucide-react';
 import type { BrandDNA } from '@/lib/brand-launch/brand-dna';
@@ -382,10 +381,8 @@ export function WebsiteTab({
               disabled={busy !== null}
               onClick={() => void handleGenerate()}
             >
-              {busy === 'gen' ? (
+              {busy === 'gen' && (
                 <Loader2 size={16} className="animate-spin" aria-hidden="true" />
-              ) : (
-                <Sparkles size={16} aria-hidden="true" />
               )}
               Montar site adaptado para {activeProfile.label}
             </button>
@@ -484,10 +481,8 @@ export function WebsiteTab({
             disabled={busy !== null}
             onClick={() => void handleEnhanceWithAi()}
           >
-            {busy === 'enhance' ? (
+            {busy === 'enhance' && (
               <Loader2 size={12} className="animate-spin" aria-hidden="true" />
-            ) : (
-              <Sparkles size={12} aria-hidden="true" />
             )}
             Aprimorar site com IA (textos e imagens)
           </button>

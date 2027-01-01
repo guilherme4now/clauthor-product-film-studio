@@ -1,11 +1,13 @@
-import { useRef, useState } from "react";
+import { useEffect,useRef, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Loader2, Save, Sparkles, X } from "lucide-react";
+import { Loader2, Save, X } from "lucide-react";
 import { proposeSiteTextEdits } from "@/lib/templates/site-chat-edit.functions";
 import {
   applyWebsiteBlockProposal,
   websiteBlockFields,
 } from "@/lib/brand-launch/website-block-edit";
+import { prepareSiteImage } from "@/lib/templates/site-image-upload";
+import { FREE_SITE_LAYOUTS, FREE_SITE_TONES, type FreeSiteDesign } from "@/lib/templates/custom-site-block";
 import type { WebsiteBlock } from "@/lib/brand-launch/website";
 import type { SiteTextChange } from "@/lib/templates/site-chat-edit";
 
@@ -20,22 +22,40 @@ export function WebsiteBlockEditor({
   busy,
   onSave,
   onClose,
+  imageBudget = 450_000,
+  requestedInstruction,
+  brandImages,
 }: {
   block: WebsiteBlock;
   brandName: string;
   busy: boolean;
   onSave: (block: WebsiteBlock) => Promise<void>;
   onClose: () => void;
+  imageBudget?: number;
+  requestedInstruction?:{id:number;text:string};
+  brandImages?:Array<{label:string;load:()=>Promise<File>}>;
 }) {
   const propose = useServerFn(proposeSiteTextEdits);
   const [draft, setDraft] = useState(block);
-  const [instruction, setInstruction] = useState("");
+  const [instruction, setInstruction] = useState(requestedInstruction?.text??"");
+  useEffect(()=>{if(requestedInstruction)setInstruction(requestedInstruction.text);},[requestedInstruction?.id]);
   const [proposal, setProposal] = useState<SiteTextChange[] | null>(null);
   const [working, setWorking] = useState(false);
   const [error, setError] = useState("");
   const lock = useRef(false);
   const editable = websiteBlockFields(draft);
   const disabled = busy || working;
+  const changeDesign = (patch:Partial<FreeSiteDesign>) => {
+    if(!draft.design)return;
+    change({...draft,design:{...draft.design,...patch},...(patch.layout==='cards'&&!draft.items?{items:[{title:'',description:''}]}:{}),...(patch.layout==='faq'&&!draft.faqs?{faqs:[{question:'',answer:''}]}:{})});
+  };
+  const loadImage = async(file:File|(()=>Promise<File>))=>{
+    if(lock.current||disabled||!draft.design)return;
+    lock.current=true;setWorking(true);setError("");
+    try{const image=await prepareSiteImage(typeof file==="function"?await file():file,imageBudget);changeDesign({image});}
+    catch(e){setError(e instanceof Error?e.message:"Não foi possível carregar a imagem.");}
+    finally{lock.current=false;setWorking(false);}
+  };
   const change = (next: WebsiteBlock) => {
     setDraft(next);
     setProposal(null);
@@ -128,6 +148,24 @@ export function WebsiteBlockEditor({
         />{" "}
         Exibir seção no site
       </label>
+      {draft.design&&<fieldset disabled={disabled} className="grid gap-3 border-b border-white/10 pb-3 sm:grid-cols-2">
+        <label className="space-y-1 text-xs text-white/75">Composição
+          <select className={input} value={draft.design.layout} onChange={e=>changeDesign({layout:e.target.value as FreeSiteDesign['layout']})}>
+            {FREE_SITE_LAYOUTS.map(value=><option key={value} value={value}>{({hero:'Abertura',split:'Texto e imagem',center:'Centralizado',cards:'Cards',faq:'Perguntas',cta:'Chamada para ação'})[value]}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs text-white/75">Fundo do bloco
+          <select className={input} value={draft.design.tone} onChange={e=>changeDesign({tone:e.target.value as FreeSiteDesign['tone']})}>
+            {FREE_SITE_TONES.map(value=><option key={value} value={value}>{({light:'Claro',dark:'Escuro',accent:'Cor da marca',soft:'Suave'})[value]}</option>)}
+          </select>
+        </label>
+        <label className="space-y-1 text-xs text-white/75 sm:col-span-2">Imagem do bloco
+          <input className={input} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" onChange={e=>{const file=e.target.files?.[0];e.target.value='';if(file)void loadImage(file);}}/>
+        </label>
+        {!!brandImages?.length&&<div className="flex flex-wrap gap-2 sm:col-span-2"><p className="w-full text-xs text-white/65">Usar imagem salva da marca</p>{brandImages.map(item=><button key={item.label} type="button" className={button} onClick={()=>void loadImage(item.load)}>{item.label}</button>)}</div>}
+        {draft.design.image&&<div className="space-y-2 sm:col-span-2"><img src={draft.design.image} alt={draft.design.imageAlt||'Imagem do bloco'} className="max-h-28 rounded-lg object-contain"/><label className="block space-y-1 text-xs text-white/75">Descrição acessível da imagem<input className={input} maxLength={180} value={draft.design.imageAlt||''} onChange={e=>changeDesign({imageAlt:e.target.value})}/></label><button type="button" className={button} onClick={()=>changeDesign({image:undefined})}>Remover imagem</button></div>}
+        <p className="text-xs text-white/60 sm:col-span-2">Salve a seção para ver as alterações na prévia. O botão de contato aparece depois que você cadastrar um canal real.</p>
+      </fieldset>}
       {block.kind === "testimonials" && (
         <p className="text-xs text-white/65">
           Insira apenas depoimentos reais, autorizados por seus clientes. Não geramos depoimentos
@@ -227,7 +265,7 @@ export function WebsiteBlockEditor({
             className={button + " inline-flex items-center gap-2"}
             onClick={() => void suggest()}
           >
-            {working ? <Loader2 size={14} className="animate-spin" /> : <Sparkles size={14} />}{" "}
+            {working && <Loader2 size={14} className="animate-spin" />}{" "}
             Gerar sugestão
           </button>
           {proposal && (

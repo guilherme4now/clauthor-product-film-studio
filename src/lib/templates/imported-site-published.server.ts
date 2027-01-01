@@ -7,7 +7,7 @@ const sources = import.meta.glob<string>('/public/site-models/*/*.html',{eager:t
 const escapeHtml = (s:string)=>s.replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]!));
 const safeJson = (value:unknown)=>JSON.stringify(value).replace(/</g,'\\u003c').replace(/>/g,'\\u003e').replace(/&/g,'\\u0026').replace(/\u2028/g,'\\u2028').replace(/\u2029/g,'\\u2029');
 
-export function renderPublishedImportedSite(publication:ImportedSitePublication,slug:string,page:string,origin:string) {
+export function renderPublishedImportedSite(publication:ImportedSitePublication,slug:string,page:string,origin:string,externalStatic=false) {
   const template=IMPORTED_SITE_TEMPLATES.find(t=>t.id===publication.templateId);
   if(!template)return null;
   const source=sitePageSource(template.id,page,publication.draft);
@@ -22,7 +22,7 @@ export function renderPublishedImportedSite(publication:ImportedSitePublication,
   let html=original.replace(/\b(src|href)="([^"]+)"/g,(match,attr:string,value:string)=>{
     if(attr==='href'){
       const [path,hash]=value.split('#');
-      if(modelPages(template.id,publication.draft).includes(path))return 'href="'+escapeHtml(importedSiteHref(slug,path)+(hash?'#'+hash:''))+'"';
+      if(!externalStatic&&modelPages(template.id,publication.draft).includes(path))return 'href="'+escapeHtml(importedSiteHref(slug,path)+(hash?'#'+hash:''))+'"';
       if(!/^(?:\.\.\/_vendor\/|assets\/|img\/)/.test(value))return match;
     }
     if(value.startsWith('data:'))return match;
@@ -33,10 +33,26 @@ export function renderPublishedImportedSite(publication:ImportedSitePublication,
     .replace(/<meta name="robots" content="noindex,nofollow">/i,'');
   const description=publication.draft.seo?.[page]?.description?.trim();
   if(description){const tag='<meta name="description" content="'+escapeHtml(description)+'">';html=html.replace(/<meta\b[^>]*name=["']description["'][^>]*>/i,'');html=html.replace(/<\/head>/i,()=>tag+'</head>');}
-  const prefix=safeJson(importedSiteHref(slug));
+  const prefix=externalStatic?'undefined':safeJson(importedSiteHref(slug));
   const payload=safeJson([template.name,page,publication.draft,false,SITE_FONTS]);
   // Functions are self-contained and serialized from our own trusted code, never customer input.
   const runtime='(' + applyImportedSiteContent.toString() + ')(document,...'+payload+',('+siteContactLinks.toString()+'),'+prefix+');';
   html=html.replace(/<\/body>/i,()=>'<script>'+runtime+'</script></body>');
   return {html,csp};
+}
+
+/** Only the asset-free original scaffold can be reproduced completely on an external server
+ * without depending on Clauthor's model assets. The runtime is trusted, the draft stays data. */
+export function buildFreeSiteHostingFiles(publication:ImportedSitePublication):Array<{filename:string;data:Uint8Array}> {
+  if(publication.templateId!=='personalizado-livre')throw new Error('A publicação integrada está disponível inicialmente para sites criados do zero com IA.');
+  const encoder=new TextEncoder();
+  return modelPages(publication.templateId,publication.draft).map(page=>{
+    const draft=publication.draft;
+    const select=<T,>(record:Record<string,T>|undefined)=>record?.[page]===undefined?undefined:{[page]:record[page]};
+    const pageDraft={...draft,pages:select(draft.pages)??{},extraSections:select(draft.extraSections),sections:select(draft.sections),visual:select(draft.visual),seo:select(draft.seo)};
+    const rendered=renderPublishedImportedSite({...publication,draft:pageDraft},'',page,'https://clauthor.com',true);
+    if(!rendered)throw new Error('Não foi possível preparar uma página.');
+    // No reference to remote assets in the scaffold; local HTML files retain relative navigation.
+    return {filename:page,data:encoder.encode(rendered.html)};
+  });
 }

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useMemo, useState } from 'react';
 import { useServerFn } from '@tanstack/react-start';
-import { ArrowUpRight, Check, Maximize2, Plus, Sparkles, X } from 'lucide-react';
+import { ArrowUpRight, Check, Maximize2, Plus, Aperture, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { IconContactSheet, IconPetMark } from '@/components/studio/studio-icons';
 import {
@@ -437,7 +437,7 @@ export function StudioGallery({ scope = 'general', albumSlug, savedPhotoAlbumId 
           <div className="mt-6 flex flex-col justify-between gap-4 rounded-[20px] border border-white/10 bg-[#0E0E13] px-5 py-4 sm:flex-row sm:items-center sm:px-6">
             <div className="flex items-start gap-3.5">
               <span className="mt-0.5 inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-white text-[#07070A]">
-                <Sparkles className="h-4 w-4 text-[#E5484D]" />
+                <Aperture className="h-4 w-4 text-[#E5484D]" />
               </span>
               <div>
                 <div className="flex flex-wrap items-center gap-2">
@@ -463,7 +463,7 @@ export function StudioGallery({ scope = 'general', albumSlug, savedPhotoAlbumId 
               onClick={handleAutoSelect15}
               className="inline-flex shrink-0 items-center justify-center gap-2 rounded-full bg-white px-5 py-3 text-xs font-semibold text-[#07070A] transition-all duration-200 hover:-translate-y-0.5 hover:bg-zinc-200 sm:text-[13px]"
             >
-              <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
+              <Aperture className="h-3.5 w-3.5 text-[#E5484D]" />
               {publicCampaign && pickedIds.length > 0 ? "Completar 15 referências" : "Selecionar 15 cenas automaticamente"}
             </button>
           </div>

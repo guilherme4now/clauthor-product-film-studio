@@ -7,6 +7,7 @@ import { useLiveAddons } from '@/lib/billing/use-live-addons';
 import { startMercadoPagoPurchase, checkMercadoPagoPurchase } from '@/lib/billing/mp-store.functions';
 import { getImportedPublishAccessFn, publishImportedSiteFn, loadImportedSiteFn, prepareImportedDomainFn, verifyImportedDomainFn, unpublishImportedSiteFn } from '@/lib/templates/imported-site-publication.functions';
 import { importedSiteHref, SITE_CNAME_TARGET, SITE_DNS_TXT_PREFIX, siteDraftSchema, importedPublishSchema, type ImportedSiteDomain } from '@/lib/templates/imported-site-publication';
+import type { manageHostingerSiteFn } from '@/lib/templates/hostinger-site.functions';
 import type { SiteDraft } from '@/lib/templates/imported-site-editor';
 import type { ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
@@ -36,6 +37,10 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   const [current,setCurrent]=useState<SiteSummary|null>(null);
   const [domain,setDomain]=useState<ImportedSiteDomain|undefined>();
   const [hostname,setHostname]=useState('');
+  const [hostinger,setHostinger]=useState<Awaited<ReturnType<typeof manageHostingerSiteFn>>|null>(null);
+  const [hostingerConfirmed,setHostingerConfirmed]=useState(false);
+  useEffect(()=>{setHostinger(null);setHostingerConfirmed(false);},[current?.runId,current?.published,user]);
+
   const [busy,setBusy]=useState('');
   const [error,setError]=useState('');
   const [message,setMessage]=useState('');
@@ -101,7 +106,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
     let published:Awaited<ReturnType<typeof callPublish>>;
     try { published=await callPublish({data:{templateId:template.id,runId:current?.runId,draft:siteDraftSchema.parse({...draft,name:draft.name.trim()||template.name})}}); } catch(e) { try {const latest=await callAccess({data:{templateId:template.id}});setSites(latest.sites);} catch {/* preserve existing draft */} throw e; }
     setCurrent(published);setDomain(published.domain);setHostname(published.domain?.hostname||'');setSites(old=>[published,...old.filter(s=>s.runId!==published.runId)]);
-    setMessage('Site publicado. Seu link está abaixo.');
+    setHostinger(null);setHostingerConfirmed(false);setMessage('Site publicado. Seu link está abaixo.');
   });
   const load=(id:string)=>run('Carregando site…',async()=>{
     const site=await callLoad({data:{runId:id}});
@@ -109,19 +114,28 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
     setCurrent({runId:id,subdomain:site.subdomain,brandName:site.draft.name,published:site.published});onDraftChange(site.draft);setDomain(site.domain);setHostname(site.domain?.hostname||'');setConfirmed(false);
   });
   const unpublish=()=>run('Retirando site do ar…',async()=>{
-    if(!current||!window.confirm('Retirar este site do ar? O rascunho continuará salvo.'))return;
+    if(!current||!window.confirm('Retirar o endereço do Clauthor do ar? O rascunho continuará salvo. Uma publicação externa (Hostinger) deve ser retirada diretamente na hospedagem.'))return;
     await callUnpublish({data:{runId:current.runId}});
     setCurrent({...current,published:false});setSites(old=>old.map(s=>s.runId===current.runId?{...s,published:false}:s));setConfirmed(false);
     setMessage('Site retirado do ar. Você pode publicá-lo novamente.');
   });
-  const prepare=()=>run('Preparando domínio…',async()=>{
+  const prepare=(target=hostname)=>run('Preparando domínio…',async()=>{
     if(!current)return;
-    const result=await callPrepare({data:{runId:current.runId,hostname}});setDomain(result);setHostname(result.hostname);
+    const result=await callPrepare({data:{runId:current.runId,hostname:target}});setDomain(result);setHostname(result.hostname);
   });
   const verify=()=>run('Consultando DNS…',async()=>{
     if(!current)return;
     const result=await callVerify({data:{runId:current.runId}});setDomain(result.domain);
     setMessage(result.domain.dnsVerified?'TXT e CNAME encontrados. Falta ativar o roteamento e certificado HTTPS na hospedagem.':`Propriedade: ${result.ownershipVerified?'confirmada':'pendente'}. CNAME: ${result.cnameVerified?'encontrado':'pendente'}.`);
+  });
+  const hostingerAction=(action:'status'|'deploy'|'ssl')=>run(action==='deploy'?'Enviando versão para a Hostinger…':action==='ssl'?'Solicitando HTTPS…':'Consultando Hostinger e DNS…',async()=>{
+    if(!current)return;
+    const expectedUser=user;
+    const {manageHostingerSiteFn}=await import('@/lib/templates/hostinger-site.functions');
+    const result=await manageHostingerSiteFn({data:{runId:current.runId,action,confirmed:action==='ssl'||action==='status'||hostingerConfirmed}});
+    if(activeUser.current!==expectedUser)return;
+    setHostinger(result);
+    if(action==='deploy'){setHostingerConfirmed(false);setMessage('A Hostinger recebeu a publicação. Atualize a situação para acompanhar o resultado.');}
   });
   const loginHref='/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'');
   return <div className="space-y-3 text-xs text-zinc-300">
@@ -135,7 +149,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
     <div className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
       <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Criação do site</p><p className="text-zinc-400">Edite e baixe o HTML</p></div><span className="font-semibold text-emerald-300">Grátis</span></div>
       <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Hospedagem</p><p className="text-zinc-400">Endereço do Clauthor · 30 dias</p></div><span className="whitespace-nowrap font-semibold text-white">R$ 10,00</span></div>
-      <div className="space-y-2 py-3"><p className="font-semibold text-white">Domínio próprio (opcional)</p><p className="text-zinc-400">Registro separado, em seu nome. A conexão e o HTTPS do domínio próprio ainda não estão ativos no Clauthor.</p><a className={secondary+' min-h-11 w-full'} href="https://registro.br/" target="_blank" rel="noopener noreferrer">Consultar ou registrar .com.br <ExternalLink size={13}/></a></div>
+      <div className="space-y-2 py-3"><p className="font-semibold text-white">Domínio próprio (opcional)</p><p className="text-zinc-400">Registro separado, em seu nome. A conexão depende de uma hospedagem configurada e da verificação de DNS e HTTPS.</p><a className={secondary+' min-h-11 w-full'} href="https://registro.br/" target="_blank" rel="noopener noreferrer">Consultar ou registrar .com.br <ExternalLink size={13}/></a></div>
     </div>
     {user===undefined?<p>Verificando sua conta…</p>:user===null?<><p>Entre ou crie sua conta para publicar. Seu modelo continuará editável.</p><a href={loginHref} onClick={e=>{if(!onSaveDraft()){e.preventDefault();setError('Salve ou baixe seu trabalho antes de entrar.');}}} className={primary}>Entrar para publicar</a></>:<>
       {access===null&&<button className={secondary} disabled={!!busy} onClick={()=>void refresh()}>Verificar acesso</button>}
@@ -165,7 +179,31 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
         <a className={secondary+' w-full'} href={importedSiteHref(current.subdomain)} target="_blank" rel="noopener noreferrer">Abrir meu site <ExternalLink size={13}/></a>
         <button className={secondary+' w-full'} onClick={()=>void copy(window.location.origin+importedSiteHref(current.subdomain),'site')}><Copy size={13}/>{copied==='site'?'Copiado':'Copiar link'}</button>
         <button className={secondary+' w-full'} disabled={!!busy} onClick={()=>void unpublish()}>Retirar site do ar</button>
-        {hostingType!=='basic'&&<><h4 className="text-sm font-semibold text-white">Domínio próprio</h4>
+        {template.id==='personalizado-livre'&&hostingType==='legacy'&&<section aria-label="Publicação integrada na Hostinger" className="space-y-3 rounded-xl border border-white/15 p-3">
+          <h4 className="text-sm font-semibold text-white">Publicar na Hostinger</h4>
+          <p>Envie a última versão publicada do Clauthor a uma hospedagem dedicada, previamente vinculada à sua conta.</p>
+          <button type="button" className={secondary+' min-h-11 w-full'} disabled={!!busy} onClick={()=>void hostingerAction('status')}>{hostinger?'Atualizar situação':'Verificar integração'}</button>
+          {hostinger&&!hostinger.configured&&<p className="text-amber-200">Integração ainda não configurada para este projeto. Você pode baixar o ZIP ou solicitar a vinculação de uma hospedagem própria ao administrador.</p>}
+          {hostinger?.configured&&<>
+            <p className="font-medium text-white break-all">{hostinger.hostname}</p>
+            {domain?.hostname!==hostinger.hostname?<button type="button" disabled={!!busy} className={secondary+' min-h-11 w-full'} onClick={()=>void prepare(hostinger.hostname)}>Preparar domínio da Hostinger</button>:<>
+              <div className="space-y-1 rounded-lg bg-white/5 p-3 break-all"><p className="font-medium text-white">1. Propriedade do domínio (TXT)</p><p>{SITE_DNS_TXT_PREFIX+domain.hostname}</p><p className="font-mono">{domain.token}</p><button type="button" className={secondary} onClick={()=>void copy(domain.token,'hostinger-txt')}>{copied==='hostinger-txt'?'Copiado':'Copiar TXT'}</button><p>{hostinger.ownership?'Propriedade confirmada':'Aguardando verificação do TXT'}</p></div>
+              <div className="space-y-1 rounded-lg bg-white/5 p-3 break-all"><p className="font-medium text-white">2. Apontamento do site (A)</p><p>{hostinger.hostname} → {hostinger.ipv4}</p><p>Configure no provedor DNS onde registrou seu domínio. Não altere registros de e-mail. Aguarde a propagação.</p><button type="button" className={secondary} onClick={()=>void copy(hostinger.ipv4,'hostinger-a')}>{copied==='hostinger-a'?'Copiado':'Copiar IP'}</button><p>{hostinger.pointed?'Apontamento encontrado':'Apontamento pendente'}</p></div>
+            </>}
+            <div className="space-y-2 rounded-lg bg-white/5 p-3">
+              <p className="font-medium text-white">3. Publicação e HTTPS</p>
+              <p>{hostinger.release?({queued:'Publicação na fila',running:'Publicação em andamento',succeeded:'Publicação confirmada pela Hostinger',failed:'Falha na publicação'})[hostinger.release.status]:'Nenhuma publicação enviada'}</p>
+              {!!hostinger.release&&hostinger.release.version!==hostinger.siteVersion&&<p className="text-amber-200">Há uma versão mais recente no Clauthor.</p>}
+              <label className="flex items-start gap-2"><input type="checkbox" checked={hostingerConfirmed} onChange={e=>setHostingerConfirmed(e.target.checked)}/><span>Confirmo o destino {hostinger.hostname}. O envio substitui os arquivos atuais da hospedagem dedicada.</span></label>
+              <button type="button" className={primary} disabled={!!busy||!hostingerConfirmed||!hostinger.ownership||['queued','running'].includes(hostinger.release?.status||'')||hostinger.release?.status==='succeeded'&&hostinger.release.version===hostinger.siteVersion} onClick={()=>void hostingerAction('deploy')}>Enviar site para a Hostinger</button>
+              <p>HTTPS: {hostinger.ssl==='active'?'certificado ativo segundo Hostinger':hostinger.ssl==='installing'||hostinger.ssl==='waiting_for_retry'?'em instalação':hostinger.ssl==='failed'?'falha na instalação':'pendente'}</p>
+              <button type="button" className={secondary+' min-h-11 w-full'} disabled={!!busy||!hostinger.ownership||!hostinger.pointed||hostinger.release?.status!=='succeeded'||['active','installing','waiting_for_retry'].includes(hostinger.ssl||'')} onClick={()=>void hostingerAction('ssl')}>Solicitar certificado HTTPS</button>
+              {hostinger.release?.status==='succeeded'&&hostinger.ownership&&hostinger.pointed&&hostinger.ssl==='active'&&<a href={'https://'+hostinger.hostname} target="_blank" rel="noopener noreferrer" className={secondary+' min-h-11 w-full'}>Abrir endereço e conferir a publicação <ExternalLink size={13}/></a>}
+            </div>
+            <p className="text-xs text-zinc-400">A confirmação DNS usa uma consulta pública, não garante propagação mundial. O certificado informado pela hospedagem não substitui o teste de abertura do endereço.</p>
+          </>}
+        </section>}
+        {hostingType!=='basic'&&!hostinger?.configured&&<><h4 className="text-sm font-semibold text-white">Domínio próprio</h4>
         <p>Prepare o DNS sem alterar o endereço do seu site atual.</p>
         <label className="block space-y-1"><span>Seu hostname</span><input className={input} value={hostname} onChange={e=>setHostname(e.target.value)} placeholder="www.suamarca.com.br"/></label>
         <button disabled={!!busy||!hostname.trim()||access!=='active'} className={secondary+' w-full'} onClick={()=>void prepare()}>Preparar DNS</button>

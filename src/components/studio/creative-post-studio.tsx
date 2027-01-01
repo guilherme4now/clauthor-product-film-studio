@@ -12,7 +12,7 @@ import {
   Maximize2,
   RefreshCw,
   Share2,
-  Sparkles,
+  Aperture,
   Trash2,
   X,
 } from 'lucide-react';
@@ -1321,7 +1321,7 @@ export function CreativePostStudio({
                           style={{ background: item.accentColor }}
                         />
                         <span className="cps-lib-blueprint-chip">
-                          <Sparkles size={11} /> {item.compositionTag}
+                          <Aperture size={11} /> {item.compositionTag}
                         </span>
                       </div>
                     )}
@@ -1448,7 +1448,7 @@ export function CreativePostStudio({
                   </>
                 ) : (
                   <>
-                    <Sparkles size={14} />
+                    <Aperture size={14} />
                     Recriar carrossel ({slideCount} imagens inéditas IA)
                   </>
                 )}

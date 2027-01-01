@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'framer-motion';
-import { ArrowLeft, ArrowRight, Bot, Check, Clapperboard, Film, ImageIcon, Pause, Play, RotateCcw, Sparkles, Wand2 } from 'lucide-react';
+import { ArrowLeft, ArrowRight, Bot, Check, Clapperboard, Film, ImageIcon, Pause, Play, RotateCcw, Aperture, SquarePen } from 'lucide-react';
 import {
   STUDIO_VIDEO_DURATIONS,
   VIDEO_MOTIONS,
@@ -30,8 +30,8 @@ type SceneState = { status: 'pending' | 'done' | 'error'; src?: string };
 
 const PROCESSING_STEPS = [
   { icon: Bot, label: 'Diretor de arte planejando as cenas' },
-  { icon: Sparkles, label: 'Fotógrafo IA criando as imagens' },
-  { icon: Wand2, label: 'Editor visual finalizando o acabamento' },
+  { icon: Aperture, label: 'Fotógrafo IA criando as imagens' },
+  { icon: SquarePen, label: 'Editor visual finalizando o acabamento' },
 ];
 const STEP_MS = 1400;
 
@@ -340,7 +340,7 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
               <span className="font-semibold text-white">{formatBRL(duration.priceCents)}</span>
             </div>
             <button type="button" onClick={() => onUpgrade({ image: selected, duration, motion: motionId })} className={PRIMARY}>
-              <Sparkles className="h-4 w-4" aria-hidden="true" /> Fazer upgrade e criar o vídeo
+              <Aperture className="h-4 w-4" aria-hidden="true" /> Fazer upgrade e criar o vídeo
             </button>
             <button type="button" onClick={() => setView('images')} className={cn(SECONDARY, 'w-full')}>
               <ArrowLeft className="h-4 w-4" aria-hidden="true" /> Escolher outra imagem
@@ -395,7 +395,7 @@ export function StudioResult({ draft, onEdit, onUpgrade, initialSelection = null
               <img src={img.src} alt={img.title} className={cn('h-full w-full object-cover transition-all duration-500 group-hover:scale-105', productFile && scenes[index]?.status === 'pending' && 'scale-105 blur-md brightness-50')} />
               {productFile && scenes[index]?.status === 'pending' ? (
                 <span className="absolute inset-0 z-20 flex flex-col items-center justify-center gap-2 text-xs font-medium text-white">
-                  <Sparkles className="h-5 w-5 animate-pulse" aria-hidden="true" /> Criando cena {index + 1}…
+                  <Aperture className="h-5 w-5 animate-pulse" aria-hidden="true" /> Criando cena {index + 1}…
                 </span>
               ) : null}
               <Watermark />

@@ -13,7 +13,7 @@ import {
   Loader2,
   MessageSquare,
   Plus,
-  Sparkles,
+  Aperture,
   Trash2,
   TrendingUp,
   Wallet,
@@ -246,7 +246,7 @@ export function BusinessSuiteWorkspace() {
             [
               ['crm', 'Funil CRM', TrendingUp],
               ['erp', 'Financeiro ERP', Wallet],
-              ['upgrades', 'Planos & Upgrades', Sparkles],
+              ['upgrades', 'Planos & Upgrades', Aperture],
             ] as const
           ).map(([key, label, Icon]) => (
             <button

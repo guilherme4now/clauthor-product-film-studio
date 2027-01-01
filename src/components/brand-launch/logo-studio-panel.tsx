@@ -11,8 +11,8 @@ import {
   Palette,
   RefreshCw,
   Send,
-  Sparkles,
-  Wand2,
+  Aperture,
+  SquarePen,
   X,
 } from 'lucide-react';
 import {
@@ -312,7 +312,7 @@ export function LogoStudioPanel({
       <div className="flex flex-wrap items-center justify-between gap-2.5">
         <div className="flex items-center gap-2.5">
           <span className="inline-flex h-8 w-8 items-center justify-center rounded-[10px] bg-white/[0.07] ring-1 ring-white/[0.1]">
-            <Wand2 size={15} strokeWidth={1.7} />
+            <SquarePen size={15} strokeWidth={1.7} />
           </span>
           <div>
             <strong className="block text-[13.5px] font-semibold tracking-[-0.015em]">
@@ -342,7 +342,7 @@ export function LogoStudioPanel({
             {busyMode === 'proposals' ? (
               <Loader2 size={12} className="animate-spin" />
             ) : (
-              <Sparkles size={12} />
+              <Aperture size={12} />
             )}
             {busyMode === 'proposals' ? 'Criando 3 propostas…' : 'Gerar 3 propostas de logo'}
           </button>

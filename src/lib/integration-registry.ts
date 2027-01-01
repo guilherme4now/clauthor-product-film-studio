@@ -100,7 +100,7 @@ export const integrationRegistry: IntegrationDef[] = [
     category: 'ai',
     description:
       'Conecte sua chave do Google AI Studio (aistudio.google.com) para usar chat/roteiros e fotos em alta definição como motor PRINCIPAL — economizando os créditos do motor padrão ClauThor.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://aistudio.google.com/apikey',
     fields: [
       {
@@ -320,7 +320,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'OpenAI (Failover Texto + Imagens)',
     category: 'ai',
     description: 'Provedor reserva automático (GPT-4o mini + GPT Image) acionado se o gateway principal e Gemini ficarem sem saldo.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://platform.openai.com/api-keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-...', helpText: 'Usada automaticamente na fila de failover para chat, propostas e imagens.' },
@@ -335,7 +335,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'OpenRouter (Multi-IA + Modelos Grátis & Imagens)',
     category: 'ai',
     description: 'Roteador multi-IA com modelos gratuitos (:free) para texto e acesso econômico a Gemini Image / Flux quando precisar de reserva.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://openrouter.ai/keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-or-v1-...' },
@@ -351,7 +351,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'DeepSeek (Failover Chat & Propostas)',
     category: 'ai',
     description: 'Provedor reserva econômico para manter o chat, propostas e apresentações ativos sem parar.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://platform.deepseek.com/api_keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-...' },
@@ -383,7 +383,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Anthropic Claude (Failover Premium)',
     category: 'ai',
     description: 'Modelos Claude (Sonnet / Haiku) com escrita estratégica de altíssimo nível para marcas, DNA, sites e chat.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://console.anthropic.com/settings/keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-ant-...' },
@@ -399,7 +399,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'xAI Grok (Failover Texto)',
     category: 'ai',
     description: 'Modelos Grok da xAI rápidos e criativos para geração de nomes, posicionamento, roteiros e chat.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://console.x.ai/',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'xai-...' },
@@ -415,7 +415,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Mistral AI (Failover Texto)',
     category: 'ai',
     description: 'Modelos europeus Mistral (Small / Large) com excelente domínio de português e JSON estruturado.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://console.mistral.ai/api-keys/',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: '...' },
@@ -463,7 +463,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Perplexity AI (Sonar)',
     category: 'ai',
     description: 'Modelos Sonar com inteligência de pesquisa em tempo real para posicionamento, mercado e chat.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://www.perplexity.ai/settings/api',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'pplx-...' },
@@ -479,7 +479,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Together AI (Modelos Open-Source)',
     category: 'ai',
     description: 'Acesso econômico a Llama 3.3, Qwen, DeepSeek e Mixtral em infraestrutura escalável.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://api.together.xyz/settings/api-keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: '...' },
@@ -511,7 +511,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Cohere (Command A)',
     category: 'ai',
     description: 'Modelos corporativos Command A da Cohere otimizados para copywriting, negócios e multilinguismo.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://dashboard.cohere.com/api-keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: '...' },
@@ -527,7 +527,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Hugging Face (Inference Router)',
     category: 'ai',
     description: 'Conecte centenas de modelos abertos (Llama, Qwen, Mistral) usando seu token do Hugging Face.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://huggingface.co/settings/tokens',
     fields: [
       { key: 'api_key', label: 'HF Token', type: 'password', required: true, isSecret: true, placeholder: 'hf_...' },
@@ -543,7 +543,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Alibaba Qwen (DashScope)',
     category: 'ai',
     description: 'Modelos Qwen Plus / Max com excelente custo-benefício para geração de texto e marcas.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://dashscope.console.aliyun.com/',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-...' },
@@ -559,7 +559,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Moonshot AI (Kimi)',
     category: 'ai',
     description: 'Modelos Kimi da Moonshot AI com grande janela de contexto para estratégia e redação.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://platform.moonshot.ai/console/api-keys',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: 'sk-...' },
@@ -575,7 +575,7 @@ export const integrationRegistry: IntegrationDef[] = [
     name: 'Zhipu AI (GLM)',
     category: 'ai',
     description: 'Modelos GLM-4 Flash / Plus com tier econômico e alta velocidade.',
-    icon: 'sparkles',
+    icon: 'aperture',
     docsUrl: 'https://open.bigmodel.cn/',
     fields: [
       { key: 'api_key', label: 'API Key', type: 'password', required: true, isSecret: true, placeholder: '...' },
@@ -826,7 +826,7 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'twenty_crm',
-    name: 'Twenty CRM · Funil de Vendas (#1 GitHub · 58k ⭐)',
+    name: 'Twenty CRM · Funil de Vendas (#1 GitHub · 58k estrelas)',
     category: 'crm',
     description: 'CRM open-source moderno (React/PostgreSQL) com funil Kanban, objetos customizados e MCP. Recebe leads automaticamente dos sites criados no Brand Launch.',
     icon: 'users',
@@ -842,7 +842,7 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'erpnext',
-    name: 'ERPNext · ERP Completo (40k ⭐)',
+    name: 'ERPNext · ERP Completo (40k estrelas)',
     category: 'crm',
     description: 'ERP 100% open-source (Financeiro, Estoque, Compras, Faturamento e Leads) conectado via API REST ao CLauthor.',
     icon: 'layers',
@@ -859,7 +859,7 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'odoo_erp',
-    name: 'Odoo Community · ERP Modular (55k ⭐)',
+    name: 'Odoo Community · ERP Modular (55k estrelas)',
     category: 'crm',
     description: 'Suite ERP modular open-source com localização fiscal Brasil (OCA l10n-brazil).',
     icon: 'layers',
@@ -876,7 +876,7 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'chatwoot',
-    name: 'Chatwoot · Inbox Omnichannel (37k ⭐)',
+    name: 'Chatwoot · Inbox Omnichannel (37k estrelas)',
     category: 'messaging',
     description: 'Central de atendimento omnichannel (WhatsApp Evolution, Instagram, Site e E-mail) integrada aos leads do Brand Launch.',
     icon: 'message-square',
@@ -893,7 +893,7 @@ export const integrationRegistry: IntegrationDef[] = [
   },
   {
     id: 'activepieces_hub',
-    name: 'Activepieces · Hub Conector SaaS (MIT · 20k+ ⭐)',
+    name: 'Activepieces · Hub Conector SaaS (MIT · 20k+ estrelas)',
     category: 'webhooks',
     description: 'Hub open-source feito para embutir em SaaS: conecta 280+ apps (CRM, ERP, WhatsApp, E-mail, Planilhas, Pagamentos) em um único lugar, sem precisar de n8n.',
     icon: 'zap',

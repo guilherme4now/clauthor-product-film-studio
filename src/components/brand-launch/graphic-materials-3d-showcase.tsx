@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { createPortal } from 'react-dom';
 import { BrandToolReferenceGallery } from './brand-tool-reference-gallery';
-import { Download, Eye, Loader2, Wand2, X } from 'lucide-react';
+import { Download, Eye, Loader2, SquarePen, X } from 'lucide-react';
 import {
   GRAPHIC_MATERIALS_3D_SHOWCASE,
   GRAPHIC_MATERIAL_CATEGORY_LABELS,
@@ -130,7 +130,7 @@ export function GraphicMaterials3DShowcase({
                       onClick={() => onGenerateWithBrand(item)}
                       className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-[11px] font-semibold text-[#0A0A0C] transition hover:bg-white/90 disabled:opacity-45"
                     >
-                      {isGenerating ? <Loader2 size={11} className="animate-spin" /> : <Wand2 size={11} />}
+                      {isGenerating ? <Loader2 size={11} className="animate-spin" /> : <SquarePen size={11} />}
                       {customUrl ? 'Regerar 3D' : 'Personalizar com minha marca'}
                     </button>
                     {customUrl && (

@@ -15,7 +15,7 @@ import {
   Play,
   Send,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Users,
   X,
 } from 'lucide-react';

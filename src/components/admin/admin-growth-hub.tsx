@@ -21,7 +21,7 @@ import {
   Send,
   ShieldAlert,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Tag,
   Trash2,
   UserCheck,
@@ -816,7 +816,7 @@ export function AdminGrowthHub() {
                             {busy === `user-${u.id}` ? (
                               <LoaderCircle size={12} className="animate-spin" />
                             ) : (
-                              <Sparkles size={12} />
+                              <Aperture size={12} />
                             )}
                             {u.recommendedActionLabel}
                           </button>

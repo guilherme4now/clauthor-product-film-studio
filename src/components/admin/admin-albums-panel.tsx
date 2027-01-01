@@ -15,7 +15,7 @@ import {
   PawPrint,
   Plus,
   RefreshCw,
-  Sparkles,
+  Aperture,
   Trash2,
   Upload,
   X,
@@ -1068,7 +1068,7 @@ export function AdminAlbumsPanel() {
                         disabled={suggestingPrompt}
                         onClick={() => void handleSuggestPromptWithAI()}
                       >
-                        {suggestingPrompt ? <LoaderCircle size={12} className="ms-spinner" /> : <Sparkles size={12} />}
+                        {suggestingPrompt ? <LoaderCircle size={12} className="ms-spinner" /> : <Aperture size={12} />}
                         Gerar prompt com IA
                       </button>
                     </div>

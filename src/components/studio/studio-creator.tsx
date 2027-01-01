@@ -15,7 +15,7 @@ import {
   Lock,
   Search,
   Trash2,
-  Wand2,
+  SquarePen,
   X,
 } from "lucide-react";
 import { IconPrecisionStar, IconUploadTray } from "@/components/studio/studio-icons";

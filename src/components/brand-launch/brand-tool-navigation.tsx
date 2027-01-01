@@ -1,4 +1,4 @@
-import { ChevronDown, Film, Globe, Layers, LayoutGrid, Package, PenTool, Sparkles, Video } from 'lucide-react';
+import { ChevronDown, Film, Globe, Layers, LayoutGrid, Package, PenTool, Aperture, Video } from 'lucide-react';
 
 export type BrandStudioCategory = 'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website' | 'commercial';
 
@@ -12,7 +12,7 @@ const PRIMARY = [
 ] as const;
 
 const SECONDARY = [
-  ['identidade', 'Identidade visual', Sparkles],
+  ['identidade', 'Identidade visual', Aperture],
   ['materiais', 'Materiais gráficos', Package],
 ] as const;
 

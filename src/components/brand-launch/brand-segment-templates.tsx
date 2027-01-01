@@ -13,7 +13,7 @@ import {
   Monitor,
   Search,
   Smartphone,
-  Sparkles,
+  Aperture,
   X,
 } from 'lucide-react';
 import {
@@ -159,7 +159,7 @@ export function BrandSegmentTemplatesSection({
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <div className="inline-flex items-center gap-1.5 text-[11px] font-semibold uppercase tracking-[0.14em] text-[#FCA5A5]">
-            <Sparkles size={12} aria-hidden="true" />
+            <Aperture size={12} aria-hidden="true" />
             <span>Biblioteca externa de arquivos ZIP</span>
           </div>
           <h4 className="mt-1 text-sm font-semibold text-white sm:text-base">
@@ -363,7 +363,7 @@ export function BrandSegmentTemplatesSection({
                         </>
                       ) : (
                         <>
-                          <Sparkles size={12} />
+                          <Aperture size={12} />
                           Usar tema semelhante
                         </>
                       )}
@@ -458,7 +458,7 @@ export function BrandSegmentTemplatesSection({
                     }}
                     className="inline-flex items-center gap-1.5 rounded-full bg-[#E5484D] px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#dc3b40]"
                   >
-                    <Sparkles size={12} /> Usar tema semelhante
+                    <Aperture size={12} /> Usar tema semelhante
                   </button>
                 )}
 

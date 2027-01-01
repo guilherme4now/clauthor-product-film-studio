@@ -11,8 +11,8 @@ import {
   Quote,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
-  WandSparkles,
+  Aperture,
+  SquarePen,
 } from 'lucide-react';
 
 const ACCENT = '#ea580c';
@@ -47,7 +47,7 @@ const heroPortrait = previews[2]!.url;
 
 const agents = [
   { icon: Eye, name: 'Analista de Produto', text: 'Organiza as informações que você envia e identifica o que falta antes de criar qualquer roteiro.' },
-  { icon: Sparkles, name: 'Estrategista de Marca', text: 'Sugere público e posicionamento com base no briefing confirmado por você.' },
+  { icon: Aperture, name: 'Estrategista de Marca', text: 'Sugere público e posicionamento com base no briefing confirmado por você.' },
   { icon: Palette, name: 'Criadora da Influencer', text: 'Monta o perfil visual e a personalidade da influencer a partir das suas escolhas.' },
   { icon: Clapperboard, name: 'Roteirista de Vendas', text: 'Prepara o gancho, a apresentação do produto e a chamada para ação para vídeos curtos.' },
   { icon: ShieldCheck, name: 'Revisora', text: 'Confere se o roteiro e as alegações correspondem aos dados que você forneceu.' },
@@ -155,7 +155,7 @@ export function InfluencerIaPage() {
           <span className="orb orb-3" />
         </div>
         <div className="infl-hero-copy">
-          <div className="infl-kicker"><Sparkles size={14} /> UGC</div>
+          <div className="infl-kicker"><Aperture size={14} /> UGC</div>
           <h1>Vídeos estilo UGC, <span className="grad-text">criados com IA.</span></h1>
           <p>Crie uma personagem fictícia para sua marca e transforme seu produto em vídeos verticais para TikTok e Instagram — sem câmera, sem estúdio, sem edição manual.</p>
 
@@ -184,7 +184,7 @@ export function InfluencerIaPage() {
             <div className="infl-phone-notch" />
             <img src={heroPortrait} alt="Prévia ilustrativa de uma influencer virtual" />
             <div className="infl-phone-overlay">
-              <div className="infl-phone-badge"><WandSparkles size={13} /> Prévia ilustrativa</div>
+              <div className="infl-phone-badge"><SquarePen size={13} /> Prévia ilustrativa</div>
               <div className="infl-phone-cta">
                 <span>@sua_marca</span>
 
@@ -265,7 +265,7 @@ export function InfluencerIaPage() {
                   {message.role === 'agent' ? (
                     <span className="infl-agent-color-dot" style={{ background: AGENT_COLORS[index % AGENT_COLORS.length] }} />
                   ) : null}
-                  {message.role === 'agent' ? <WandSparkles size={13} /> : <Eye size={13} />}
+                  {message.role === 'agent' ? <SquarePen size={13} /> : <Eye size={13} />}
                   {message.label}
                 </div>
                 <p>{message.text}</p>

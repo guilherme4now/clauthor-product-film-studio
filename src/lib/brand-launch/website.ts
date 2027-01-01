@@ -84,6 +84,7 @@ export type WebsiteBlock = {
   faqs?: WebsiteFaqItem[];
   whatsappNumber?: string;
   contactEmail?: string;
+  design?: import('@/lib/templates/custom-site-block').FreeSiteDesign;
 };
 
 export type WebsiteGenerationExtras = {
@@ -871,7 +872,7 @@ export function exportWebsiteHtml(
         const cards = b.items
           .map(
             (it) => `<blockquote class="quote-card">
-              <div class="stars" aria-hidden="true">★★★★★</div>
+
               <p>${escapeXml(it.description)}</p>
               <footer>${escapeXml(it.title)}</footer>
             </blockquote>`,

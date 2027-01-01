@@ -27,7 +27,7 @@ import {
   Save,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
+  Aperture,
   Square,
   Volume2,
   X,
@@ -771,7 +771,7 @@ export function AdVideoStudio({
             </details>
             <div className="commercial-action">
               <div><strong>Vídeo · {INFLUENCER_VIDEO_CREDITS_COST} créditos</strong><p>Revise o roteiro antes de autorizar a geração.</p></div>
-              <button type="button" className="vc-primary-cta" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Sparkles size={16}/><span>Criar roteiro publicitário</span></button>
+              <button type="button" className="vc-primary-cta" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Aperture size={16}/><span>Criar roteiro publicitário</span></button>
             </div>
           </section> : <>
           {/* Obsidian Viewfinder Dropzone */}
@@ -949,7 +949,7 @@ export function AdVideoStudio({
                 disabled={busy}
                 onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}
               >
-                <Sparkles size={13} />
+                <Aperture size={13} />
                 <span>Criar roteiro</span>
               </button>
             )}

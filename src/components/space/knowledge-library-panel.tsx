@@ -17,8 +17,8 @@ import {
   Plus,
   Search,
   SlidersHorizontal,
-  Sparkles,
-  Star,
+  Aperture,
+  Bookmark,
   Trash2,
   Upload,
   X,
@@ -998,7 +998,7 @@ export function KnowledgeLibraryPanel({
                 placeholder="Ex: Qual o preço e os diferenciais do meu produto principal?"
               />
               <button type="button" className="kbm-btn-primary" disabled={ragLoading || !ragInput.trim()} onClick={() => void handleRunRag()}>
-                {ragLoading ? <LoaderCircle size={14} className="ms-spinner" /> : <Sparkles size={14} />} Consultar
+                {ragLoading ? <LoaderCircle size={14} className="ms-spinner" /> : <Aperture size={14} />} Consultar
               </button>
             </div>
 
@@ -1152,7 +1152,7 @@ export function KnowledgeLibraryPanel({
                         {item.doc && (
                           <>
                             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); void handleToggleFavorite(item.doc!); }}>
-                              <Star size={13} /> {item.doc.isFavorite ? 'Remover favorito' : 'Favoritar'}
+                              <Bookmark size={13} /> {item.doc.isFavorite ? 'Remover favorito' : 'Favoritar'}
                             </button>
                             <button type="button" role="menuitem" onClick={() => { setOpenMenuId(null); void handleArchiveDoc(item.doc!); }}>
                               <Archive size={13} /> {item.doc.status === 'arquivado' ? 'Restaurar' : 'Arquivar'}

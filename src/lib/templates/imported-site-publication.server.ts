@@ -24,7 +24,7 @@ export async function publishImportedSite(repo:BrandRepository,userId:string,inp
   // UUID-based address prevents collisions even in the legacy storage-backed repository.
   const slug=previous?.subdomain||sanitizeSubdomain(data.draft.name).slice(0,6).replace(/-+$/,'')+'-'+run.projectId.replace(/-/g,'');
   const now=new Date().toISOString();
-  const publication:ImportedSitePublication={templateId:template.id,draft:data.draft,domain:previous?.importedSite?.domain,basicHosting:previous?.importedSite?.basicHosting};
+  const publication:ImportedSitePublication={templateId:template.id,draft:data.draft,domain:previous?.importedSite?.domain,basicHosting:previous?.importedSite?.basicHosting,hostinger:previous?.importedSite?.hostinger};
   const website:WebsiteProject={
     brandName:data.draft.name, theme:'dark_luxury', subdomain:slug,customDomain:'',published:true,publishedAt:previous?.publishedAt||now,
     primaryColor:data.draft.color||'#171717',secondaryColor:'#FFFFFF',accentColor:data.draft.color||'#171717',headingsFont:data.draft.font,bodyFont:data.draft.font,googleFontsUrl:'',

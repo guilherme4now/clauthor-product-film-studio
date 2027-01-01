@@ -113,6 +113,14 @@ async function extractWithTavily(urls: string[], key: string): Promise<WebSearch
     { urls: safe, extract_depth: "basic", format: "markdown", include_images: false });
   return Array.isArray(data?.results) ? validSources(data.results.slice(0,2).map((r) => toSource(r?.url, undefined,r?.raw_content,4000))) : [];
 }
+/** Extract a single explicitly requested public page, without triggering unrelated web search. */
+export async function readPublicSiteReference(url:string):Promise<WebSearchSource|null> {
+  if(!isSafePublicUrl(url))return null;
+  const firecrawl=await loadSearchApiKey('firecrawl');
+  if(firecrawl)return extractWithFirecrawl(url,firecrawl);
+  const tavily=await loadSearchApiKey('tavily');
+  return tavily?(await extractWithTavily([url],tavily))[0]??null:null;
+}
 export async function testWebResearchProvider(provider: WebResearchProvider): Promise<{ success: boolean; message: string }> {
   const key = await loadSearchApiKey(provider);
   if (!key) return { success: false, message: "Configure " + provider.toUpperCase() + "_API_KEY no Admin ou nos Secrets do servidor." };

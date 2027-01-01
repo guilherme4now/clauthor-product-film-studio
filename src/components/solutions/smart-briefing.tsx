@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, CheckCircle2, Edit3, FileText, Sparkles } from 'lucide-react';
+import { ArrowRight, CheckCircle2, Edit3, FileText, Aperture } from 'lucide-react';
 import {
   buildBriefingFromAnswers,
   type SolutionDefinition,
@@ -69,7 +69,7 @@ export function SmartBriefing({
       <div className="flex flex-wrap items-center justify-between gap-3 border-b border-white/[0.08] pb-4">
         <div>
           <span className="inline-flex items-center gap-1.5 rounded-full border border-white/12 bg-white/[0.04] px-3 py-1 text-[11px] font-semibold uppercase tracking-wider text-zinc-300">
-            <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
+            <Aperture className="h-3.5 w-3.5 text-[#E5484D]" />
             {step === 'questions' ? 'Passo 1 de 2 · Briefing rápido (3 perguntas)' : 'Passo 1 de 2 · Briefing estruturado'}
           </span>
           <h3 className="mt-2 font-[family-name:var(--font-sora)] text-xl font-semibold text-white">

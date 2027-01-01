@@ -1,6 +1,6 @@
 import "@/styles/onboarding-unified.css";
 import { FormEvent, useEffect, useRef, useState } from "react";
-import { MessageSquare, Send, Sparkles, X } from "lucide-react";
+import { MessageSquare, Send, Aperture, X } from "lucide-react";
 import { ChatMessageBody } from "@/components/space/chat-message-renderer";
 import { appendUnifiedConversation, loadOnboardingSession } from "@/lib/onboarding/unified-session";
 import type { WorkspaceConversationMessage } from "@/lib/workspace-conversation";
@@ -115,7 +115,7 @@ export function UnifiedStudioChat({
         <div className="cl-unified-chat-panel" role="region" aria-label="Assistente do Estúdio">
           <div className="cl-unified-chat-head">
             <div className="cl-unified-chat-head-title">
-              <Sparkles size={15} aria-hidden="true" />
+              <Aperture size={15} aria-hidden="true" />
               <div>
                 <strong>Chat Unificado · Clauthor</strong>
                 <span>

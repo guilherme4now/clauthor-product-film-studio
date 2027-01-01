@@ -24,7 +24,7 @@ import {
   Share2,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
+  Aperture,
   Square,
   SquareStop,
   Trash2,
@@ -4833,7 +4833,7 @@ export function SeasonalStudioPanel({
                                 whiteSpace: 'nowrap',
                               }}
                             >
-                              <Sparkles size={13} /> Continuar com meu saldo
+                              <Aperture size={13} /> Continuar com meu saldo
                             </button>
                           </div>
                         )}

@@ -17,7 +17,7 @@ import {
   Plus,
   Printer,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Trash2,
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
@@ -513,7 +513,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
               onClick={() => setShowQuickAuth(true)}
               className="inline-flex shrink-0 items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-bold text-[#050507] hover:bg-zinc-200"
             >
-              <Sparkles className="h-3.5 w-3.5" /> Entrar / Criar conta
+              <Aperture className="h-3.5 w-3.5" /> Entrar / Criar conta
             </button>
           </div>
         )}
@@ -784,7 +784,7 @@ export function ProposalsWorkspace({ embedded = false }: { embedded?: boolean })
                   disabled={aiLoading}
                   className="inline-flex items-center gap-2 rounded-full bg-white px-6 py-2.5 text-xs font-bold text-[#050507] shadow-[0_0_24px_-6px_rgba(255,255,255,0.45)] transition-opacity hover:opacity-90 disabled:opacity-50"
                 >
-                  {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Sparkles className="h-4 w-4" />}
+                  {aiLoading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Aperture className="h-4 w-4" />}
                   {aiLoading
                     ? documentMode === 'contract_only'
                       ? 'Gerando contrato com IA…'

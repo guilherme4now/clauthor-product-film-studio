@@ -6,7 +6,7 @@ import {
   useReducedMotion,
   useScroll,
 } from 'framer-motion';
-import { ArrowRight, ArrowUpRight, Check, Play, Sparkles } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, Check, Play, Aperture } from 'lucide-react';
 import Link from '@/lib/next-compat/link';
 import { useRouter } from '@/lib/next-compat/navigation';
 import { SOLUTIONS_CATALOG } from '@/lib/solutions/solutions-catalog';
@@ -433,7 +433,7 @@ export function OutcomeHero() {
             className="flex flex-col gap-2 rounded-2xl border border-white/12 bg-[#0E0E13] p-2 shadow-[0_12px_36px_-18px_rgba(0,0,0,0.75)] sm:flex-row sm:items-center"
           >
             <div className="flex flex-1 items-center gap-2.5 px-3 py-2">
-              <Sparkles className="h-4 w-4 shrink-0 text-[#E5484D]" />
+              <Aperture className="h-4 w-4 shrink-0 text-[#E5484D]" />
               <input
                 type="text"
                 value={promptInput}

@@ -1,6 +1,6 @@
 import { lazy, Suspense, useEffect, useState } from "react";
 import { useServerFn } from "@tanstack/react-start";
-import { Check, Film, Lock, ShieldCheck, Sparkles, Zap } from "lucide-react";
+import { Check, Film, Lock, ShieldCheck, Aperture, Zap } from "lucide-react";
 import { CURRENCY_GUIDE, GLOBAL_PLANS, type GlobalPlanId } from "@/lib/billing/pricing-catalog";
 import { getPublicPricingCatalog } from "@/lib/billing/plans-store.functions";
 import type { DynamicPlanSpec } from "@/lib/billing/plans-store.server";
@@ -321,14 +321,14 @@ export function Pricing() {
             <ShieldCheck size={14} /> {trustItems[0]}
           </span>
           <span>
-            <Sparkles size={14} /> {trustItems[1]}
+            <Aperture size={14} /> {trustItems[1]}
           </span>
           <span>
             <Lock size={14} /> {trustItems[2]}
           </span>
         </div>
         <p className="pricing-note">
-          <Sparkles size={13} /> {t("pricing.note")}
+          <Aperture size={13} /> {t("pricing.note")}
         </p>
       </div>
     </section>

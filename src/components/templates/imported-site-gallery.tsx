@@ -4,11 +4,12 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import type { SiteDraft,SiteEditorBrand } from '@/lib/templates/imported-site-editor';
 const ImportedSiteEditor = lazy(() => import('./imported-site-editor').then(m => ({ default: m.ImportedSiteEditor })));
 import type { SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
-import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, Sparkles, X } from 'lucide-react';
+import { ArrowLeft, ArrowRight, ArrowUpRight, Monitor, Pencil, RotateCcw, Smartphone, X } from 'lucide-react';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { matchSiteCatalog } from '@/lib/templates/site-catalog-match';
 import { cleanSiteBrief } from '@/lib/templates/site-brief';
-import { createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, restoreCloudCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
+import { prepareSiteImage } from "@/lib/templates/site-image-upload";
+import { createFreeSiteProject, createCustomSiteProject, customDraftScope, customSiteTemplate, listCustomSiteProjects, readCustomSiteProject, restoreCloudCustomSiteProject, type CustomSiteProject } from '@/lib/templates/custom-site-project';
 import { readSiteDraft,siteDraftKey } from '@/lib/templates/imported-site-editor';
 import { IMPORTED_SITE_TEMPLATES, VISIBLE_IMPORTED_SITE_TEMPLATES, importedSiteUrl, importedSiteSourceUrl, rankSiteModels, type ImportedSiteTemplate } from '@/lib/templates/imported-site-templates';
 
@@ -54,6 +55,15 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
   const [customBrief,setCustomBrief]=useState('');
   const briefInput=useRef<HTMLTextAreaElement>(null);
   const [customError,setCustomError]=useState('');
+  const [freeExpanded,setFreeExpanded]=useState(false);
+  const [freeBrief,setFreeBrief]=useState('');
+  const [referenceUrl,setReferenceUrl]=useState('');
+  const [referenceFile,setReferenceFile]=useState<File|null>(null);
+  const referenceInput=useRef<HTMLInputElement>(null);
+  const [freeError,setFreeError]=useState('');
+  const freeScope=useRef(editorBrand?.scope);
+  freeScope.current=editorBrand?.scope;
+
   const [startAi,setStartAi]=useState(false);
   const [resumeAiBrief,setResumeAiBrief]=useState('');
   const customLock=useRef(false);
@@ -187,6 +197,24 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     } catch(e){if(mounted.current)setCustomError(e instanceof Error?e.message:'Não foi possível criar o site. Tente novamente.');}
     finally{customLock.current=false;if(mounted.current)setCustomBusy(false);}
   };
+  const createFree=async()=>{
+    if(customLock.current||!ownerId)return;
+    const description=cleanSiteBrief(freeBrief||brief);
+    if(!description){setFreeError('Descreva seu negócio.');return;}
+    const navigation=++customNavigation.current, scope=editorBrand?.scope;
+    customLock.current=true;setCustomBusy(true);setFreeError('');
+    try{
+      const referenceImage=referenceFile?await prepareSiteImage(referenceFile,350_000):undefined;
+      const {generateFreeSitePlan}=await import('@/lib/templates/free-site-plan.functions');
+      const result=await generateFreeSitePlan({data:{brief:description,brand:editorBrand?.name?.slice(0,120)||'',...(editorBrand?.color&&/^#[a-f0-9]{6}$/i.test(editorBrand.color)?{color:editorBrand.color}:{}),...(referenceUrl.trim()?{referenceUrl:referenceUrl.trim()}:{}),...(referenceImage?{referenceImage}:{})}});
+      if(!mounted.current||freeScope.current!==scope)return;
+      if(!result.ok){setFreeError(result.error);return;}
+      const project=createFreeSiteProject(description,result.plan,editorBrand);
+      setCustomProjects(listCustomSiteProjects(scope));
+      if(customNavigation.current===navigation){setFreeExpanded(false);setReferenceFile(null);setReferenceUrl('');setFreeBrief('');openCustom(project);}
+    }catch(e){if(mounted.current&&freeScope.current===scope)setFreeError(e instanceof Error?e.message:'Não foi possível criar o site. Tente novamente.');}
+    finally{customLock.current=false;if(mounted.current)setCustomBusy(false);}
+  };
   useEffect(()=>{if(customExpanded)briefInput.current?.focus();},[customExpanded]);
   const selectedBrand=customProject?{...editorBrand,scope:customDraftScope(customProject.id),name:customProject.name}:editorBrand;
   const selectedName=customProject?customProject.name:selected?.name;
@@ -265,13 +293,28 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
         </select>
         </div>
       </header>
+      <section className="rounded-2xl border border-white/15 bg-[#111113] p-4 sm:p-5" aria-label="Criação livre com IA">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div className="min-w-0"><h3 className="text-base font-semibold text-white">Crie um site do zero com IA</h3><p className="mt-1 text-xs text-zinc-400">A IA escolhe páginas, cores e composição dos blocos. Você personaliza tudo no editor.</p></div>
+          <button type="button" disabled={customBusy} aria-expanded={freeExpanded} onClick={()=>{setFreeExpanded(!freeExpanded);setCustomExpanded(false);if(!freeBrief)setFreeBrief(brief);}} className="inline-flex min-h-11 items-center gap-2 rounded-lg bg-[#dc2846] px-4 text-sm font-semibold text-white hover:bg-[#bf2439] disabled:opacity-50">Criar com IA</button>
+        </div>
+        {freeExpanded&&<div className="mt-4 grid gap-3">
+          <label className="grid gap-1 text-sm font-medium text-white">Descreva o site<textarea rows={3} maxLength={300} value={freeBrief} disabled={customBusy} onChange={e=>setFreeBrief(e.target.value)} className="rounded-lg border border-white/15 bg-[#17171a] p-3 text-sm" placeholder="Ex.: site minimalista para cafeteria, cardápio, sobre e contato."/></label>
+          <label className="grid gap-1 text-sm font-medium text-white">URL de inspiração (opcional)<input type="url" maxLength={2048} value={referenceUrl} disabled={customBusy} onChange={e=>setReferenceUrl(e.target.value)} className="min-h-11 rounded-lg border border-white/15 bg-[#17171a] px-3 text-sm" placeholder="https://exemplo.com"/></label>
+          <label className="grid gap-1 text-sm font-medium text-white">Imagem de referência (opcional)<input ref={referenceInput} type="file" accept="image/jpeg,image/png,image/webp,image/avif,image/heic,image/heif" disabled={customBusy} onChange={e=>setReferenceFile(e.target.files?.[0]??null)} className="min-h-11 w-full rounded-lg border border-white/15 p-2 text-xs"/></label>
+          {referenceFile&&<button type="button" disabled={customBusy} onClick={()=>{setReferenceFile(null);if(referenceInput.current)referenceInput.current.value="";}} className="w-fit text-xs text-zinc-300 underline">Remover referência · {referenceFile.name}</button>}
+          <p className="text-xs text-zinc-400">O conteúdo textual da URL é lido por Firecrawl ou Tavily quando configurado; a imagem inspira o estilo, não será publicada. Gera uma composição original, sem copiar outro site. Usa a cota de chat.</p>
+          {!ownerId?<p className="text-sm text-amber-200">Entre na sua conta para gerar com IA. Você ainda pode usar os modelos editáveis sem gerar. <a href="/login" className="text-white underline">Entrar</a></p>:<button type="button" disabled={customBusy||!freeBrief.trim()} onClick={()=>void createFree()} className="min-h-11 rounded-lg bg-[#dc2846] px-4 text-sm font-semibold text-white disabled:opacity-50">{customBusy?'Criando composição…':'Gerar site com IA'}</button>}
+          {freeError&&<p role="alert" className="rounded-lg bg-red-500/10 p-3 text-xs text-red-200">{freeError}</p>}
+        </div>}
+      </section>
       <section aria-label="Criar site personalizado" className="rounded-2xl border border-white/15 bg-white/[0.035] p-4 sm:p-5">
         <div className="flex flex-wrap items-center justify-between gap-3">
           <div className="min-w-0">
-            <p className="text-base font-semibold text-white">{ordered.length===0?'Não encontrou um modelo?':'Crie um site do seu jeito'}</p>
-            <p className="mt-1 text-xs text-zinc-400">{ordered.length===0?'Não há um modelo compatível. Descreva seu negócio para criar um site personalizado.':'Descreva seu negócio. Comece com uma estrutura editável e personalize com IA.'}</p>
+            <p className="text-base font-semibold text-white">{ordered.length===0?'Não encontrou um modelo?':'Comece com uma estrutura pronta'}</p>
+            <p className="mt-1 text-xs text-zinc-400">{ordered.length===0?'Não há um modelo compatível. Descreva seu negócio para criar um site personalizado.':'Abra um site editável sem geração de IA. Use se preferir escolher e montar o conteúdo.'}</p>
           </div>
-          <button type="button" disabled={customBusy} onClick={()=>void createCustom()} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg bg-[#dc2846] px-4 text-sm font-semibold text-white hover:bg-[#bf2439] disabled:opacity-50"><Sparkles size={16}/>{customBusy?'Criando site…':'Criar site personalizado'}</button>
+          <button type="button" disabled={customBusy} onClick={()=>{setFreeExpanded(false);void createCustom();}} className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-white/20 px-4 text-sm font-semibold text-white hover:bg-white/10 disabled:opacity-50">{customBusy?'Criando site…':'Criar site personalizado'}</button>
         </div>
         {customExpanded&&<div className="mt-4 space-y-2">
           <label htmlFor="custom-site-brief" className="text-sm font-medium">Como é o site que você quer?</label>
@@ -310,7 +353,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
               </div>
               <button type="button" aria-label={`Usar modelo ${template.name}`} onClick={() => open(template, true)} className="flex min-h-11 shrink-0 items-center gap-1.5 rounded-full bg-white px-3 py-2 text-xs font-semibold text-black hover:bg-zinc-200 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-red-400">Usar modelo <ArrowRight size={13}/></button>
             </div>
-            {brief&&<button type="button" aria-label={'Personalizar com IA '+template.name} onClick={()=>open(template,true,true)} className="mx-4 mb-3 flex min-h-11 w-[calc(100%-2rem)] items-center justify-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/10"><Sparkles size={14}/> Personalizar com IA</button>}
+            {brief&&<button type="button" aria-label={'Personalizar com IA '+template.name} onClick={()=>open(template,true,true)} className="mx-4 mb-3 flex min-h-11 w-[calc(100%-2rem)] items-center justify-center gap-2 rounded-lg border border-white/15 px-3 text-sm text-zinc-200 hover:bg-white/10"> Personalizar com IA</button>}
           </article>
         ))}
       </div>

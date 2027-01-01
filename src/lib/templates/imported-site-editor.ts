@@ -116,7 +116,7 @@ export async function fetchModelFile(id: string, path: string): Promise<Response
 function parseSource(html: string) {
   const doc = new DOMParser().parseFromString(html, 'text/html');
   // Only locally bundled, known source files are editable. Never accept HTML from the customer.
-  if (!doc.querySelector('meta[http-equiv="Content-Security-Policy"]') || !doc.querySelector('script[src="assets/js/preview.bundle.js"]')) {
+  if (!doc.querySelector('meta[http-equiv="Content-Security-Policy"]') || (!doc.querySelector('script[src="assets/js/preview.bundle.js"]') && !doc.querySelector('meta[name="clauthor-site-scaffold"][content="free-v1"]'))) {
     throw new Error('O modelo não foi carregado corretamente.');
   }
   return doc;
@@ -292,17 +292,58 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
   if(blocks.some(b=>b.enabled)){
     const extra=doc.createElement('div');extra.className='cl-custom-sections';
     const appendText=(parent:Element,tag:string,value:string)=>{if(!value.trim())return;const el=doc.createElement(tag);el.textContent=value;parent.append(el);};
-    for(const b of blocks.filter(b=>b.enabled)){
+    const free=doc.body.classList.contains('cl-free-site');
+    const validLayouts=['hero','split','center','cards','faq','cta'];
+    const validTones=['light','dark','accent','soft'];
+    for(const [index,b] of blocks.filter(b=>b.enabled).entries()){
       const section=doc.createElement('section');section.className='cl-custom-section';section.id='cl-section-'+b.id;if(markEditable)section.setAttribute('data-cl-edit-block',b.id);
       const inner=doc.createElement('div');inner.className='cl-custom-inner';section.append(inner);
-      appendText(inner,'h2',b.title);appendText(inner,'p',b.body);
+      const layout=b.design&&validLayouts.includes(b.design.layout)?b.design.layout:'center';
+      const tone=b.design&&validTones.includes(b.design.tone)?b.design.tone:'light';
+      const copy=doc.createElement('div');copy.className='cl-custom-copy';inner.append(copy);
+      if(free){section.dataset.layout=layout;section.dataset.tone=tone;}
+      appendText(copy,free&&index===0?'h1':'h2',b.title);appendText(copy,'p',b.body);
       const items=(b.items??[]).filter(i=>i.title.trim()||i.description.trim());
-      if(items.length){const grid=doc.createElement('div');grid.className='cl-custom-grid';for(const i of items){const card=doc.createElement('article');appendText(card,'h3',i.title);appendText(card,'p',i.description);grid.append(card);}inner.append(grid);}
-      for(const f of (b.faqs??[]).filter(f=>f.question.trim()&&f.answer.trim())){const details=doc.createElement('details');appendText(details,'summary',f.question);appendText(details,'p',f.answer);inner.append(details);}
+      if(items.length){const grid=doc.createElement('div');grid.className='cl-custom-grid';for(const i of items){const card=doc.createElement('article');appendText(card,'h3',i.title);appendText(card,'p',i.description);grid.append(card);}copy.append(grid);}
+      for(const f of (b.faqs??[]).filter(f=>f.question.trim()&&f.answer.trim())){const details=doc.createElement('details');appendText(details,'summary',f.question);appendText(details,'p',f.answer);copy.append(details);}
+      if(free&&b.ctaLabel?.trim()&&contactsForDraft(draft).length){
+        const c=doc.createElement('a');c.className='cl-free-cta';c.href='#cl-site-contacts';c.textContent=b.ctaLabel;copy.append(c);
+      }
+      if(free&&b.design?.image&&validRaster(b.design.image)){
+        const img=doc.createElement('img');img.className='cl-free-image';img.src=b.design.image;img.alt=b.design.imageAlt??'';img.loading=index===0?'eager':'lazy';inner.append(img);section.classList.add('cl-has-image');
+      }else if(free&&markEditable&&(layout==='split'||layout==='hero')){
+        const hint=doc.createElement('div');hint.className='cl-free-image-hint';hint.textContent='Clique no bloco para adicionar uma foto';inner.append(hint);section.classList.add('cl-has-image');
+      }
       extra.append(section);
     }
     const footer=doc.querySelector('body > footer, body > * > footer');
-    if(footer)footer.before(extra);else (doc.querySelector('main')??doc.body).append(extra);
+    if(free)(doc.querySelector('main')??doc.body).append(extra);
+    else if(footer)footer.before(extra);else (doc.querySelector('main')??doc.body).append(extra);
+    if(free)css.push(`
+      .cl-free-site header{border-top:4px solid var(--brand,#276756)}
+      .cl-free-site .cl-custom-section{border:0;padding:clamp(56px,9vw,120px) max(24px,calc((100% - 1120px)/2));background:#fff;color:#182022}
+      .cl-free-site .cl-custom-section[data-tone="dark"]{background:#142020;color:#f8f8f4}
+      .cl-free-site .cl-custom-section[data-tone="soft"]{background:#eef2ed;color:#182022}
+      .cl-free-site .cl-custom-section[data-tone="accent"]{background:var(--brand,#276756);color:var(--custom-button-ink,#fff)}
+      .cl-free-site .cl-custom-inner{width:100%;max-width:1120px;margin:auto;min-width:0}
+      .cl-free-site .cl-custom-section h1{font-size:clamp(2.65rem,7vw,5.4rem);letter-spacing:-.06em;margin:0 0 24px;line-height:1.04;max-width:18ch}
+      .cl-free-site .cl-custom-section h2{font-size:clamp(1.9rem,4vw,3.5rem);letter-spacing:-.047em;margin:0 0 20px;font-weight:700}
+      .cl-free-site .cl-custom-section p{font-size:clamp(1rem,1.5vw,1.2rem);max-width:64ch;margin:0 0 1rem;line-height:1.65}
+      .cl-free-site [data-layout="hero"]{min-height:55vh;display:grid;align-items:center}
+      .cl-free-site [data-layout="center"],.cl-free-site [data-layout="cta"]{text-align:center}
+      .cl-free-site [data-layout="center"] h1,.cl-free-site [data-layout="center"] p,.cl-free-site [data-layout="cta"] p{margin-left:auto;margin-right:auto}
+      .cl-free-site .cl-has-image .cl-custom-inner{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);align-items:center;gap:clamp(24px,5vw,72px)}
+      .cl-free-site .cl-free-image{width:100%;max-height:620px;object-fit:cover;border-radius:16px}
+      .cl-free-site .cl-free-image-hint{border:1px dashed currentColor;opacity:.72;min-height:240px;display:grid;place-items:center;text-align:center;padding:20px;border-radius:16px}
+      .cl-free-site .cl-custom-grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,250px),1fr));gap:16px}
+      .cl-free-site .cl-custom-grid article{border:1px solid color-mix(in srgb,currentColor 24%,transparent);padding:28px;border-radius:14px}
+      .cl-free-site .cl-custom-grid h3{font-size:1.28rem;margin:0 0 12px}
+      .cl-free-site .cl-custom-grid p{margin:0;font-size:1rem}
+      .cl-free-site .cl-custom-section details{border:0;border-bottom:1px solid currentColor;border-radius:0;padding:18px 0}
+      .cl-free-site .cl-free-cta{display:inline-flex;margin-top:16px;padding:13px 24px;background:var(--brand,#276756);color:var(--custom-button-ink,#fff);border-radius:8px;text-decoration:none;font-weight:bold;border:1px solid currentColor}
+      .cl-free-site [data-tone="accent"] .cl-free-cta{background:transparent;color:inherit}
+      @media(max-width:700px){.cl-free-site .cl-has-image .cl-custom-inner{grid-template-columns:1fr}.cl-free-site .cl-custom-section{padding:48px 24px}.cl-free-site [data-layout="hero"]{min-height:0}.cl-free-site .cl-free-image-hint{min-height:180px}}
+    `);
     css.push('.cl-custom-section{padding:clamp(2.5rem,6vw,5rem) 1.25rem;border-top:1px solid currentColor;background:var(--bs-body-bg,inherit);color:inherit;overflow-wrap:anywhere}.cl-custom-inner{max-width:1120px;margin:auto}.cl-custom-section h2{font-size:clamp(1.5rem,3.5vw,2.5rem);margin:0 0 1rem}.cl-custom-section p{white-space:pre-wrap;line-height:1.65}.cl-custom-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:1rem;margin-top:1.5rem}.cl-custom-grid article,.cl-custom-section details{padding:1.25rem;border:1px solid currentColor;border-radius:12px}.cl-custom-section details{margin-top:.75rem}.cl-custom-section summary{cursor:pointer;font-weight:600}');
   }
   if (draft.font !== 'Original' && fonts.includes(draft.font)) css.push('body,h1,h2,h3,h4,h5,h6,button,input,select,textarea{font-family:"'+draft.font+'",sans-serif!important;}');
@@ -317,9 +358,13 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     if(main)main.before(nav);else {const footer=doc.querySelector('body > footer, body > * > footer');if(footer)footer.before(nav);else doc.body.append(nav);}
   }
   const contacts = contactsForDraft(draft);
+  if(doc.body.classList.contains('cl-free-site')){
+    const contact=doc.querySelector('header a[href="#contato"]');
+    if(contacts.length)contact?.setAttribute('href','#cl-site-contacts');else contact?.remove();
+  }
   if (contacts.length) {
     const footer = doc.createElement('nav');
-    footer.setAttribute('aria-label','Contatos');
+    footer.setAttribute('aria-label','Contatos');footer.id='cl-site-contacts';
     footer.style.cssText='display:flex;flex-wrap:wrap;justify-content:center;gap:1rem;padding:1rem;background:#171717;color:#fff;position:relative;z-index:5';
     for (const c of contacts) {
       const a=doc.createElement('a');a.href=c.href;a.textContent=c.label;a.style.color='inherit';a.target='_blank';a.rel='noopener noreferrer';footer.append(a);
@@ -391,7 +436,7 @@ export function renderImportedSite(html: string, template: ImportedSiteTemplate,
 }
 
 export async function buildImportedSiteZip(template: ImportedSiteTemplate, draft: SiteDraft, onProgress?: (completed:number,total:number)=>void): Promise<ZipEntry[]> {
-  const shared = SITE_MODEL_FILES._vendor.map(p=>({id:'_vendor',path:p,name:'_vendor/'+p}));
+  const shared = (template.id==='personalizado-livre'?[]:SITE_MODEL_FILES._vendor).map(p=>({id:'_vendor',path:p,name:'_vendor/'+p}));
   const own = SITE_MODEL_FILES[template.id].map(p=>({id:template.id,path:p,name:p}));
   const additions=(draft.addedPages??[]).filter(p=>modelPages(template.id).includes(p.source)).map(p=>({id:template.id,path:p.source,name:p.path}));
   const assets = [...own,...shared,...additions];

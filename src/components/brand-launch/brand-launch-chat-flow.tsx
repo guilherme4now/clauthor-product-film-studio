@@ -38,8 +38,8 @@ import {
   Shirt,
   SlidersHorizontal,
   Smartphone,
-  Sparkles,
-  Wand2,
+  Aperture,
+  SquarePen,
   X,
   Utensils,
 } from 'lucide-react';
@@ -1683,7 +1683,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             </h1>
             <div className="mt-5 grid w-full max-w-2xl grid-cols-2 gap-2 sm:grid-cols-3" role="group" aria-label="Escolha o que criar">
               {BRAND_ENTRY_TOOLS.filter(tool => tool !== 'influencer' || influencerEnabled).map(tool => {
-                const Icon = { complete: Sparkles, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video, commercial: Video }[tool];
+                const Icon = { complete: Aperture, logo: PenTool, mockups: Layers, posts: LayoutGrid, website: Globe, influencer: Video, commercial: Video }[tool];
                 const selected = entryTool === tool;
                 return (
                   <button key={tool} type="button" aria-pressed={selected} title={BRAND_ENTRY_LABELS[tool]} onClick={() => chooseEntryTool(tool)}
@@ -2292,7 +2292,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                     <h3 className="text-sm font-semibold text-white">Seu projeto de marca completo</h3>
                     <p className="mt-2 text-[11px] text-white/50">Uma única marca para todas as ferramentas. Revise a identidade antes de gerar as próximas entregas.</p>
                     {data.visualIdentity && (
-                      <button type="button" disabled={Boolean(busyLabel)} onClick={() => void prepareFullKit()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"><Sparkles size={14} /> Preparar mockups e site · continuar para 15 posts</button>
+                      <button type="button" disabled={Boolean(busyLabel)} onClick={() => void prepareFullKit()} className="mt-3 flex w-full items-center justify-center gap-2 rounded-xl bg-white px-4 py-2 text-xs font-semibold text-black disabled:opacity-40"><Aperture size={14} /> Preparar mockups e site · continuar para 15 posts</button>
                     )}
                     <p className="mt-2 text-[11px] text-white/50">Preserva o trabalho já criado. Postagens e vídeo têm confirmação de custo antes da geração.</p>
                   </div>
@@ -2623,7 +2623,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                 </>
                               ) : (
                                 <>
-                                  <Wand2 size={11} />
+                                  <SquarePen size={11} />
                                   {pendingBrandMockupBoards(data.mockups).length === 0 ? "Todas as pranchas prontas" : `Criar ${pendingBrandMockupBoards(data.mockups).length} pranchas pendentes`}
                                 </>
                               )}
@@ -2740,7 +2740,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                                       {isApplying ? (
                                         <Loader2 size={11} className="animate-spin" />
                                       ) : (
-                                        <Sparkles size={11} />
+                                        <Aperture size={11} />
                                       )}
                                       {savedBoard ? `Regerar ${brandLabel}` : `Aplicar ${brandLabel}`}
                                     </button>
@@ -3087,7 +3087,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         disabled={artBusy || artPrompt.trim().length < 3}
                         className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                       >
-                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                        {artBusy ? <Loader2 size={12} className="animate-spin" /> : <Aperture size={12} />}
                         {artBusy ? 'Gerando arte…' : 'Gerar arte com Nano Banana'}
                       </button>
                     </form>
@@ -3127,7 +3127,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                       }}
                       className="inline-flex min-h-12 items-center gap-1.5 rounded-xl bg-white px-5 py-2 text-sm font-semibold text-[#0A0A0C] hover:bg-white/90 disabled:opacity-45"
                     >
-                      <Sparkles size={13} />
+                      <Aperture size={13} />
                       Montar site agora
                     </button>
                   </div>
@@ -3346,7 +3346,7 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
                         }}
                         className="flex items-center gap-2 rounded-full bg-white/[0.05] py-1.5 pl-3.5 pr-1.5 ring-1 ring-white/[0.1] focus-within:ring-white/30"
                       >
-                        <Wand2 size={14} strokeWidth={1.65} className="shrink-0 text-white/45" aria-hidden="true" />
+                        <SquarePen size={14} strokeWidth={1.65} className="shrink-0 text-white/45" aria-hidden="true" />
                         <input
                           type="text"
                           value={siteChatInput}

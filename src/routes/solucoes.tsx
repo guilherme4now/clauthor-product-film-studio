@@ -8,7 +8,7 @@ import {
   FolderOpen,
   Loader2,
   ShieldAlert,
-  Sparkles,
+  Aperture,
 } from 'lucide-react';
 import { Navbar } from '@/components/landing/navbar';
 import { Footer } from '@/components/landing/footer';
@@ -275,7 +275,7 @@ function SolucoesPage() {
             {/* Dark Editorial Header */}
             <ClayReveal className="max-w-3xl">
               <span className="inline-flex items-center gap-2 rounded-full border border-white/12 bg-white/[0.04] px-3.5 py-1 text-[11px] font-semibold uppercase tracking-[0.18em] text-zinc-300 shadow-sm">
-                <Sparkles className="h-3.5 w-3.5 text-[#E5484D]" />
+                <Aperture className="h-3.5 w-3.5 text-[#E5484D]" />
                 Área de Soluções
               </span>
               <h1 className="mt-5 font-[family-name:var(--font-sora)] text-3xl font-semibold leading-[1.06] tracking-[-0.04em] text-white sm:text-5xl">

@@ -10,9 +10,9 @@ import {
   Quote,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Users,
-  WandSparkles,
+  SquarePen,
 } from 'lucide-react';
 
 const INTERNAL_PROMPT = `Você é o Time Venda de Fim de Ano, uma equipe coordenada de especialistas em estratégia comercial, ofertas, WhatsApp, conteúdo e conversão.
@@ -110,7 +110,7 @@ export function YearEndSalesPage() {
 
       <section className="year-end-hero">
         <div className="year-end-hero-copy">
-          <div className="year-end-kicker"><Sparkles size={14} /> TIME VENDA DE FIM DE ANO</div>
+          <div className="year-end-kicker"><Aperture size={14} /> TIME VENDA DE FIM DE ANO</div>
           <h1>Venda mais no fim do ano com um time de IA trabalhando pela sua empresa.</h1>
           <p>O Time Venda de Fim de Ano cria sua oferta, prepara suas mensagens, recupera contatos parados e organiza sua campanha para Black Friday, Natal e Ano Novo.</p>
           <div className="year-end-actions">
@@ -132,7 +132,7 @@ export function YearEndSalesPage() {
                   {message.role === 'agent' ? (
                     <span className="year-end-agent-dot" style={{ background: AGENT_COLORS[index % AGENT_COLORS.length] }} />
                   ) : null}
-                  {message.role === 'agent' ? <WandSparkles size={13} /> : <Users size={13} />}
+                  {message.role === 'agent' ? <SquarePen size={13} /> : <Users size={13} />}
                   {message.label}
                 </div>
                 <p>{message.text}</p>

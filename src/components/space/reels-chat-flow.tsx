@@ -18,7 +18,7 @@ import {
   Scissors,
   Search,
   ShieldCheck,
-  Star,
+  Bookmark,
   Type,
   Undo2,
   Upload,
@@ -1366,7 +1366,7 @@ export function ReelsChatFlow({
                               onClick={() => onSelectVariation(index)}
                             >
                               Reel {index + 1}
-                              {favorites.includes(index) ? " ★" : ""}
+                              {favorites.includes(index) ? " · Favorito" : ""}
                             </button>
                           ))}
                         </div>
@@ -1479,7 +1479,7 @@ export function ReelsChatFlow({
                               onClick={() => onSelectVariation(index)}
                             >
                               Reel {index + 1}
-                              <Star
+                              <Bookmark
                                 size={10}
                                 fill={favorites.includes(index) ? "currentColor" : "none"}
                                 style={{ marginLeft: 4 }}

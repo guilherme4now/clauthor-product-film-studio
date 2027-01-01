@@ -15,7 +15,7 @@ import {
   Lock,
   MessageSquare,
   Plus,
-  Sparkles,
+  Aperture,
   TrendingUp,
   Wallet,
 } from 'lucide-react';
@@ -665,7 +665,7 @@ export function BusinessSuiteChatFlow({ externalPrompt, onClose }: Props) {
                                 : 'bg-white/[0.08] text-white ring-1 ring-white/12 hover:bg-white/15'
                             }`}
                           >
-                            {busy ? <Loader2 size={12} className="animate-spin" /> : <Sparkles size={12} />}
+                            {busy ? <Loader2 size={12} className="animate-spin" /> : <Aperture size={12} />}
                             Pix
                           </button>
                         )}

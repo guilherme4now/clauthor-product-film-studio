@@ -1,6 +1,6 @@
 
 import { useEffect } from 'react';
-import { ArrowRight, Clock, Play, Sparkles, Users, X } from 'lucide-react';
+import { ArrowRight, Clock, Play, Aperture, Users, X } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 
 interface Props {
@@ -67,7 +67,7 @@ export function TimeDetailModal({ team, onClose, onUseTeam }: Props) {
           <ul className="time-modal-examples">
             {team.examples.map((example, i) => (
               <li key={i}>
-                <Sparkles size={13} style={{ color: team.accent, flexShrink: 0 }} />
+                <Aperture size={13} style={{ color: team.accent, flexShrink: 0 }} />
                 {example}
               </li>
             ))}

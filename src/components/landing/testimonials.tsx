@@ -1,5 +1,5 @@
 
-import { ArrowUpRight, Quote, Sparkles } from 'lucide-react';
+import { ArrowUpRight, Quote, Aperture } from 'lucide-react';
 import type { CSSProperties } from 'react';
 import { useI18n } from '@/lib/i18n/provider';
 
@@ -13,7 +13,7 @@ export function Testimonials() {
       <div className="section-inner">
         <div className="testimonials-heading">
           <div>
-            <p className="section-eyebrow"><Sparkles size={13} /> {t('testimonials.eyebrow')}</p>
+            <p className="section-eyebrow"><Aperture size={13} /> {t('testimonials.eyebrow')}</p>
             <h2 className="section-title" id="testimonials-title">{t('testimonials.titleLine1')}<br />{t('testimonials.titleLine2')}</h2>
           </div>
           <p className="section-sub">{t('testimonials.sub')}</p>

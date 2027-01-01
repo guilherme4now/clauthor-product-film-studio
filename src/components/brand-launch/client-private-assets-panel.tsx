@@ -22,7 +22,7 @@ import {
   Lock,
   RefreshCw,
   ShieldCheck,
-  Sparkles,
+  Aperture,
   Trash2,
   Upload,
 } from 'lucide-react';
@@ -645,7 +645,7 @@ export function ClientPrivateAssetsPanel({
             >
               <div className="flex flex-wrap items-center justify-between gap-2">
                 <span className="flex items-center gap-1.5 font-semibold text-emerald-200">
-                  <Sparkles size={13} aria-hidden="true" />
+                  <Aperture size={13} aria-hidden="true" />
                   Resumo Visual Consolidado (aplicado automaticamente em Logo, Artes e Site)
                 </span>
                 <span className="text-[11px] text-emerald-200/80">

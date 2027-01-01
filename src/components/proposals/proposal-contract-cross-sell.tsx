@@ -1,4 +1,4 @@
-import { ChevronRight, Globe, Layers, ShieldCheck, Sparkles, TrendingUp } from 'lucide-react';
+import { ChevronRight, Globe, Layers, ShieldCheck, Aperture, TrendingUp } from 'lucide-react';
 import { useLiveAddons } from '@/lib/billing/use-live-addons';
 
 /**
@@ -40,7 +40,7 @@ export function ProposalContractCrossSell({
           href="/space?view=crm-erp"
           className="inline-flex items-center gap-1.5 rounded-full bg-white px-4 py-2 text-xs font-semibold text-[#0A0A0C] transition hover:bg-white/90 active:scale-[0.98]"
         >
-          <Sparkles size={12} />
+          <Aperture size={12} />
           Combo Completo · R$ {comboPrice}/mês
           <ChevronRight size={13} />
         </a>

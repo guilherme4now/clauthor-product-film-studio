@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Coins, ChevronDown, Sparkles, Globe, Images, Layers, LayoutGrid, PenTool, Video, Film, Search, MoreHorizontal } from 'lucide-react';
+import { ArrowUpRight, Coins, ChevronDown, Aperture, Globe, Images, Layers, LayoutGrid, PenTool, Video, Film, Search, MoreHorizontal } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { formatTokensCompact } from '@/lib/token-display';
@@ -7,7 +7,7 @@ import { formatTokensCompact } from '@/lib/token-display';
 const PRIMARY_TOOLS = [
   { id: 'website', label: 'Site', title: 'Crie seu site', hint: 'Escolher e personalizar um site', image: 'site-sora', width: 760, height: 480, Icon: Globe },
   { id: 'influencer', label: 'UGC', title: 'Crie seu vídeo UGC', hint: 'Criar vídeos estilo UGC com IA', image: 'influencer', width: 508, height: 508, Icon: Video },
-  { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', width: 508, height: 508, Icon: Sparkles },
+  { id: 'complete', label: 'Marca completa', title: 'Crie sua marca completa', hint: 'Criar uma marca do nome até o site', image: 'brand', width: 508, height: 508, Icon: Aperture },
   { id: 'posts', label: '15 postagens', title: 'Crie 15 postagens', hint: 'Criar uma campanha visual de 15 postagens', image: 'posts-umami', width: 640, height: 404, Icon: LayoutGrid },
   { id: 'lookup', label: 'Domínio e INPI', title: 'Domínio e INPI', hint: 'Consultar domínios e pesquisar marcas no INPI', image: 'lookup', width: 508, height: 508, Icon: Search },
   { id: 'commercial', label: 'Vídeo publicitário', title: 'Vídeo publicitário', hint: 'Veja o exemplo e crie seu comercial', image: 'commercial', width: 360, height: 640, Icon: Film },

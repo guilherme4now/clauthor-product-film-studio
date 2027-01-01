@@ -2,7 +2,7 @@
 import { invokeFunction } from '@/lib/backend/invoke';
 import { useEffect, useState } from 'react';
 import { FunctionsHttpError } from '@supabase/supabase-js';
-import { ArrowRight, CheckCircle2, FileText, Image as ImageIcon, Lock, LoaderCircle, Paperclip, Play, Sparkles, Trash2, X } from 'lucide-react';
+import { ArrowRight, CheckCircle2, FileText, Image as ImageIcon, Lock, LoaderCircle, Paperclip, Play, Aperture, Trash2, X } from 'lucide-react';
 import type { TeamTemplate } from '@/lib/product-squads-data';
 import { TimeAuthModal } from './time-auth-modal';
 import { AgentChat } from './agent-chat';
@@ -591,7 +591,7 @@ export function TimeExecutionModal({ team, onClose }: Props) {
                 </button>
               ) : (
                 <button className="btn-primary" onClick={onClose}>
-                  <Sparkles size={15} /> Concluir
+                  <Aperture size={15} /> Concluir
                 </button>
               )}
             </div>

@@ -74,7 +74,7 @@ describe('sites HTML publicáveis',()=>{
     {category:'legacy',expectedPages:111,templates:IMPORTED_SITE_TEMPLATES.filter(t=>!('premium' in t)&&!('custom' in t)&&!('studio' in t)),stylesheet:'bootstrap.min.css',demo:true},
     {category:'studio',expectedPages:21,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'studio' in t),stylesheet:'original-studio-sites.css',demo:true},
     {category:'premium',expectedPages:4,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'premium' in t),stylesheet:'premium-sites.css',demo:true},
-    {category:'custom',expectedPages:3,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'custom' in t),stylesheet:'custom-sites.css',demo:false},
+    {category:'custom',expectedPages:3,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'custom' in t&&t.id!=='personalizado-livre'),stylesheet:'custom-sites.css',demo:false},
   ])('renders all $category pages and keeps data inert in sandboxed public HTML',({templates,expectedPages,stylesheet,demo})=>{
     let pages=0;
     for(const template of templates)for(const page of modelPages(template.id)){

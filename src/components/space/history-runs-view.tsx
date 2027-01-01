@@ -9,7 +9,7 @@ import {
   Minimize2,
   Paperclip,
   Search,
-  Star,
+  Bookmark,
   X,
 } from "lucide-react";
 import { supabase } from "@/lib/supabase";
@@ -428,7 +428,7 @@ export function HistoryRunsView({
               aria-label={isStarred ? "Remover dos favoritos" : "Favoritar registro"}
               title={isStarred ? "Favoritado" : "Favoritar"}
             >
-              <Star size={14} fill={isStarred ? "currentColor" : "none"} />
+              <Bookmark size={14} fill={isStarred ? "currentColor" : "none"} />
             </button>
             {!closable && (
               <button
@@ -687,7 +687,7 @@ export function HistoryRunsView({
         <div className="min-empty">
           <p>
             {statusFilter === "starred"
-              ? "Nenhum registro favoritado ainda. Clique na estrela ★ para fixar entregas importantes."
+              ? "Nenhum registro favoritado ainda. Use o botão de favorito para fixar entregas importantes."
               : "Nenhum resultado para este filtro."}
           </p>
           <button
@@ -732,7 +732,7 @@ export function HistoryRunsView({
                           </span>
                           <span className="min-row-time">
                             {isStarred && (
-                              <Star
+                              <Bookmark
                                 size={10}
                                 fill="currentColor"
                                 style={{ color: "#fbbf24", marginRight: 4, display: "inline" }}

@@ -1,0 +1,91 @@
+import { describe,it,expect,vi,afterEach } from 'vitest';
+import { fireEvent,render,screen,cleanup } from '@testing-library/react';
+import { readFileSync } from 'node:fs';
+import { freeSitePlanSchema,planToDraft,freeSiteRequestSchema,type FreeSitePlan } from '@/lib/templates/free-site-plan';
+import { buildFreeSiteHostingFiles,renderPublishedImportedSite } from '@/lib/templates/imported-site-published.server';
+import { createFreeSiteProject,customDraftScope,listCustomSiteProjects,customSiteTemplate } from '@/lib/templates/custom-site-project';
+import { renderImportedSite,readSiteDraft,modelPages } from '@/lib/templates/imported-site-editor';
+import { importedPublishSchema } from '@/lib/templates/imported-site-publication';
+import { applySiteChatCommand } from '@/lib/templates/site-chat-edit';
+import { ImportedSiteGallery } from '@/components/templates/imported-site-gallery';
+const generate=vi.hoisted(()=>vi.fn());
+vi.mock('@/lib/templates/free-site-plan.functions',()=>({generateFreeSitePlan:generate}));
+vi.mock('@/components/templates/imported-site-editor',()=>({ImportedSiteEditor:({template}:{template:{id:string}})=><p data-testid="free-editor">{template.id}</p>}));
+const hero={layout:'hero' as const,tone:'dark' as const,title:'Café da serra',body:'Seu café, do seu jeito.',ctaLabel:'Fale com a equipe',items:[],faqs:[]};
+const cards={...hero,layout:'cards' as const,tone:'light' as const,title:'O que oferecemos',items:[{title:'Café',description:'Conheça nossas opções'}]};
+const plan:FreeSitePlan={name:'Cafeteria Serra',color:'#385940',font:'Georgia',pages:[{label:'Início',title:'Cafeteria Serra',description:'Conheça o café',blocks:[hero,cards]},{label:'Sobre',title:'Sobre a cafeteria',description:'Nossa proposta',blocks:[{...hero,layout:'center',title:'Nossa história'},cards]}]};
+const model=customSiteTemplate('personalizado-livre')!;
+const source=readFileSync('public/site-models/personalizado-livre/index.html','utf8');
+afterEach(()=>{cleanup();localStorage.clear();generate.mockReset();});
+describe('composições originais de IA',()=>{
+  it('validates layout, palette and page structure, rejecting executable markup as design parameters',()=>{
+    expect(freeSitePlanSchema.safeParse(plan).success).toBe(true);
+    expect(freeSitePlanSchema.safeParse({...plan,color:'url(javascript:alert(1))'}).success).toBe(false);
+    expect(freeSitePlanSchema.safeParse({...plan,pages:[{...plan.pages[0],blocks:[{...hero,layout:'<script>'},cards]}]}).success).toBe(false);
+    expect(freeSiteRequestSchema.safeParse({brief:'Site',brand:'',referenceImage:'data:image/svg+xml;base64,AAAA'}).success).toBe(false);
+  });
+  it('keeps independent pages, true brand identity and separate saved projects',()=>{
+    const brand={name:'Nome real',scope:'brand-a',color:'#112233'};
+    const project=createFreeSiteProject('Cafeteria',plan,brand);
+    const draft=readSiteDraft(project.templateId,{scope:customDraftScope(project.id),name:brand.name});
+    expect(draft.name).toBe('Nome real');expect(draft.color).toBe('#112233');
+    expect(modelPages(model.id,draft)).toEqual(['index.html','pagina-sobre.html']);
+    expect(draft.extraSections?.['pagina-sobre.html'][0].title).toBe('Nossa história');
+    expect(importedPublishSchema.safeParse({templateId:model.id,draft}).success).toBe(true);
+    expect(listCustomSiteProjects('brand-b')).toEqual([]);
+  });
+  it('renders the chosen design, uses real contact links only, never interprets text as markup',()=>{
+    const draft=planToDraft(plan);
+    draft.extraSections!['index.html'][0].title='<img src=x onerror=alert(1)>';
+    const parse=(html:string)=>new DOMParser().parseFromString(html,'text/html');
+    const preview=parse(renderImportedSite(source,model,'index.html',draft,'https://clauthor.com'));
+    expect(preview.querySelector('h1')?.textContent).toBe('<img src=x onerror=alert(1)>');
+    expect(preview.querySelector('[data-layout="cards"] article')).not.toBeNull();
+    expect(preview.querySelector('.cl-free-image-hint')).not.toBeNull();
+    expect(preview.querySelector('[onerror]')).toBeNull();
+    expect(preview.querySelector('.cl-free-cta')).toBeNull();
+    draft.whatsapp='5511999999999';
+    const exported=parse(renderImportedSite(source,model,'index.html',draft));
+    expect(exported.querySelector('.cl-free-image-hint')).toBeNull();
+    expect(exported.querySelector('.cl-free-cta')?.getAttribute('href')).toBe('#cl-site-contacts');
+    expect(exported.querySelector('#cl-site-contacts a')?.getAttribute('href')).toContain('https://wa.me/');
+  });
+  it('edits free block title and visibility directly from chat, without touching other pages',()=>{
+    const draft=planToDraft(plan);
+    const result=applySiteChatCommand({kind:'title',value:'Novo título'},draft,'index.html',[],[],true);
+    expect(result.ok&&result.draft.extraSections?.['index.html'][0].title).toBe('Novo título');
+    const hidden=applySiteChatCommand({kind:'section',action:'hide',target:cards.title},draft,'index.html',[],[],true);
+    expect(hidden.ok&&hidden.draft.extraSections?.['index.html'][1].enabled).toBe(false);
+    expect(hidden.ok&&hidden.draft.extraSections?.['pagina-sobre.html'][1].enabled).toBe(true);
+  });
+  it('builds all external HTML pages without Clauthor-route navigation or remote assets',()=>{
+    const draft=planToDraft(plan);
+    const entries=buildFreeSiteHostingFiles({templateId:model.id,draft});
+    expect(entries.map(e=>e.filename)).toEqual(['index.html','pagina-sobre.html']);
+    const html=new TextDecoder().decode(entries[1].data);
+    expect(html).toContain('Nossa história');
+    expect(html).not.toContain('href="/site/');
+    expect(html).not.toContain('src="https://clauthor.com');
+    expect(html).not.toContain('noindex,nofollow');
+    expect(renderPublishedImportedSite({templateId:model.id,draft},'slug','pagina-sobre.html','https://clauthor.com')?.html).toContain('/site/slug');
+  });
+  it('requires explicit generation, submits URL and brand and opens the same editor',async()=>{
+    generate.mockResolvedValue({ok:true,plan,urlRead:true});
+    render(<ImportedSiteGallery ownerId="owner" editorBrand={{scope:'brand-a',name:'Café real'}}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Criar com IA'}));
+    fireEvent.change(screen.getByLabelText('Descreva o site'),{target:{value:'Cafeteria'}});
+    fireEvent.change(screen.getByLabelText('URL de inspiração (opcional)'),{target:{value:'https://example.com'}});
+    expect(generate).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Gerar site com IA'}));
+    expect((await screen.findByTestId('free-editor')).textContent).toBe(model.id);
+    expect(generate).toHaveBeenCalledWith({data:{brief:'Cafeteria',brand:'Café real',referenceUrl:'https://example.com'}});
+  });
+  it('does not create a project on a failed reference read',async()=>{
+    generate.mockResolvedValue({ok:false,error:'Não consegui ler a URL pública.'});
+    render(<ImportedSiteGallery ownerId="owner"/>);
+    fireEvent.click(screen.getByRole('button',{name:'Criar com IA'}));
+    fireEvent.change(screen.getByLabelText('Descreva o site'),{target:{value:'Cafeteria'}});
+    fireEvent.click(screen.getByRole('button',{name:'Gerar site com IA'}));
+    await screen.findByRole('alert');expect(listCustomSiteProjects('account:owner')).toEqual([]);
+  });
+});

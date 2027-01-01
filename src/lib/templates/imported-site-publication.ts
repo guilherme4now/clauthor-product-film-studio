@@ -48,7 +48,8 @@ export const importedPublishSchema = z.object({
   }
 });
 export type ImportedSiteDomain = { hostname:string; token:string; dnsVerified:boolean; checkedAt?:string };
-export type ImportedSitePublication = { templateId:string; draft:SiteDraft; domain?:ImportedSiteDomain; basicHosting?:BasicHostingBinding };
+export type HostingerRelease = {hostname:string;jobId:string;version:number;status:'queued'|'running'|'succeeded'|'failed'};
+export type ImportedSitePublication = { templateId:string; draft:SiteDraft; domain?:ImportedSiteDomain; basicHosting?:BasicHostingBinding; hostinger?:HostingerRelease };
 
 export function normalizeCustomerDomain(raw:string):string|null {
   const host=raw.trim().toLowerCase().replace(/\.$/,'');
