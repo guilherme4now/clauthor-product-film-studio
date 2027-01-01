@@ -886,3 +886,40 @@ it('opens the existing brand project drawer from Meus projetos without auto-sele
   expect(calls.dna).not.toHaveBeenCalled();
   expect(calls.logo).not.toHaveBeenCalled();
 });
+
+describe('Reuse the explicitly selected chat brand', () => {
+  function approvedBrand() {
+    const approved = { id: 'name-1', name: 'Cedro', rationale: 'Nome aprovado', approved: true };
+    const project = { id: 'project-1', title: 'Restaurante árabe' };
+    const result = { ...snapshot('awaiting_approval', [approved]), project,
+      brandDna: { name: 'Cedro', segment: 'Restaurante árabe', colorPalette: [] } };
+    calls.list.mockResolvedValue({ items: [{ project, run: result.run, approvedName: approved.name }] });
+    calls.get.mockResolvedValue(result);
+  }
+
+  it.each(['posts', 'website', 'mockups', 'influencer', 'commercial', 'logo'])('opens %s for the verified selected brand without requesting generation', async (tool) => {
+    approvedBrand();
+    const picked = vi.fn(), active = vi.fn();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool={tool} pickExistingBrand preferredBrandRunId="run-1" influencerEnabled onExistingBrandPicked={picked} onActiveBusinessChange={active}/>);
+    await waitFor(() => expect(picked).toHaveBeenCalledTimes(1));
+    expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } });
+    expect(active).toHaveBeenLastCalledWith({ projectId: 'project-1', runId: 'run-1', name: 'Cedro' });
+    expect(calls.launch).not.toHaveBeenCalled();
+    expect(calls.create).not.toHaveBeenCalled();
+    expect(calls.logo).not.toHaveBeenCalled();
+    expect(calls.dna).not.toHaveBeenCalled();
+    expect(calls.mockups).not.toHaveBeenCalled();
+    expect(calls.website).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unknown or foreign run and lets the owner choose a saved brand manually', async () => {
+    approvedBrand();
+    render(<BrandLaunchChatFlow embedded ownerId="owner-a" requestedTool="posts" pickExistingBrand preferredBrandRunId="foreign-run"/>);
+    expect(await screen.findByText('Não foi possível encontrar a marca selecionada. Escolha uma das suas marcas para continuar.')).toBeInTheDocument();
+    expect(calls.get).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole('combobox', { name: 'Escolha a marca' }), { target: { value: 'run-1' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Usar esta marca' }));
+    await waitFor(() => expect(calls.get).toHaveBeenCalledExactlyOnceWith({ data: { id: 'run-1' } }));
+    expect(calls.launch).not.toHaveBeenCalled();
+  });
+});

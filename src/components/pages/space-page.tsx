@@ -3,7 +3,7 @@ import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCom
 import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
-import { brandEntryHref, brandComposerContext, clearBrandEntryResume, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
+import { brandEntryHref, brandReuseHref, brandComposerContext, clearBrandEntryResume, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
 import '@/styles/chat-creation-v2.css';
 import { useNativeDraftBridge } from '@/lib/mobile/native-draft-bridge';
 
@@ -399,14 +399,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   // This secondary action lives inside the creation window, not in the
   // welcome cards. The original Site and Influencer launchers remain unchanged.
-  const openSavedBrandForTool = (tool: 'complete' | 'website' | 'influencer' | 'commercial') => {
+  const openSavedBrandForTool = (tool: 'complete' | 'website' | 'influencer' | 'commercial' | 'posts' | 'logo' | 'mockups', scopedHref?: string) => {
     if (!isVisible('brand-launch') || auth.state !== 'authenticated') return;
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
     setCreationWindowMinimized(false);
-    router.replace(brandEntryHref(tool) + '&pick=brand');
+    router.replace(scopedHref ?? brandEntryHref(tool) + '&pick=brand');
   };
   useEffect(() => {
     const requestedView = readView(searchParams.get('view'), Boolean(searchParams.get('team') || searchParams.get('agent')));
@@ -2216,6 +2216,17 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     router.replace('/space?view=ad-video&tool=commercial');
   };
   const selectCreationTool = (tool: ChatCreationTool) => {
+    // Only a brand the customer explicitly selected in this account/chat is reused.
+    // No generation or credit reservation occurs while opening a tool.
+    const reusable = auth.state === 'authenticated' && isVisible('brand-launch') &&
+      (tool !== 'website' || isVisible('site-studio')) &&
+      (tool !== 'influencer' || isVisible('influencer')) &&
+      (tool !== 'commercial' || isVisible('ad-video'))
+      ? brandReuseHref(tool, activeBusiness?.runId) : null;
+    if (reusable && (tool === 'website' || tool === 'influencer' || tool === 'commercial' || tool === 'posts' || tool === 'logo' || tool === 'mockups')) {
+      openSavedBrandForTool(tool, reusable);
+      return;
+    }
     if (tool === 'commercial') { openCommercialInChat(); return; }
     if (tool === 'influencer') { openInfluencerInChat(); return; }
     if (tool === 'albums') { if (isVisible('studio')) setAlbumPickerOpen(true); return; }
@@ -2630,6 +2641,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                           embedded
                           requestedTool={searchParams.get('tool')}
                           pickExistingBrand={searchParams.get('pick') === 'brand'}
+                          preferredBrandRunId={searchParams.get('pick') === 'brand' ? searchParams.get('brandRun') ?? undefined : undefined}
                           onExistingBrandPicked={() => router.replace(brandEntryHref(parseBrandEntryTool(searchParams.get('tool'))))}
                           externalPrompt={brandLaunchPrompt}
                           onChatReply={message => addConversationMessage('assistant', message)}
@@ -2721,7 +2733,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                         <input type="file" hidden multiple accept={HOME_ACCEPTED_TYPES.join(',')} onChange={(e) => { const files = Array.from(e.currentTarget.files ?? []); e.currentTarget.value = ''; void handleHomeFileUpload(files); }} />
                       </label>
                       {view === 'home' && auth.userId && (availableBusinesses.length > 0 || activeBusiness) && (
-                        <label className={cn('ms-chat-icon-btn ms-chat-tool-pill ms-mobile-brand ms-chat-brand-picker', activeBusiness && 'is-selected', (routing || sending || homeUploading) && 'is-disabled')} title={activeBusiness ? `Marca ativa: ${activeBusiness.name}` : 'Escolher marca para este chat'}>
+                        <label className={cn('ms-chat-icon-btn ms-chat-tool-pill ms-mobile-brand ms-chat-brand-picker', activeBusiness && 'is-selected', (routing || sending || homeUploading) && 'is-disabled')} title={activeBusiness ? `Marca ativa: ${activeBusiness.name}. Os atalhos de criação reutilizam esta marca; selecione Sem marca para criar separadamente.` : 'Escolher marca para este chat'}>
                           <BriefcaseBusiness size={15} strokeWidth={1.65} aria-hidden="true" />
                           <span className="ms-chat-brand-name" aria-hidden="true">{activeBusiness?.name ?? 'Marca'}</span>
                           <ChevronDown size={12} strokeWidth={1.7} aria-hidden="true" />

@@ -31,6 +31,15 @@ export function brandEntryHref(tool: BrandEntryTool): string {
   return '/space?view=brand-launch&tool=' + tool;
 }
 
+/** A brand explicitly selected in this chat can be reused without a second picker.
+ * New complete-brand creation and standalone tools retain their existing paths.
+ * The recipient must resolve this run against the authenticated owner's saved projects.
+ */
+export function brandReuseHref(tool: string, runId: string | undefined): string | null {
+  if (!runId || !BRAND_ENTRY_TOOLS.some(candidate => candidate === tool) || tool === 'complete') return null;
+  return brandEntryHref(tool as BrandEntryTool) + '&pick=brand&brandRun=' + encodeURIComponent(runId);
+}
+
 /** Only guides the composer; choosing a tool never submits or starts a generation. */
 export type BrandComposerTool = BrandEntryTool | 'identity' | 'materials' | 'commercial';
 export type BrandComposerContext = { label: string; placeholder: string };

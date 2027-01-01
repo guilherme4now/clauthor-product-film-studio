@@ -1,3 +1,4 @@
+import { brandReuseHref } from '@/lib/brand-launch/entry-intent';
 import { readFileSync, statSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
@@ -222,5 +223,16 @@ describe('Chat creation shortcuts', () => {
     fireEvent.click(within(content).getByRole('button', { name: 'Ver saldo e histórico' }));
     expect(openAccount).toHaveBeenCalledTimes(1);
     expect(trigger).toHaveAttribute('aria-expanded', 'false');
+  });
+});
+
+describe('Chat brand shortcuts', () => {
+  it('retains standalone tools and new brands when no reusable scoped brand applies', () => {
+    for (const tool of ['complete', 'lookup', 'albums', 'invalid']) expect(brandReuseHref(tool, 'run-a')).toBeNull();
+    for (const tool of ['website', 'posts', 'mockups', 'logo', 'influencer', 'commercial']) {
+      expect(brandReuseHref(tool, undefined)).toBeNull();
+      expect(brandReuseHref(tool, 'run-a')).toBe('/space?view=brand-launch&tool=' + tool + '&pick=brand&brandRun=run-a');
+    }
+    expect(new URL(brandReuseHref('posts', 'run&other=yes')!, 'https://example.test').searchParams.get('brandRun')).toBe('run&other=yes');
   });
 });

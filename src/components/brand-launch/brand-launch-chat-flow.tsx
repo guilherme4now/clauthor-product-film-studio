@@ -260,6 +260,7 @@ type BrandLaunchChatFlowProps = {
   ownerId?: string;
   requestedTool?: string | null;
   pickExistingBrand?: boolean;
+  preferredBrandRunId?: string;
   onExistingBrandPicked?: () => void;
   externalPrompt?: { id: number; text: string; mode?: 'logo' | 'influencer' | 'commercial'; scopeRunId?: string };
   onClose?: () => void;
@@ -278,7 +279,7 @@ type BrandLaunchChatFlowProps = {
  * Clean, zero clutter: user drops their brand idea in the chat → AI generates names + domains/INPI →
  * 1 click on any name launches Brand DNA + SVG Logo + Mockups + Website right inside the chat!
  */
-export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, onActiveBusinessChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
+export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, pickExistingBrand = false, preferredBrandRunId, onExistingBrandPicked, externalPrompt, onClose, onChatReply, onPromptConsumed, onComposerContextChange, onActiveBusinessChange, influencerEnabled = false, onCreditsChange, initialDirectBrief, onRequireAuth }: BrandLaunchChatFlowProps) {
   const createRun = useServerFn(createBrandRunFn);
   const lookupBrand = useServerFn(runStandaloneBrandLookup);
   const researchBrand = useServerFn(runGeneralChatAssistant);
@@ -511,9 +512,10 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
   const activeBusinessName = projectScope && data?.names.find(name => name.approved)?.name;
   const activeBusinessId = activeBusinessName ? projectScope : undefined;
   useEffect(() => {
+    if (preferredBrandRunId && !activeBusinessId) return;
     onActiveBusinessChange?.(activeBusinessId && runId && activeBusinessName
       ? { projectId: activeBusinessId, runId, name: activeBusinessName } : null);
-  }, [onActiveBusinessChange, activeBusinessId, runId, activeBusinessName]);
+  }, [onActiveBusinessChange, activeBusinessId, runId, activeBusinessName, preferredBrandRunId]);
 
   const [input, setInput] = useState('');
   const [busyLabel, setBusyLabel] = useState<string | null>(null);
@@ -726,6 +728,21 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
       if (activeRunRef.current === id) setBusyLabel(null);
     }
   }, [busyLabel, artBusy, generatingMaterial3DId, siteEditBusy, applyingTemplateId, applyingBoardId, regenMockupId, entryTool, data, refreshRun, setRunId]);
+
+  // A shortcut from an explicitly selected chat brand may skip the redundant picker.
+  // Resolve against the authenticated server history first; never trust a URL run ID.
+  const preferredBrandAttempt = useRef<string | null>(null);
+  useEffect(() => {
+    if (!ownerId || !pickExistingBrand || !preferredBrandRunId || !draftReady || historyStatus !== 'ready' || runId || busyLabel) return;
+    const scope = ownerId + ':' + preferredBrandRunId;
+    if (preferredBrandAttempt.current === scope) return;
+    preferredBrandAttempt.current = scope;
+    if (!savedBrands.some(brand => brand.runId === preferredBrandRunId)) {
+      setError('Não foi possível encontrar a marca selecionada. Escolha uma das suas marcas para continuar.');
+      return;
+    }
+    void openSavedBrand(preferredBrandRunId);
+  }, [ownerId, pickExistingBrand, preferredBrandRunId, draftReady, historyStatus, runId, busyLabel, savedBrands, openSavedBrand]);
 
   /** Prepare identity only; downstream assets require separate user actions. */
   const buildAllAssetsForRun = useCallback(
