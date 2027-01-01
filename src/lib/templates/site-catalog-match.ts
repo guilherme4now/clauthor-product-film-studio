@@ -73,7 +73,13 @@ export function matchSiteCatalog(raw: string, catalog: readonly ImportedSiteTemp
   // industry: software for restaurants is not a restaurant website.
   if (isSaasBrief(brief)) {
     const specialized = !/^(?:saas|software as a service|software como servico)$/.test(query);
-    const relevant = catalog.filter(template => actualSegment(template)==='saas' && (!specialized || template.id!=='ledgerline' || /\b(fintech|financeir[oa]s?|banco|credito|financas)\b/.test(query)));
+    const specialty: Partial<Record<ImportedSiteTemplate['id'], RegExp>> = {
+      ledgerline: /\b(fintech|financeir[oa]s?|banco|credito|financas|pagamentos?)\b/,
+      'saldo-claro': /\b(fintech|financeir[oa]s?|banco|credito|financas|pagamentos?)\b/,
+      'pulso-social': /\b(redes sociais|social media|conteudo|publicacoes)\b/,
+      'carta-fluxo': /\b(e[- ]?mail|crm|newsletter|automacao de marketing)\b/,
+    };
+    const relevant = catalog.filter(template => actualSegment(template)==='saas' && (!specialized || !specialty[template.id] || specialty[template.id]!.test(query)));
     return { templates:relevant, target:specialized?brief:'SaaS', kind:relevant.length?(specialized?'adaptation':'exact'):'none' };
   }
   const detected = detectSegmentFromFilenameOrText(brief);

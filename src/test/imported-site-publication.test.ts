@@ -71,7 +71,8 @@ describe('sites HTML publicáveis',()=>{
     expect(importedPublishSchema.safeParse({...input,draft:{...draft,pages:{'index.html':{i0:'javascript:alert(1)'}}}}).success).toBe(false);
   });
   it.each([
-    {category:'legacy',expectedPages:111,templates:IMPORTED_SITE_TEMPLATES.filter(t=>!('premium' in t)&&!('custom' in t)),stylesheet:'bootstrap.min.css',demo:true},
+    {category:'legacy',expectedPages:111,templates:IMPORTED_SITE_TEMPLATES.filter(t=>!('premium' in t)&&!('custom' in t)&&!('studio' in t)),stylesheet:'bootstrap.min.css',demo:true},
+    {category:'studio',expectedPages:12,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'studio' in t),stylesheet:'original-studio-sites.css',demo:true},
     {category:'premium',expectedPages:4,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'premium' in t),stylesheet:'premium-sites.css',demo:true},
     {category:'custom',expectedPages:3,templates:IMPORTED_SITE_TEMPLATES.filter(t=>'custom' in t),stylesheet:'custom-sites.css',demo:false},
   ])('renders all $category pages and keeps data inert in sandboxed public HTML',({templates,expectedPages,stylesheet,demo})=>{

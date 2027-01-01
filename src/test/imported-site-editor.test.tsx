@@ -42,7 +42,7 @@ describe('personalização dos sites HTML originais',()=>{
         expect(output.title).toBe('Marca Teste');
         expect(output.querySelectorAll('script').length).toBe(original.querySelectorAll('script').length);
         expect(preview.querySelector('script[src$="/assets/js/preview.bundle.js"]')?.getAttribute('src')).toBe('https://clauthor.com/site-models/'+model.id+'/assets/js/preview.bundle.js');
-        expect(output.querySelector('link[href="_vendor/'+('custom' in model?'custom-sites.css':'premium' in model?'premium-sites.css':'bootstrap.min.css')+'"]')).not.toBeNull();
+        expect(output.querySelector('link[href="_vendor/'+('custom' in model?'custom-sites.css':'premium' in model?'premium-sites.css':'studio' in model?'original-studio-sites.css':'bootstrap.min.css')+'"]')).not.toBeNull();
         expect(output.querySelector('meta[http-equiv="Content-Security-Policy"]')?.getAttribute('content')).toContain("form-action 'none'");
         if ('custom' in model) expect(output.querySelector('[data-cl-preview-only]')).toBeNull();
         else expect(output.body.textContent).toContain('Demonstração');

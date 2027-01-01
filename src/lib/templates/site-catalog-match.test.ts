@@ -31,13 +31,13 @@ describe('semantic site catalog', () => {
     expect(matchSiteCatalog('juridica').templates.map(t => t.id)).toEqual(['ancora-juridica']);
   });
   it.each(['SaaS','site SaaS','um site SaaS','Crie um site SaaS','Crie um site para um SaaS'])('recognizes generic SaaS wording: %s',query=>{
-    expect(matchSiteCatalog(query).templates.map(t=>t.id)).toEqual(['dado-faro','ledgerline']);
+    expect(matchSiteCatalog(query).templates.map(t=>t.id)).toEqual(['saldo-claro','pulso-social','dado-faro','vetor-operacional','carta-fluxo','ledgerline']);
     expect(extractSiteCatalogQuery(query,true)).toBe('SaaS');
   });
   it.each(['SaaS para gestão de restaurantes','SaaS de gestão de clientes','site SaaS para barbearia'])('prefers a software layout for %s rather than the client sector',query=>{
     const match=matchSiteCatalog(query);
     expect(match.kind).toBe('adaptation');
-    expect(match.templates.map(t=>t.id)).toEqual(['dado-faro']);
+    expect(match.templates.map(t=>t.id)).toEqual(['dado-faro','vetor-operacional']);
     expect(extractSiteCatalogQuery(query,true)).toMatch(/SaaS/);
   });
   it('accepts explicit unknown businesses, but preserves normal chat and other actions',()=>{
