@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState, type FormEvent } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState, type FormEvent } from 'react';
 import { teamDirectoryHref } from '@/lib/space/team-directory-links';
 import { useServerFn } from '@tanstack/react-start';
 import { MercadoPagoPurchaseDialog, useMercadoPagoReturn, type MpPurchaseRequest } from '@/components/billing/mercadopago-purchase-dialog';
@@ -90,39 +90,25 @@ const NAV_GROUPS: Array<{
   title: string;
   items: Array<{ id: AccountTab; label: string; icon: typeof LayoutDashboard }>;
 }> = [
-  {
-    title: 'Principal',
-    items: [
-      { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
-      { id: 'tokens', label: 'Tokens & Créditos', icon: Zap },
-      { id: 'usage', label: 'Meu Consumo', icon: Activity },
-    ],
-  },
-  {
-    title: 'Plano & Financeiro',
-    items: [
-      { id: 'subscription', label: 'Minha Assinatura', icon: Crown },
-      { id: 'billing', label: 'Financeiro', icon: CreditCard },
-      { id: 'invoices', label: 'Faturas & Fiscal', icon: Receipt },
-      { id: 'benefits', label: 'Benefícios', icon: Gift },
-    ],
-  },
-  {
-    title: 'Conta & Segurança',
-    items: [
-      { id: 'profile', label: 'Perfil & Brand Kit', icon: UserRound },
-      { id: 'security', label: 'Segurança', icon: Shield },
-      { id: 'preferences', label: 'Notificações', icon: Bell },
-      { id: 'privacy', label: 'Privacidade (LGPD)', icon: Lock },
-    ],
-  },
-  {
-    title: 'Histórico & Ajuda',
-    items: [
-      { id: 'timeline', label: 'Linha do Tempo', icon: Clock },
-      { id: 'support', label: 'Suporte', icon: LifeBuoy },
-    ],
-  },
+  { title: 'Minha conta', items: [
+    { id: 'overview', label: 'Visão Geral', icon: LayoutDashboard },
+    { id: 'profile', label: 'Perfil & identidade', icon: UserRound },
+    { id: 'tokens', label: 'Tokens & Créditos', icon: Zap },
+    { id: 'subscription', label: 'Minha Assinatura', icon: Crown },
+    { id: 'billing', label: 'Financeiro', icon: CreditCard },
+    { id: 'security', label: 'Segurança', icon: Shield },
+    { id: 'support', label: 'Suporte', icon: LifeBuoy },
+  ] },
+  { title: 'Financeiro e atividade', items: [
+    { id: 'usage', label: 'Meu Consumo', icon: Activity },
+    { id: 'invoices', label: 'Faturas & Fiscal', icon: Receipt },
+    { id: 'benefits', label: 'Benefícios', icon: Gift },
+    { id: 'timeline', label: 'Linha do Tempo', icon: Clock },
+  ] },
+  { title: 'Preferências e privacidade', items: [
+    { id: 'preferences', label: 'Notificações', icon: Bell },
+    { id: 'privacy', label: 'Privacidade (LGPD)', icon: Lock },
+  ] },
 ];
 
 const PLAN_LABEL: Record<string, string> = {
@@ -247,6 +233,14 @@ export function AccountCenter({
   });
   const [prefs, setPrefs] = useState<AccountPreferences>(DEFAULT_ACCOUNT_PREFERENCES);
   const [savingProfile, setSavingProfile] = useState(false);
+  const profileEditVersion = useRef(0);
+  const savedEditVersion = useRef(0);
+  const emailEdited = useRef(false);
+  const overviewRequest = useRef(0);
+  const editProfile = (update: (current: typeof form) => typeof form) => {
+    profileEditVersion.current += 1;
+    setForm(update);
+  };
 
   // Email change
   const [newEmail, setNewEmail] = useState('');
@@ -290,41 +284,46 @@ export function AccountCenter({
   const [sendingTicket, setSendingTicket] = useState(false);
 
   const loadOverview = useCallback(async () => {
+    const request = ++overviewRequest.current;
     setLoading(true);
     setError('');
     try {
       const res = await fetchOverview();
+      if (request !== overviewRequest.current) return;
       if (ownerId && res.user.id !== ownerId) throw new Error('account_identity_mismatch');
-      setForm({
-        full_name: res.profile.full_name,
-        company_name: res.profile.company_name,
-        company_segment: res.profile.company_segment,
-        company_size: res.profile.company_size,
-        company_website: res.profile.company_website,
-        avatar_url: res.details.avatar_url,
-        display_name: res.details.display_name,
-        phone: res.details.phone,
-        tax_id: res.details.tax_id,
-        birth_date: res.details.birth_date,
-        address_line: res.details.address_line,
-        city: res.details.city,
-        state: res.details.state,
-        postal_code: res.details.postal_code,
-        country: res.details.country,
-        language: res.details.language,
-        timezone: res.details.timezone,
-        billing_name: res.details.billing_name,
-        billing_tax_id: res.details.billing_tax_id,
-        billing_address: res.details.billing_address,
-      });
-      setPrefs(res.details.preferences);
-      setNewEmail(res.user.email);
+      if (profileEditVersion.current === savedEditVersion.current) {
+        setForm({
+          full_name: res.profile.full_name,
+          company_name: res.profile.company_name,
+          company_segment: res.profile.company_segment,
+          company_size: res.profile.company_size,
+          company_website: res.profile.company_website,
+          avatar_url: res.details.avatar_url,
+          display_name: res.details.display_name,
+          phone: res.details.phone,
+          tax_id: res.details.tax_id,
+          birth_date: res.details.birth_date,
+          address_line: res.details.address_line,
+          city: res.details.city,
+          state: res.details.state,
+          postal_code: res.details.postal_code,
+          country: res.details.country,
+          language: res.details.language,
+          timezone: res.details.timezone,
+          billing_name: res.details.billing_name,
+          billing_tax_id: res.details.billing_tax_id,
+          billing_address: res.details.billing_address,
+        });
+        setPrefs(res.details.preferences);
+      }
+      if (!emailEdited.current) setNewEmail(res.user.email);
       setData(res);
     } catch {
+      if (request !== overviewRequest.current) return;
       setData(null);
       setError('Não foi possível consultar sua conta com segurança. Tente novamente em instantes.');
     } finally {
-      setLoading(false);
+      if (request === overviewRequest.current) setLoading(false);
     }
   }, [fetchOverview, ownerId]);
 
@@ -379,6 +378,7 @@ export function AccountCenter({
       setNotice({ type: 'error', text: 'Atualize os dados da conta antes de salvar alterações.' });
       return;
     }
+    const savingVersion = profileEditVersion.current;
     setSavingProfile(true);
     setNotice(null);
     try {
@@ -389,6 +389,7 @@ export function AccountCenter({
         },
       });
       if (res.ok) {
+        savedEditVersion.current = savingVersion;
         setNotice({ type: 'success', text: 'Alterações salvas com sucesso.' });
         onProfileRefresh();
         await loadOverview();
@@ -509,7 +510,7 @@ export function AccountCenter({
 
   const handleVerifyMfa = async (e: FormEvent) => {
     e.preventDefault();
-    if (!mfaQr || mfaCode.trim().length < 6) return;
+    if (!mfaQr || !/^\d{6}$/.test(mfaCode)) return;
     setMfaBusy(true);
     setNotice(null);
     const { data: challenge, error: chErr } = await supabase.auth.mfa.challenge({ factorId: mfaQr.factorId });
@@ -560,7 +561,7 @@ export function AccountCenter({
       a.download = `clauthor-meus-dados-${new Date().toISOString().slice(0, 10)}.json`;
       a.click();
       URL.revokeObjectURL(url);
-      setNotice({ type: 'success', text: 'Arquivo JSON com seus dados pessoais baixado com sucesso.' });
+      setNotice({ type: 'success', text: 'Resumo dos dados da conta exportado em JSON.' });
     } catch {
       setNotice({ type: 'error', text: 'Não foi possível exportar seus dados agora.' });
     } finally {
@@ -627,7 +628,7 @@ export function AccountCenter({
     }
   };
 
-  if (loading) {
+  if (loading && !data) {
     return (
       <div className="ds-empty" style={{ minHeight: '45vh' }}>
         <LoaderCircle size={24} className="ms-spinner" />
@@ -690,7 +691,7 @@ export function AccountCenter({
         </div>
 
         <nav className="ac-nav-list">
-          {NAV_GROUPS.slice(0, 2).map((group) => (
+          {NAV_GROUPS.slice(0, 1).map((group) => (
             <div key={group.title} className="space-y-1 pt-2 first:pt-0">
               <span className="hidden lg:block px-2.5 pb-1 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/80">
                 {group.title}
@@ -702,6 +703,7 @@ export function AccountCenter({
                     key={item.id}
                     type="button"
                     title={`Abrir ${item.label}`}
+                    aria-current={tab === item.id ? 'page' : undefined}
                     className={cn('ac-nav-item', tab === item.id && 'is-active')}
                     onClick={() => {
                       setTab(item.id);
@@ -715,12 +717,12 @@ export function AccountCenter({
               })}
             </div>
           ))}
-          <details className="pt-2" open={['profile', 'security', 'preferences', 'privacy', 'timeline', 'support'].includes(tab)}>
+          <details className="pt-2" open={['usage', 'invoices', 'benefits', 'preferences', 'privacy', 'timeline'].includes(tab)}>
             <summary className="cursor-pointer list-none px-2.5 py-1.5 text-[11px] font-semibold text-muted-foreground hover:text-foreground">
-              Mais opções (Segurança, Perfil, LGPD &amp; Suporte) ▾
+              Mais opções
             </summary>
             <div className="space-y-1 pt-1">
-              {NAV_GROUPS.slice(2).map((group) => (
+              {NAV_GROUPS.slice(1).map((group) => (
                 <div key={group.title} className="space-y-1 pt-1">
                   <span className="hidden lg:block px-2.5 pb-0.5 text-[10px] font-bold uppercase tracking-wider text-muted-foreground/70">
                     {group.title}
@@ -732,7 +734,8 @@ export function AccountCenter({
                         key={item.id}
                         type="button"
                         title={`Abrir ${item.label}`}
-                        className={cn('ac-nav-item', tab === item.id && 'is-active')}
+                        aria-current={tab === item.id ? 'page' : undefined}
+                    className={cn('ac-nav-item', tab === item.id && 'is-active')}
                         onClick={() => {
                           setTab(item.id);
                           setNotice(null);
@@ -1042,59 +1045,59 @@ export function AccountCenter({
               <div className="ac-form-grid">
                 <label className="ac-field">
                   <span>Nome completo *</span>
-                  <input className="ds-input" required value={form.full_name} onChange={(e) => setForm((c) => ({ ...c, full_name: e.target.value }))} />
+                  <input className="ds-input" required value={form.full_name} onChange={(e) => editProfile((c) => ({ ...c, full_name: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Nome de exibição</span>
-                  <input className="ds-input" value={form.display_name} onChange={(e) => setForm((c) => ({ ...c, display_name: e.target.value }))} />
+                  <input className="ds-input" value={form.display_name} onChange={(e) => editProfile((c) => ({ ...c, display_name: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>URL da foto de perfil</span>
-                  <input className="ds-input" type="url" placeholder="https://..." value={form.avatar_url} onChange={(e) => setForm((c) => ({ ...c, avatar_url: e.target.value }))} />
+                  <input className="ds-input" type="url" placeholder="https://..." value={form.avatar_url} onChange={(e) => editProfile((c) => ({ ...c, avatar_url: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Telefone / WhatsApp</span>
-                  <input className="ds-input" placeholder="+55 (11) 99999-9999" value={form.phone} onChange={(e) => setForm((c) => ({ ...c, phone: e.target.value }))} />
+                  <input className="ds-input" placeholder="+55 (11) 99999-9999" value={form.phone} onChange={(e) => editProfile((c) => ({ ...c, phone: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>CPF / CNPJ</span>
-                  <input className="ds-input" placeholder="000.000.000-00" value={form.tax_id} onChange={(e) => setForm((c) => ({ ...c, tax_id: e.target.value }))} />
+                  <input className="ds-input" placeholder="000.000.000-00" value={form.tax_id} onChange={(e) => editProfile((c) => ({ ...c, tax_id: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Data de nascimento</span>
-                  <input className="ds-input" type="date" value={form.birth_date} onChange={(e) => setForm((c) => ({ ...c, birth_date: e.target.value }))} />
+                  <input className="ds-input" type="date" value={form.birth_date} onChange={(e) => editProfile((c) => ({ ...c, birth_date: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Empresa</span>
-                  <input className="ds-input" value={form.company_name} onChange={(e) => setForm((c) => ({ ...c, company_name: e.target.value }))} />
+                  <input className="ds-input" value={form.company_name} onChange={(e) => editProfile((c) => ({ ...c, company_name: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Segmento</span>
-                  <input className="ds-input" value={form.company_segment} onChange={(e) => setForm((c) => ({ ...c, company_segment: e.target.value }))} />
+                  <input className="ds-input" value={form.company_segment} onChange={(e) => editProfile((c) => ({ ...c, company_segment: e.target.value }))} />
                 </label>
                 <label className="ac-field ac-field-span2">
                   <span>Endereço completo</span>
-                  <input className="ds-input" placeholder="Rua, número, complemento" value={form.address_line} onChange={(e) => setForm((c) => ({ ...c, address_line: e.target.value }))} />
+                  <input className="ds-input" placeholder="Rua, número, complemento" value={form.address_line} onChange={(e) => editProfile((c) => ({ ...c, address_line: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Cidade</span>
-                  <input className="ds-input" value={form.city} onChange={(e) => setForm((c) => ({ ...c, city: e.target.value }))} />
+                  <input className="ds-input" value={form.city} onChange={(e) => editProfile((c) => ({ ...c, city: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Estado</span>
-                  <input className="ds-input" value={form.state} onChange={(e) => setForm((c) => ({ ...c, state: e.target.value }))} />
+                  <input className="ds-input" value={form.state} onChange={(e) => editProfile((c) => ({ ...c, state: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>CEP</span>
-                  <input className="ds-input" value={form.postal_code} onChange={(e) => setForm((c) => ({ ...c, postal_code: e.target.value }))} />
+                  <input className="ds-input" value={form.postal_code} onChange={(e) => editProfile((c) => ({ ...c, postal_code: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>País</span>
-                  <input className="ds-input" value={form.country} onChange={(e) => setForm((c) => ({ ...c, country: e.target.value }))} />
+                  <input className="ds-input" value={form.country} onChange={(e) => editProfile((c) => ({ ...c, country: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>Idioma</span>
-                  <select className="ds-select" value={form.language} onChange={(e) => setForm((c) => ({ ...c, language: e.target.value }))}>
+                  <select className="ds-select" value={form.language} onChange={(e) => editProfile((c) => ({ ...c, language: e.target.value }))}>
                     <option value="pt-BR">Português (Brasil)</option>
                     <option value="en">English</option>
                     <option value="es">Español</option>
@@ -1102,7 +1105,7 @@ export function AccountCenter({
                 </label>
                 <label className="ac-field">
                   <span>Fuso horário</span>
-                  <select className="ds-select" value={form.timezone} onChange={(e) => setForm((c) => ({ ...c, timezone: e.target.value }))}>
+                  <select className="ds-select" value={form.timezone} onChange={(e) => editProfile((c) => ({ ...c, timezone: e.target.value }))}>
                     <option value="America/Sao_Paulo">Brasília (GMT-3)</option>
                     <option value="America/Manaus">Manaus (GMT-4)</option>
                     <option value="America/New_York">New York (EST)</option>
@@ -1121,7 +1124,7 @@ export function AccountCenter({
                 </div>
               </div>
               <div className="ac-inline-row">
-                <input className="ds-input" type="email" required value={newEmail} onChange={(e) => setNewEmail(e.target.value)} />
+                <input className="ds-input" type="email" required value={newEmail} onChange={(e) => { emailEdited.current = true; setNewEmail(e.target.value); }} />
                 <button type="submit" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={changingEmail || newEmail.trim() === data.user.email}>
                   {changingEmail ? 'Enviando…' : 'Confirmar novo e-mail'}
                 </button>
@@ -1467,15 +1470,15 @@ export function AccountCenter({
               <div className="ac-form-grid">
                 <label className="ac-field">
                   <span>Razão social / Nome fiscal</span>
-                  <input className="ds-input" value={form.billing_name} onChange={(e) => setForm((c) => ({ ...c, billing_name: e.target.value }))} />
+                  <input className="ds-input" value={form.billing_name} onChange={(e) => editProfile((c) => ({ ...c, billing_name: e.target.value }))} />
                 </label>
                 <label className="ac-field">
                   <span>CNPJ / CPF fiscal</span>
-                  <input className="ds-input" value={form.billing_tax_id} onChange={(e) => setForm((c) => ({ ...c, billing_tax_id: e.target.value }))} />
+                  <input className="ds-input" value={form.billing_tax_id} onChange={(e) => editProfile((c) => ({ ...c, billing_tax_id: e.target.value }))} />
                 </label>
                 <label className="ac-field ac-field-span2">
                   <span>Endereço de faturamento</span>
-                  <input className="ds-input" value={form.billing_address} onChange={(e) => setForm((c) => ({ ...c, billing_address: e.target.value }))} />
+                  <input className="ds-input" value={form.billing_address} onChange={(e) => editProfile((c) => ({ ...c, billing_address: e.target.value }))} />
                 </label>
               </div>
             </form>
@@ -1603,7 +1606,7 @@ export function AccountCenter({
                 {data.user.mfaEnabled ? (
                   <span className="ds-badge ds-badge-success"><ShieldCheck size={12} /> 2FA Ativo</span>
                 ) : (
-                  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={mfaBusy} onClick={() => void handleStartMfa()}>
+                  <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={mfaBusy || Boolean(mfaQr)} onClick={() => void handleStartMfa()}>
                     {mfaBusy ? 'Preparando…' : 'Ativar 2FA'}
                   </button>
                 )}
@@ -1614,8 +1617,8 @@ export function AccountCenter({
                   <div className="ac-stack" style={{ flex: 1 }}>
                     <p>Escaneie o QR Code no seu aplicativo autenticador ou insira a chave: <code>{mfaQr.secret}</code></p>
                     <div className="ac-inline-row">
-                      <input className="ds-input" placeholder="Código de 6 dígitos" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value)} required />
-                      <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={mfaBusy}>Confirmar 2FA</button>
+                      <input className="ds-input" placeholder="Código de 6 dígitos" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={mfaCode} onChange={(e) => setMfaCode(e.target.value.replace(/\D/g, '').slice(0, 6))} required />
+                      <button type="submit" className="ds-btn ds-btn-primary ds-btn-sm" disabled={mfaBusy || mfaCode.length !== 6}>Confirmar 2FA</button>
                     </div>
                   </div>
                 </form>
@@ -1671,6 +1674,7 @@ export function AccountCenter({
                       disabled={detailsUnavailable || savingProfile}
                       onChange={(e) => {
                         const next = { ...prefs, [key]: e.target.checked };
+                        profileEditVersion.current += 1;
                         setPrefs(next);
                         void handleSaveProfile(undefined, next);
                       }}
@@ -1797,7 +1801,7 @@ export function AccountCenter({
               <div className="ac-section-head">
                 <div>
                   <h3>Portabilidade e controle dos dados (LGPD)</h3>
-                  <p>Exporte os dados principais da conta, assinaturas, registros recentes de uso e chamados. Seus arquivos e projetos ficam em Meus projetos.</p>
+                  <p>Exporte os dados principais, histórico recente de uso, Reels, vídeos e chamados. Para arquivos e projetos de outras ferramentas, solicite uma exportação complementar pelo Suporte.</p>
                 </div>
                 <button type="button" className="ds-btn ds-btn-secondary ds-btn-sm" disabled={exportingData} onClick={() => void handleExportLgpd()}>
                   {exportingData ? <LoaderCircle size={13} className="ms-spinner" /> : <Download size={13} />}

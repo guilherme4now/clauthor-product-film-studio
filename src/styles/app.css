@@ -3565,3 +3565,8 @@ html.light .workflow-node-circle[fill]:not([fill="none"]) { fill:var(--surface);
   .ms-home-workspace .ms-chat-hero-box:has(> .ms-composer-attachments) { padding:10px !important; }
   .ms-home-workspace .ms-composer-attachments > .ms-composer-att { flex-basis:64px; width:64px; height:64px; }
 }
+
+/* Minha Conta: primary account destinations stay visible and touch-friendly. */
+.ac-nav-item { min-height: 44px; }
+.ac-nav-item:focus-visible, .ac-nav-list summary:focus-visible { outline: 2px solid var(--signal); outline-offset: 2px; }
+.ac-nav-list summary { min-height: 44px; display: flex; align-items: center; }

@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 
 const mocked = vi.hoisted(() => ({
-  replace: vi.fn(), getSession: vi.fn(), updateUser: vi.fn(), ensure: vi.fn(async () => ({})),
+  replace: vi.fn(), getSession: vi.fn(), assurance: vi.fn(), factors: vi.fn(), challenge: vi.fn(), updateUser: vi.fn(), ensure: vi.fn(async () => ({})),
   listener: undefined as undefined | ((event: string) => void),
 }));
 const router = { replace: mocked.replace };
@@ -12,6 +12,7 @@ vi.mock('@/lib/account/ensure-profile.functions', () => ({ ensureUserProfile: {}
 vi.mock('@/lib/supabase', () => ({
   supabase: { auth: {
     getSession: mocked.getSession,
+    mfa: { getAuthenticatorAssuranceLevel: mocked.assurance, listFactors: mocked.factors, challengeAndVerify: mocked.challenge },
     updateUser: mocked.updateUser,
     onAuthStateChange: (callback: (event: string) => void) => {
       mocked.listener = callback;
@@ -25,6 +26,7 @@ describe('Account password recovery', () => {
   beforeEach(() => {
     vi.clearAllMocks();
     window.history.replaceState({}, '', '/login?reset=1');
+    mocked.assurance.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal1' }, error: null });
     mocked.getSession.mockResolvedValue({ data: { session: { user: { id: 'test-owner' } } }, error: null });
     mocked.updateUser.mockResolvedValue({ data: { user: { id: 'test-owner' } }, error: null });
   });
@@ -43,6 +45,22 @@ describe('Account password recovery', () => {
     render(<AuthPanel />);
     await waitFor(() => expect(mocked.replace).toHaveBeenCalledWith('/space'));
     expect(screen.queryByRole('heading', { name: 'Definir nova senha' })).not.toBeInTheDocument();
+  });
+  it('blocks the chat until the enrolled second factor is verified', async () => {
+    window.history.replaceState({}, '', '/login');
+    mocked.assurance.mockResolvedValue({ data: { currentLevel: 'aal1', nextLevel: 'aal2' }, error: null });
+    mocked.factors.mockResolvedValue({ data: { totp: [{ id: 'factor', status: 'verified' }] }, error: null });
+    mocked.challenge.mockImplementation(async () => {
+      mocked.assurance.mockResolvedValue({ data: { currentLevel: 'aal2', nextLevel: 'aal2' }, error: null });
+      return { error: null };
+    });
+    render(<AuthPanel />);
+    await screen.findByRole('heading', { name: 'Verificação em duas etapas' });
+    expect(mocked.replace).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByLabelText('Código do aplicativo autenticador'), { target: { value: '123456' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Confirmar e entrar' }));
+    await waitFor(() => expect(mocked.replace).toHaveBeenCalledWith('/space'));
+    expect(mocked.challenge).toHaveBeenCalledWith({ factorId: 'factor', code: '123456' });
   });
   it('does not treat a failed or expired recovery as success', async () => {
     mocked.updateUser.mockResolvedValue({ data: { user: null }, error: { message: 'expired' } });
