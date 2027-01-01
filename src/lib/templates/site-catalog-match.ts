@@ -82,7 +82,15 @@ export function matchSiteCatalog(raw: string, catalog: readonly ImportedSiteTemp
     const relevant = catalog.filter(template => actualSegment(template)==='saas' && (!specialized || !specialty[template.id] || specialty[template.id]!.test(query)));
     return { templates:relevant, target:specialized?brief:'SaaS', kind:relevant.length?(specialized?'adaptation':'exact'):'none' };
   }
-  const detected = detectSegmentFromFilenameOrText(brief);
+  // A precise site specialty can disambiguate a short label that the broader
+  // marketing classifier otherwise treats as a tie (e.g. clinic vs aesthetics).
+  const specialtyAliases: [RegExp, BrandingSegmentId][] = [
+    [/^(?:clinica|centro|estudio) de estetica(?:\b|$)/, 'estetica'],
+    [/^(?:locadora de (?:veiculos|carros)|aluguel de carros)(?:\b|$)/, 'locadora'],
+    [/^(?:massoterapia|massagem relaxante)(?:\b|$)/, 'spa'],
+    [/^auto[- ]?pecas(?:\b|$)/, 'autopecas'],
+  ];
+  const detected = specialtyAliases.find(([pattern])=>pattern.test(query))?.[1] ?? detectSegmentFromFilenameOrText(brief);
   if (detected) {
     const label = BRANDING_SEGMENT_PROFILES[detected].label;
     const exact = catalog.filter(template => actualSegment(template) === detected);

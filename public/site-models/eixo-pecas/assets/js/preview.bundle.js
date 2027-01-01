@@ -1,0 +1,2 @@
+/* Clauthor original local catalog filter. No personal data or network. */
+document.addEventListener('DOMContentLoaded',()=>{document.querySelectorAll('[data-local-filter]').forEach(group=>{const controls=[...group.querySelectorAll('button[data-filter]')],cards=[...group.querySelectorAll('[data-category]')];controls.forEach(button=>button.addEventListener('click',()=>{const active=button.dataset.filter;controls.forEach(b=>b.setAttribute('aria-pressed',String(b===button)));cards.forEach(card=>card.hidden=active!=='all'&&card.dataset.category!==active)}));});});
