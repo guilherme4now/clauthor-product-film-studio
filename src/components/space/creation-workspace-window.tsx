@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { createPortal } from 'react-dom';
-import { ArrowUp, Maximize2, Minimize2, Minus, X } from 'lucide-react';
+import { ArrowUp, LoaderCircle, Maximize2, Minimize2, Minus, X } from 'lucide-react';
 
 /**
  * A persistent, non-modal work window. Minimizing hides rather than unmounts the
@@ -71,15 +71,17 @@ export function RestoreCreationWorkspace({ title, onRestore, onClose }: {
   </div>;
 }
 
-export function CreationWorkspaceCommand({ value, onChange, onSend, placeholder, disabled, busy, reply }: {
+export function CreationWorkspaceCommand({ value, onChange, onSend, placeholder, disabled, busy, reply, suggestions }: {
   value: string; onChange: (value: string) => void; onSend: () => void; placeholder: string;
-  disabled?: boolean; busy?: boolean; reply?: string;
+  disabled?: boolean; busy?: boolean; reply?: string; suggestions?: Array<{label:string;text:string}>;
 }) {
+  const input=useRef<HTMLInputElement>(null);
   return <div className="cl-creation-command">
     {reply && <p className="cl-creation-command-reply" role="status">{reply}</p>}
-    <form onSubmit={event => { event.preventDefault(); if (value.trim() && !disabled && !busy) onSend(); }}>
-      <input aria-label="Comando para o estúdio" placeholder={placeholder} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} />
-      <button type="submit" disabled={!value.trim() || disabled || busy} aria-label="Enviar comando ao estúdio" title="Enviar comando"><ArrowUp size={19}/></button>
+    {!!suggestions?.length&&<div className="cl-site-command-suggestions" role="group" aria-label="Comandos rápidos">{suggestions.map(item=><button key={item.label} type="button" disabled={disabled||busy} onClick={()=>{onChange(item.text);input.current?.focus();}}>{item.label}</button>)}</div>}
+    <form aria-busy={!!busy} onSubmit={event => { event.preventDefault(); if (value.trim() && !disabled && !busy) onSend(); }}>
+      <input ref={input} aria-label="Comando para o estúdio" placeholder={placeholder} value={value} onChange={event => onChange(event.target.value)} disabled={disabled} />
+      <button type="submit" disabled={!value.trim() || disabled || busy} aria-label="Enviar comando ao estúdio" title={busy?"Processando comando":"Enviar comando"}>{busy?<LoaderCircle size={19} className="animate-spin motion-reduce:animate-none"/>:<ArrowUp size={19}/>}</button>
     </form>
   </div>;
 }

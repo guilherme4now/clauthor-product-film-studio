@@ -5,7 +5,7 @@ import { buildSimpleHead } from '@/lib/i18n/seo';
 export const Route = createFileRoute('/templates')({
   head: () =>
     buildSimpleHead(
-      'Clauthor | Sites com efeitos',
+      'Clauthor | Crie seu site',
       'Explore sites HTML gratuitos com efeitos, navegação real, busca por segmento e prévias para computador e celular.',
     ),
   component: TemplatesCatalogPage,

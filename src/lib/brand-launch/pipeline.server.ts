@@ -475,7 +475,7 @@ export async function generateWebsiteForRun(
   const run = await repo.getRun(userId, runId);
   if (!run) throw new Error('Projeto não encontrado.');
   const prev = await repo.getWebsite(userId, run.projectId);
-  if (prev?.importedSite) throw new Error('Este projeto é um site HTML. Abra Sites com efeitos para editar.');
+  if (prev?.importedSite) throw new Error('Este projeto é um site HTML. Abra Criar site para editar.');
   const dna = await repo.getBrandDna(userId, run.projectId);
   if (!dna) throw new Error('Gere o Brand DNA antes de montar o site.');
   const {loadBrandProjectMediaData}=await import('@/lib/branding/brand-project-media.server');
@@ -533,7 +533,7 @@ export async function updateWebsiteForRun(
   if (!run) throw new Error('Projeto não encontrado.');
   const current = await repo.getWebsite(userId, run.projectId);
   if (!current) throw new Error('Gere o site antes de editar.');
-  if (current.importedSite) throw new Error('Edite este modelo em Sites com efeitos.');
+  if (current.importedSite) throw new Error('Edite este modelo em Criar site.');
 
   const sanitizedBlocks = patch.blocks
     ? patch.blocks.map((b) => ({
@@ -577,7 +577,7 @@ export async function publishWebsiteForRun(
   if (!run) throw new Error('Projeto não encontrado.');
   const current = await repo.getWebsite(userId, run.projectId);
   if (!current) throw new Error('Gere o site antes de publicar.');
-  if (current.importedSite) throw new Error('Publique este modelo em Sites com efeitos.');
+  if (current.importedSite) throw new Error('Publique este modelo em Criar site.');
 
   const subdomain = opts.subdomain ? sanitizeSubdomain(opts.subdomain) : current.subdomain;
   const occupied = await repo.getPublishedWebsiteBySubdomain(subdomain);

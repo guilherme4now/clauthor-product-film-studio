@@ -500,10 +500,10 @@
 
 /* The preview owns the workspace; the inspector and publish action stay accessible. */
 @media (min-width:768px) {
-  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(260px,30%) minmax(0,1fr); }
+  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(245px,27%) minmax(0,1fr); }
 }
 @media (min-width:1280px) {
-  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(270px,25%) minmax(0,1fr); }
+  .site-chat-editor-grid:not([data-focus-preview="true"]) { grid-template-columns:minmax(270px,23%) minmax(0,1fr); }
 }
 .site-chat-editor-toolbar .site-publish-primary { min-height:40px; white-space:nowrap; }
 .site-chat-editor-toolbar button:focus-visible { outline:2px solid #ef5267; outline-offset:2px; }
@@ -517,4 +517,16 @@
   .site-chat-editor .site-chat-controls > div:first-child button { min-height: 44px; padding-inline: 12px; font-size: 13px; }
   .site-chat-editor .site-chat-controls button:not([role="switch"]), .site-chat-editor .site-chat-controls select { min-height: 44px; }
   .site-chat-editor .site-chat-controls input:not([type="checkbox"]):not([type="radio"]):not([type="color"]), .site-chat-editor .site-chat-controls textarea { font-size: 16px; }
+}
+
+/* Compact, readable shortcuts; the click only fills the prompt, never consumes credits. */
+.cl-site-command-suggestions { display:flex; gap:6px; flex-wrap:wrap; margin-bottom:7px; }
+.cl-site-command-suggestions button { min-width:0; min-height:36px; height:auto; padding:6px 12px; background:#242428; color:#ececf0; font-size:12px; border:1px solid #3c3c42; border-radius:999px; }
+.cl-site-command-suggestions button:hover:not(:disabled) { background:#35353a; }
+.site-chat-gallery article > div:last-child { min-width:0; }
+@media (max-width:767px) {
+  .cl-site-command-suggestions { flex-wrap:nowrap; overflow-x:auto; max-width:100%; padding-bottom:2px; }
+  .cl-site-command-suggestions button { flex-shrink:0; min-height:40px; }
+  .site-editor-save-strip { font-size:11px; padding-block:5px; }
+  .site-chat-editor .site-chat-controls > div:first-child { display:flex; flex-wrap:nowrap; }
 }

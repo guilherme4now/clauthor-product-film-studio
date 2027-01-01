@@ -139,13 +139,15 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
   });
   const loginHref='/login?modelo='+encodeURIComponent(template.id)+(customProjectId?'&projeto='+encodeURIComponent(customProjectId):'');
   return <div className="space-y-3 text-xs text-zinc-300">
-    {onExport&&<section aria-label="Hospedar fora do Clauthor" className="space-y-3 rounded-xl border border-white/15 p-4">
-      <h3 className="text-sm font-semibold text-white">Publicar na sua hospedagem</h3>
-      <p>Baixe seu site HTML5 para Hostinger ou outro provedor. A hospedagem e o domínio são contratados separadamente; formulários e pagamentos integrados exigem configuração.</p>
-      <button type="button" onClick={onExport} disabled={exporting} className={secondary+' min-h-11 w-full'}><Download size={15}/>{exporting?'Preparando arquivos…':'Baixar ZIP do site'}</button>
-      <details><summary className="cursor-pointer font-medium text-white">Como publicar na Hostinger</summary><ol className="mt-2 list-decimal space-y-1 pl-5"><li>Abra o Gerenciador de Arquivos do hPanel.</li><li>Envie e extraia o ZIP na pasta public_html do domínio.</li><li>Conecte o domínio seguindo os registros DNS fornecidos pela Hostinger.</li><li>Verifique o site e o certificado HTTPS.</li></ol></details>
-    </section>}
     <h3 className="text-base font-semibold text-white">Coloque seu site no ar</h3>
+    <ol aria-label="Etapas de publicação" className="grid gap-2 rounded-xl border border-white/15 bg-white/[0.035] p-3">
+      {[
+        ['Revisar o site',confirmed||current?.published?'Revisão confirmada':'Confira textos, imagens e links antes de continuar.'],
+        ['Ativar hospedagem',access==='active'?'Acesso liberado':access==='review'?'Pagamento em conferência':'Confira a oferta e as formas de pagamento abaixo.'],
+        ['Publicar',current?.published?'Link do Clauthor publicado':'Publique após a revisão e liberação da hospedagem.'],
+        ['Conectar domínio (opcional)',domain?.dnsVerified?'DNS verificado; confirme HTTPS e roteamento.':'Registre seu domínio separadamente e confira as instruções disponíveis.'],
+      ].map(([label,description],index)=><li key={label} className="flex gap-3"><span className="grid size-7 shrink-0 place-items-center rounded-full bg-white/10 text-white">{index+1}</span><div><p className="font-semibold text-white">{label}</p><p className="text-zinc-400">{description}</p></div></li>)}
+    </ol>
     <div className="divide-y divide-white/10 rounded-xl border border-white/10 px-3">
       <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Criação do site</p><p className="text-zinc-400">Edite e baixe o HTML</p></div><span className="font-semibold text-emerald-300">Grátis</span></div>
       <div className="flex items-center justify-between gap-3 py-3"><div><p className="font-semibold text-white">Hospedagem</p><p className="text-zinc-400">Endereço do Clauthor · 30 dias</p></div><span className="whitespace-nowrap font-semibold text-white">R$ 10,00</span></div>
@@ -205,7 +207,7 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
         </section>}
         {hostingType!=='basic'&&!hostinger?.configured&&<><h4 className="text-sm font-semibold text-white">Domínio próprio</h4>
         <p>Prepare o DNS sem alterar o endereço do seu site atual.</p>
-        <label className="block space-y-1"><span>Seu hostname</span><input className={input} value={hostname} onChange={e=>setHostname(e.target.value)} placeholder="www.suamarca.com.br"/></label>
+        <label className="block space-y-1"><span>Seu domínio (ex.: www.suamarca.com.br)</span><input className={input} value={hostname} onChange={e=>setHostname(e.target.value)} placeholder="www.suamarca.com.br"/></label>
         <button disabled={!!busy||!hostname.trim()||access!=='active'} className={secondary+' w-full'} onClick={()=>void prepare()}>Preparar DNS</button>
         {domain&&<div className="space-y-2 text-xs">
           <p className="text-white font-medium">TXT de propriedade</p><p className="break-all">{SITE_DNS_TXT_PREFIX+domain.hostname}</p>
@@ -219,6 +221,12 @@ export function ImportedSitePublishPanel({template,draft,onDraftChange,onSaveDra
       </>}
       </div>}
     </>}
+    {onExport&&<section aria-label="Hospedar fora do Clauthor" className="space-y-3 rounded-xl border border-white/15 p-4">
+      <h3 className="text-sm font-semibold text-white">Publicar na sua hospedagem</h3>
+      <p>Baixe seu site HTML5 para Hostinger ou outro provedor. A hospedagem e o domínio são contratados separadamente; formulários e pagamentos integrados exigem configuração.</p>
+      <button type="button" onClick={onExport} disabled={exporting} className={secondary+' min-h-11 w-full'}><Download size={15}/>{exporting?'Preparando arquivos…':'Baixar ZIP do site'}</button>
+      <details><summary className="cursor-pointer font-medium text-white">Como publicar na Hostinger</summary><ol className="mt-2 list-decimal space-y-1 pl-5"><li>Abra o Gerenciador de Arquivos do hPanel.</li><li>Envie e extraia o ZIP na pasta public_html do domínio.</li><li>Conecte o domínio seguindo os registros DNS fornecidos pela Hostinger.</li><li>Verifique o site e o certificado HTTPS.</li></ol></details>
+    </section>}
     {busy&&<p role="status" className="flex items-center gap-2"><Loader2 className="animate-spin" size={14}/>{busy}</p>}
     {error&&<p role="alert" className="rounded-lg bg-red-500/10 p-2 text-red-200">{error}</p>}
     {message&&<p role="status" className="rounded-lg bg-white/5 p-2">{message}</p>}

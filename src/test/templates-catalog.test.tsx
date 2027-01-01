@@ -158,7 +158,7 @@ describe('Catálogo de Templates — Integridade, Busca, Filtros, Licenças e Do
 
   it('exibe exclusivamente os 35 sites com efeitos na página pública, sem abas ou cartões antigos', () => {
     render(<TemplatesCatalogPage />);
-    expect(screen.getByRole('heading',{level:1,name:'Sites com efeitos'})).toBeTruthy();
+    expect(screen.getByRole('heading',{level:1,name:'Crie seu site'})).toBeTruthy();
     expect(screen.getAllByTitle(/^Miniatura de /)).toHaveLength(87);
     expect(screen.queryByRole('button',{name:/Editáveis no Brand/})).toBeNull();
     expect(screen.queryByRole('button',{name:/Arquivos ZIP/})).toBeNull();

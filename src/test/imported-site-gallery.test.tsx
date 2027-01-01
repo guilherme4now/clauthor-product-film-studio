@@ -1,4 +1,5 @@
-import { afterEach, describe, expect, it } from 'vitest';
+import { siteModelCover } from '@/lib/templates/site-model-covers';
+import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { existsSync, readFileSync, readdirSync } from 'node:fs';
 import { resolve, dirname, relative } from 'node:path';
@@ -121,6 +122,36 @@ describe('locally hosted original site templates', () => {
     fireEvent.click(screen.getByRole('button',{name:'Abrir site Tempo Nobre'}));
     expect(screen.getByTitle('Site original Tempo Nobre').getAttribute('src')).toBe('/site-models/tempo-nobre/index.html');
     expect(screen.getByRole('button',{name:'Personalizar este site'})).toBeTruthy();
+  });
+  it('uses local lightweight artwork for every visible model, without loading dozens of sites',()=>{
+    const {container}=render(<ImportedSiteGallery pageHeading/>);
+    expect(container.querySelectorAll('iframe')).toHaveLength(0);
+    for(const model of VISIBLE_IMPORTED_SITE_TEMPLATES){
+      const cover=siteModelCover(model.id);
+      expect(cover).toBeTruthy();
+      expect(existsSync('public'+cover)).toBe(true);
+      expect(screen.getByTitle('Miniatura de '+model.name).querySelector('img')?.getAttribute('src')).toBe(cover);
+    }
+    const first=screen.getByTitle('Miniatura de Mesa de Brasa');
+    fireEvent.error(first.querySelector('img')!);
+    expect(first.querySelector('img')).toBeNull();
+    fireEvent.click(screen.getByRole('button',{name:'Abrir site Mesa de Brasa'}));
+    expect(screen.getByTitle('Site original Mesa de Brasa')).toHaveAttribute('sandbox','allow-scripts');
+    expect(container.querySelectorAll('iframe')).toHaveLength(0); // portal only
+  });
+  it('offers the three entry paths and a one-click segment filter without generating or creating a project',()=>{
+    const saved=vi.fn();
+    render(<ImportedSiteGallery inChat onUseSavedBrand={saved}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Usar marca existente'}));
+    expect(saved).toHaveBeenCalledTimes(1);
+    fireEvent.click(screen.getByRole('button',{name:'Criar com IA'}));
+    expect(screen.getByLabelText('Descreva o site')).toHaveFocus();
+    expect(screen.getByText('Adicionar referências (opcional)')).toBeTruthy();
+    fireEvent.click(screen.getByRole('button',{name:'Escolher modelo'}));
+    expect(screen.getByRole('searchbox')).toHaveFocus();
+    fireEvent.click(screen.getByRole('button',{name:'Automotivo'}));
+    expect(screen.getByTitle('Miniatura de Vértice Motors')).toBeTruthy();
+    expect(screen.queryByTitle('Miniatura de Mesa de Brasa')).toBeNull();
   });
   it('searches visually browsable sites by name and accent-insensitive segment',()=>{
     render(<ImportedSiteGallery/>);

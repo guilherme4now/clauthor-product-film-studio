@@ -33,6 +33,7 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   const openedDraft=useRef(draft);
   const persistedDraft = useRef<SiteDraft|undefined>(initialCloudDraft?undefined:draft);
   const [cloudBusy,setCloudBusy]=useState(false);
+  const [saveStatus,setSaveStatus]=useState<'initial'|'saved'|'error'>('initial');
   const cloudLock=useRef(false);
   const [cloudFeedback,setCloudFeedback]=useState('');
   const [page,setPage]=useState('index.html');
@@ -325,8 +326,8 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   };
   const brandAssetsAvailable=!!ownerId&&cloudScope!=='account';
   const save=()=>{
-    try{localStorage.setItem(key,JSON.stringify(draft));persistedDraft.current=draft;setNotice('Rascunho salvo neste navegador.');setError('');return true;}
-    catch{setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');return false;}
+    try{localStorage.setItem(key,JSON.stringify(draft));persistedDraft.current=draft;setSaveStatus('saved');setNotice('Rascunho salvo neste navegador.');setError('');return true;}
+    catch{setSaveStatus('error');setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');return false;}
   };
   // Users may switch tools or refresh; preserve actual edits in every entry point, not untouched previews.
   useEffect(()=>{
@@ -334,8 +335,10 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     try {
       localStorage.setItem(key, JSON.stringify(draft));
       persistedDraft.current = draft;
+      setSaveStatus('saved');
       setNotice('Rascunho salvo neste navegador.');
     } catch {
+      setSaveStatus('error');
       setError('Não há espaço para salvar neste navegador. Baixe o ZIP para preservar o trabalho.');
     }
   }, [shouldSave, draft, key]);
@@ -365,12 +368,15 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
   };
 
   return <div className={autoSave ? "site-chat-editor flex min-h-0 flex-1 flex-col overflow-hidden" : "flex min-h-0 flex-1 flex-col overflow-hidden"}>
-    <div className={`flex flex-wrap items-center gap-2 border-b border-white/10 p-3 ${autoSave?'site-chat-editor-toolbar':''}`}>
+    <div className="site-chat-editor-toolbar flex flex-wrap items-center gap-2 border-b border-white/10 p-3">
       <select aria-label="Página do site" className={field+' max-w-[180px]'} value={page} onChange={e=>setPage(e.target.value)}>
         {pages.map(p=><option key={p} value={p}>{labelForPage(p)}</option>)}
       </select>
       <button type="button" className={secondary} onClick={()=>{setTab('pages');setMobilePane('edit');setFocusPreview(false);}} title="Gerenciar páginas"><Plus size={15}/> Páginas</button>
-      <button type="button" className={secondary+(navigating?' bg-white/10':' bg-white text-black')} aria-pressed={navigating} onClick={()=>{setNavigating(v=>!v);setMobilePane('preview');}} title="Alternar entre edição e navegação do site">{navigating?'Navegando':'Editar na prévia'}</button>
+      <div role="group" aria-label="Interação com o site" className="flex gap-1 rounded-lg bg-white/5 p-0.5">
+        <button type="button" className={secondary+(!navigating?' bg-white !text-black':'')} aria-label="Editar na prévia" aria-pressed={!navigating} onClick={()=>{setNavigating(false);setMobilePane('preview');}} title="Clique nos elementos para editá-los">Editar</button>
+        <button type="button" className={secondary+(navigating?' bg-white !text-black':'')} aria-label="Navegar no site" aria-pressed={navigating} onClick={()=>{setNavigating(true);setMobilePane('preview');}} title="Teste a navegação sem alterar o site">Navegar</button>
+      </div>
       <div className="site-chat-device-controls flex gap-1">
         <button aria-label="Prévia desktop" aria-pressed={!mobile} className={secondary+(!mobile?' bg-white/15':'')} onClick={()=>setMobile(false)}><Monitor size={15}/></button>
         <button aria-label="Prévia celular" aria-pressed={mobile} className={secondary+(mobile?' bg-white/15':'')} onClick={()=>setMobile(true)}><Smartphone size={15}/></button>
@@ -386,16 +392,20 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
         <button type="button" className="site-publish-primary inline-flex items-center justify-center gap-2 rounded-lg bg-[#d82b43] px-4 py-2 text-xs font-semibold text-white hover:bg-[#bf2439]" aria-label="Publicar site" onClick={()=>{setTab('publish');setPublishOpened(true);setMobilePane('edit');setFocusPreview(false);}}><Globe2 size={15}/> Publicar site</button>
       </div>
     </div>
+    <div className="site-editor-save-strip flex flex-wrap items-center justify-between gap-2 border-b border-white/10 bg-[#141417] px-3 py-2 text-xs">
+      <span className="text-zinc-300">{navigating?'Modo de navegação: teste os links do modelo.':'Modo de edição: clique em um texto, foto ou seção do site.'}</span>
+      <span className={saveStatus==='error'?'text-red-300':saveStatus==='saved'?'text-emerald-300':'text-zinc-400'}>{saveStatus==='saved'?'Salvo neste dispositivo':saveStatus==='error'?'Falha ao salvar · baixe o ZIP':'Salvamento automático local'}</span>
+    </div>
     {cloudFeedback&&<p role="status" className="px-3 py-2 text-xs text-emerald-300">{cloudFeedback}</p>}
     {<div className="site-chat-mobile-panes" role="group" aria-label="Modo do editor">
       <button type="button" aria-pressed={mobilePane==='edit'} onClick={()=>{setMobilePane('edit');if(!aiInstruction&&!proposal)setChatNotice('');}}>Editar</button>
       <button type="button" aria-pressed={mobilePane==='preview'} onClick={()=>setMobilePane('preview')}>Prévia</button>
     </div>}
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
-    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(260px,30%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,25%)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
+    <div className={`grid min-h-0 flex-1 grid-rows-[minmax(170px,1fr)_minmax(180px,1fr)] overflow-hidden md:grid-cols-[minmax(245px,27%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,23%)_minmax(0,1fr)] md:grid-rows-1 site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
       <div ref={panel} className="site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0">
-        <div className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 flex flex-wrap gap-1 border-b border-white/10 bg-[#101012] p-3">
-          {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300')}>{label}</button>)}
+        <div role="group" aria-label="Ferramentas de edição" className="sticky -top-3 z-10 -mx-3 -mt-3 mb-3 grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#101012] p-3">
+          {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300 hover:bg-white/10')}>{label}</button>)}
         </div>
         {tab==='text'&&!aiInstruction&&!proposal&&<div className="mb-3 flex flex-wrap gap-2"><button className={secondary+' flex-1'} type="button" onClick={()=>setAiExpanded(v=>!v)}>{aiExpanded?'Fechar IA':'Editar com IA'}</button><button className={secondary+' flex-1'} type="button" disabled={!html||aiBusy} onClick={prepareTranslation}>{alreadyPortuguese?'Modelo em português':'Traduzir para português'}</button></div>}
         {tab==='text'&&aiExpanded&&!aiInstruction&&!proposal&&<section className="mb-3 space-y-2 rounded-xl border border-white/15 bg-white/[0.04] p-3" aria-label="Assistente de edição do site">

@@ -83,6 +83,15 @@ describe('Creation workspace window', () => {
     expect(input).toHaveValue('Restaurante Mexicano');
   });
 
+  it('fills a suggested command without sending it or consuming credits',()=>{
+    const send=vi.fn(), change=vi.fn();
+    render(<CreationWorkspaceCommand value="" onChange={change} onSend={send} placeholder="Peça uma alteração" suggestions={[{label:'Mudar cor',text:'mudar cor para '}]}/>);
+    fireEvent.click(screen.getByRole('button',{name:'Mudar cor'}));
+    expect(change).toHaveBeenCalledWith('mudar cor para ');
+    expect(send).not.toHaveBeenCalled();
+    expect(screen.getByRole('textbox')).toHaveFocus();
+  });
+
   it('only submits an explicit command and blocks duplicated pending requests', () => {
     const send = vi.fn();
     const change = vi.fn();

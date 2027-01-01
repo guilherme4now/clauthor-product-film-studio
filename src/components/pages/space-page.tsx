@@ -333,12 +333,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const creationWindowActive = commercialChat || view === 'site-studio' || view === 'brand-launch' || view === 'influencer';
   const [creationWindowMinimized, setCreationWindowMinimized] = useState(false);
   const [windowCommandAfter, setWindowCommandAfter] = useState<number | null>(null);
+  const [siteWindowReply, setSiteWindowReply] = useState<string>();
   // The URL remains the durable tool identity; minimizing is only visual.
   const creationRouteTool = searchParams.get('tool');
   useEffect(() => {
     setCreationWindowMinimized(false);
     setWindowCommandAfter(null);
-  }, [view, creationRouteTool]);
+    setSiteWindowReply(undefined);
+  }, [view, creationRouteTool, auth.userId]);
   const readArea = (raw: string | null): 'all' | 'videos' | 'criacao' | 'financas' => {
     if (raw === 'videos' || raw === 'criacao' || raw === 'financas') return raw;
     return 'all';
@@ -520,9 +522,16 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const [siteEditRequest, setSiteEditRequest] = useState<SiteChatEditRequest | null>(null);
   const siteEditSequence = useRef(0);
   const [siteComposerName, setSiteComposerName] = useState('');
+  const onSiteSelected=useCallback((name:string)=>{setSiteComposerName(name);setSiteWindowReply(undefined);},[]);
+  const previousSiteOwner=useRef(auth.userId);
+  useEffect(()=>{
+    if(previousSiteOwner.current!==auth.userId&&previousSiteOwner.current) setSiteSearchRequest(null);
+    previousSiteOwner.current=auth.userId;
+  },[auth.userId]);
   useEffect(() => {
-    if (view !== 'site-studio') { setSiteEditRequest(null); setSiteComposerName(''); }
-  }, [view]);
+    siteEditSequence.current++;
+    setSiteEditRequest(null); setSiteComposerName(''); setSiteWindowReply(undefined);
+  }, [view, auth.userId]);
   const [brandContext, setBrandContext] = useState<BrandComposerContext | null>(null);
   type ChatBusiness = { projectId: string; runId: string; name: string };
   const listChatBusinesses = useServerFn(listBrandProjectsFn);
@@ -801,10 +810,18 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setConversationMessages((current) => appendConversationMessage(current, role, text));
   }, []);
 
-  const replySiteEdit = useCallback((id: number, message: string) => {
-    setSiteEditRequest(current => current?.id === id ? null : current);
+  // Site replies belong to the command that opened the current editor; video
+  // callbacks can still update the universal archive without hijacking its footer.
+  const siteReply = useCallback((message: string) => {
+    setSiteWindowReply(message);
     addConversationMessage('assistant', message);
   }, [addConversationMessage]);
+  const replySiteEdit = useCallback((id: number, message: string) => {
+    if (siteEditSequence.current !== id) return;
+    siteEditSequence.current++; // Ignore a duplicated or late callback.
+    setSiteEditRequest(current => current?.id === id ? null : current);
+    siteReply(message);
+  }, [siteReply]);
 
   const lastInfluencerMilestoneRef = useRef<string>('');
   useEffect(() => {
@@ -1402,7 +1419,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       if(siteComposerName&&!command){
         setCreationWindowMinimized(false);
         addConversationMessage('user',rawTrimmed);setFreeText('');
-        addConversationMessage('assistant','Seu site continua aberto. Para editar, experimente “mudar cor para azul”, “traduzir para português”, “trocar imagem”, “adicionar bloco de serviços” ou “IA: melhore os títulos”. Para buscar outro modelo, clique em Modelos.');
+        siteReply('Seu site continua aberto. Para editar, experimente “mudar cor para azul”, “traduzir para português”, “trocar imagem”, “adicionar bloco de serviços” ou “IA: melhore os títulos”. Para buscar outro modelo, clique em Modelos.');
         return;
       }
       if (command || query !== null) {
@@ -1411,10 +1428,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         setCreationWindowMinimized(false);
         addConversationMessage('user', rawTrimmed);
         setFreeText('');
-        if (command) setSiteEditRequest({id: ++siteEditSequence.current, command});
+        if (command) { setSiteWindowReply(undefined); setSiteEditRequest({id: ++siteEditSequence.current, command}); }
         else {
           setSiteSearchRequest(current => ({id: (current?.id ?? 0) + 1, query: query ?? ''}));
-          addConversationMessage('assistant', query ? 'Confira os modelos compatíveis e a opção de criar um site personalizado a partir da sua descrição.' : 'Todos os modelos estão disponíveis novamente.');
+          siteReply(query ? 'Confira os modelos compatíveis e a opção de criar um site personalizado a partir da sua descrição.' : 'Todos os modelos estão disponíveis novamente.');
         }
         return;
       }
@@ -2260,12 +2277,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setView('home');
     if (window.innerWidth >= 768) window.requestAnimationFrame(() => composerInputRef.current?.focus({ preventScroll: true }));
   };
-  const windowReply = windowCommandAfter === null ? undefined :
+  const windowReply = view === 'site-studio' ? siteWindowReply : windowCommandAfter === null ? undefined :
     conversationMessages.slice(windowCommandAfter).reverse().find(message => message.role === 'assistant')?.text;
   const windowCommand = (view === 'site-studio' || view === 'brand-launch') && !homeAttachments.length ? (
     <CreationWorkspaceCommand value={freeText} onChange={setFreeText}
       placeholder={activeComposerContext?.placeholder ?? 'Peça uma alteração…'}
       disabled={routing || homeUploading} busy={Boolean(siteEditRequest) || Boolean(view === 'brand-launch' && brandLaunchPrompt.text.trim())}
+      suggestions={view==='site-studio'&&siteComposerName?[{label:'Mudar cor',text:'mudar cor para '},{label:'Traduzir',text:'traduzir para português'},{label:'Trocar imagem',text:'trocar imagem'},{label:'Adicionar seção',text:'adicionar bloco de '}]:undefined}
       reply={windowReply} onSend={() => { setWindowCommandAfter(conversationMessages.length); void routeFreeText(freeText); }} />
   ) : undefined;
 
@@ -2618,14 +2636,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
 
                   {view === 'site-studio' && (
                     <>
-                      {auth.state === 'authenticated' && isVisible('brand-launch') && !siteComposerName && !siteEditRequest && (
-                        <div className="mx-auto flex w-full max-w-5xl flex-wrap items-center justify-between gap-3 border-b border-white/10 px-4 py-3">
-                          <span className="text-sm font-medium">Já cadastrou sua empresa?</span>
-                          <button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={() => openSavedBrandForTool('website')}>Usar marca existente</button>
-                        </div>
-                      )}
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo modelos de site…</p></div>}>
-                        <ChatSiteGallery key={auth.userId??'visitor'} ownerId={auth.state==='authenticated'?auth.userId??undefined:undefined} inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={setSiteComposerName} />
+                        <ChatSiteGallery key={auth.userId??'visitor'} ownerId={auth.state==='authenticated'?auth.userId??undefined:undefined} inChat searchRequest={siteSearchRequest ?? undefined} editRequest={siteEditRequest ?? undefined} onEditReply={replySiteEdit} onSelectedName={onSiteSelected} onUseSavedBrand={auth.state==='authenticated'&&isVisible('brand-launch')?()=>openSavedBrandForTool('website'):undefined} />
                       </Suspense>
                     </>
                   )}
