@@ -15,6 +15,15 @@ const image='data:image/jpeg;base64,'+'a'.repeat(100);
 afterEach(()=>{cleanup();localStorage.clear();vi.restoreAllMocks();vi.unstubAllGlobals();});
 
 describe('editor de sites profissional: regressões de uso',()=>{
+  it('uses a single external chat composer while preserving site editing',async()=>{
+    vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
+    const reply=vi.fn();
+    render(<ImportedSiteEditor template={model} autoSave externalComposer editRequest={{id:1,command:{kind:'value',field:'color',value:'azul'}}} onEditReply={reply}/>);
+    await screen.findByTitle('Prévia personalizada Ledgerline');
+    expect(screen.queryByRole('textbox',{name:'Assistente do site'})).not.toBeInTheDocument();
+    await waitFor(()=>expect(readSiteDraft(model.id).color).toBe('#2563eb'));
+    expect(reply).toHaveBeenCalled();
+  });
   it('aplica um comando local do assistente sem depender do chat ou consumir IA',async()=>{
     vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));
     render(<ImportedSiteEditor template={model}/>);

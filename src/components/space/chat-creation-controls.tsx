@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, Coins, ChevronDown, Aperture, Globe, Images, Layers, LayoutGrid, PenTool, Video, Film, Search, MoreHorizontal } from 'lucide-react';
+import { ArrowUpRight, FolderOpen, ArrowRight, Coins, ChevronDown, Aperture, Globe, Images, Layers, LayoutGrid, PenTool, Video, Film, Search, MoreHorizontal } from 'lucide-react';
 import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { Dialog, DialogContent, DialogDescription, DialogTitle } from '@/components/ui/dialog';
 import { formatTokensCompact } from '@/lib/token-display';
@@ -50,6 +50,26 @@ export function ChatCreationShowcase(props: CreationActionsProps) {
           <span className="ms-v2-showcase-caption"><strong>{title}</strong><ArrowUpRight size={16} strokeWidth={1.8} aria-hidden="true" /></span>
         </button>
       ))}
+    </div>
+  </section>;
+}
+
+/** Existing account projects are a resume path, not another generation shortcut. */
+export function ChatRecentBrands({ brands, onResume, onBrowse, disabled }: {
+  brands: readonly { projectId: string; runId: string; name: string }[];
+  onResume: (brand: { projectId: string; runId: string; name: string }) => void;
+  onBrowse: () => void;
+  disabled?: boolean;
+}) {
+  if (!brands.length) return null;
+  return <section aria-label="Seus projetos salvos" className="ms-v2-recent-brands">
+    <div className="ms-v2-recent-heading"><h3>Seus projetos</h3><button type="button" disabled={disabled} onClick={onBrowse}>Ver todos <ArrowRight size={14} aria-hidden="true"/></button></div>
+    <div className="ms-v2-recent-list">
+      {brands.slice(0,2).map(brand => <button key={brand.projectId} type="button" disabled={disabled} className="ms-v2-recent-brand" onClick={() => onResume(brand)} aria-label={`Retomar projeto ${brand.name}`}>
+        <span className="ms-v2-recent-icon"><FolderOpen size={17} aria-hidden="true"/></span>
+        <span className="ms-v2-recent-name"><strong>{brand.name}</strong><small>Retomar marca</small></span>
+        <ArrowUpRight size={15} aria-hidden="true"/>
+      </button>)}
     </div>
   </section>;
 }

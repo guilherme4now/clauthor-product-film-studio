@@ -1,6 +1,6 @@
 import { BrandVideoExample } from '@/components/brand-launch/brand-video-example';
 import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
-import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
+import { chatCreationSurface, BrandLookupDialog, ChatRecentBrands, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
 import { parseSiteChatCommand, type SiteChatEditRequest } from '@/lib/templates/site-chat-edit';
 import { extractSiteCatalogQuery } from '@/lib/templates/site-chat-intent';
 import { brandEntryHref, brandReuseHref, brandComposerContext, clearBrandEntryResume, parseBrandEntryTool, type BrandComposerContext } from '@/lib/brand-launch/entry-intent';
@@ -675,6 +675,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setSharedSelection(loadSharedAlbumSelection());
     return subscribeSharedAlbumSelection((next) => setSharedSelection(next));
   }, []);
+  const [commercialComposerAvailable, setCommercialComposerAvailable] = useState(false);
   const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
   const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
   const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[] }>({ id: 0, files: [] });
@@ -1406,6 +1407,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if ((!rawTrimmed && homeAttachments.length === 0) || routing || homeUploading || homeUploadLock.current) return;
     if (commercialChat && rawTrimmed && homeAttachments.length === 0) {
       setCreationWindowMinimized(false);
+      if (auth.state === 'authenticated' && commercialComposerAvailable) addConversationMessage('user', rawTrimmed);
       setAdVideoPrompt(current => ({ id: current.id + 1, text: rawTrimmed }));
       setFreeText('');
       return;
@@ -2279,9 +2281,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   const windowReply = view === 'site-studio' ? siteWindowReply : windowCommandAfter === null ? undefined :
     conversationMessages.slice(windowCommandAfter).reverse().find(message => message.role === 'assistant')?.text;
-  const windowCommand = (view === 'site-studio' || view === 'brand-launch') && !homeAttachments.length ? (
+  const windowCommand = (view === 'site-studio' || view === 'brand-launch' || (commercialChat && commercialComposerAvailable && auth.state === 'authenticated')) && !homeAttachments.length ? (
     <CreationWorkspaceCommand value={freeText} onChange={setFreeText}
-      placeholder={activeComposerContext?.placeholder ?? 'Peça uma alteração…'}
+      placeholder={commercialChat ? 'Ex.: luz dourada, ritmo dinâmico…' : activeComposerContext?.placeholder ?? 'Peça uma alteração…'}
       disabled={routing || homeUploading} busy={Boolean(siteEditRequest) || Boolean(view === 'brand-launch' && brandLaunchPrompt.text.trim())}
       suggestions={view==='site-studio'&&siteComposerName?[{label:'Mudar cor',text:'mudar cor para '},{label:'Traduzir',text:'traduzir para português'},{label:'Trocar imagem',text:'trocar imagem'},{label:'Adicionar seção',text:'adicionar bloco de '}]:undefined}
       reply={windowReply} onSend={() => { setWindowCommandAfter(conversationMessages.length); void routeFreeText(freeText); }} />
@@ -2597,6 +2599,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   <div className="ms-welcome-header">
                     <h2>{auth.state === 'authenticated' ? `Olá, ${firstName}. O que vamos criar hoje?` : 'O que vamos criar hoje?'}</h2>
                   </div>
+                  {view === 'home' && auth.state === 'authenticated' && isVisible('brand-launch') && <ChatRecentBrands brands={availableBusinesses} disabled={creationActions.disabled}
+                    onResume={brand => { selectBusiness(brand); openSavedBrandForTool('complete', brandEntryHref('complete') + '&pick=brand&brandRun=' + encodeURIComponent(brand.runId)); }}
+                    onBrowse={() => openSavedBrandForTool('complete')} />}
                   <ChatCreationShowcase {...creationActions} />
                 </>
               )}
@@ -2610,7 +2615,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       <BrandVideoExample kind="commercial" />
                       {auth.state==='authenticated'&&isVisible('brand-launch')&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 p-3"><span className="text-sm">Já cadastrou sua empresa? Reutilize a foto e a identidade.</span><button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={()=>openSavedBrandForTool('commercial')}>Usar marca existente</button></div>}
                       {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
-                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
+                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onComposerAvailableChange={setCommercialComposerAvailable} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
                       </Suspense> : <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => setQuickAuthOpen(true)}>Entrar para criar meu vídeo</button>}
                     </section>
                   )}

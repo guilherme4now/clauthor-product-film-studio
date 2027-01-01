@@ -37,8 +37,9 @@ describe('Persistent brand solutions navigation', () => {
     render(<BrandToolNavigation {...props} onOverview={overview} onVisualEditor={editor}/>);
     const primary=within(screen.getByRole('group',{name:'Ferramentas da marca'}));
     expect(primary.getAllByRole('button')).toHaveLength(6);
-    fireEvent.click(screen.getByText('Mais soluções e configurações'));
+    fireEvent.click(screen.getByRole('button',{name:'Mais soluções e configurações'}));
     fireEvent.click(screen.getByRole('button',{name:'Estúdio completo'}));
+    fireEvent.click(screen.getByRole('button',{name:'Mais soluções e configurações'}));
     fireEvent.click(screen.getByRole('button',{name:'Editor visual'}));
     expect(overview).toHaveBeenCalledOnce();expect(editor).toHaveBeenCalledOnce();
   });

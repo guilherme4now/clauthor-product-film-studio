@@ -2136,15 +2136,15 @@ export function BrandLaunchChatFlow({ embedded = false, ownerId, requestedTool, 
             {data && approved && (
               <div ref={studioTopRef} className="space-y-4">
                 {/* Sticky Project Header + 6 Category Navigation Pills */}
-                <div className="space-y-2 rounded-2xl bg-[#0B0B0F]/95 px-3 py-3 ring-1 ring-white/[0.1] sm:sticky sm:top-0 sm:z-20 sm:backdrop-blur-xl">
+                <div className="brand-compact-header space-y-1 rounded-xl bg-[#0B0B0F]/95 px-2 py-1.5 ring-1 ring-white/[0.1] sm:sticky sm:top-0 sm:z-20 sm:backdrop-blur-xl">
                   <div className="flex flex-wrap items-center justify-between gap-2">
-                    <div className="flex flex-wrap items-center gap-2 text-[13.5px]">
+                    <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5 text-[13.5px]">
                       {busyLabel ? (
                         <Loader2 size={16} strokeWidth={2} className="animate-spin text-emerald-400" aria-hidden="true" />
                       ) : (
                         <CheckCircle2 size={16} strokeWidth={1.8} className="text-emerald-400" aria-label="Nome da marca aprovado" />
                       )}
-                      <strong className="font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
+                      <strong className="min-w-0 break-words font-semibold text-white">{data.brandDna?.name || approved.name}</strong>
                       {busyLabel && (
                         <span className="inline-flex items-center gap-1.5 rounded-full bg-emerald-500/15 px-2.5 py-0.5 text-[10.5px] font-medium text-emerald-200 ring-1 ring-emerald-400/30">
                           {busyLabel}

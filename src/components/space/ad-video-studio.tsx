@@ -133,6 +133,7 @@ export function AdVideoStudio({
   externalPrompt,
   externalImageBatch,
   onActivityChange,
+  onComposerAvailableChange,
   onAssistantReply,
   onOpenLibrary,
   brandContext,
@@ -146,6 +147,7 @@ export function AdVideoStudio({
   externalPrompt?: { id: number; text: string };
   externalImageBatch?: { id: number; files: File[] };
   onActivityChange?: (activity: ActivityPayload) => void;
+  onComposerAvailableChange?: (available: boolean) => void;
   onAssistantReply?: (text: string) => void;
   onOpenLibrary?: () => void;
 }) {
@@ -178,6 +180,11 @@ export function AdVideoStudio({
 
   // Minimalist Director state
   const [stage, setStage] = useState<'canvas' | 'storyboard'>('canvas');
+  const directionDetailsRef = useRef<HTMLDetailsElement>(null);
+  useEffect(() => {
+    onComposerAvailableChange?.(simpleCommercial && stage === 'canvas' && !busy && !loading);
+    return () => onComposerAvailableChange?.(false);
+  }, [simpleCommercial, stage, busy, loading, onComposerAvailableChange]);
   const [standalonePrompt, setStandalonePrompt] = useState('');
   const [commercialDirection, setCommercialDirection] = useState<CommercialDirection>('cinema');
   const [autoDecide, setAutoDecide] = useState(true);
@@ -399,11 +406,14 @@ export function AdVideoStudio({
     lastExternalPromptId.current = externalPrompt.id;
     if (simpleCommercial) {
       if (!externalPrompt.text.trim()) return;
+      if (stage !== 'canvas' || busy) { onAssistantReply?.('O roteiro está em revisão. Use Editar para alterar o conteúdo antes de gerar.'); return; }
       setStandalonePrompt(externalPrompt.text);
+      if (directionDetailsRef.current) directionDetailsRef.current.open = true;
+      onAssistantReply?.('Direção adicionada. Confira a foto e clique em Criar roteiro publicitário quando estiver pronto.');
       return;
     }
     void triggerBriefingGeneration({ overridePrompt: externalPrompt.text, variationMode: 'new' });
-  }, [externalPrompt, triggerBriefingGeneration, simpleCommercial]);
+  }, [externalPrompt, triggerBriefingGeneration, simpleCommercial, stage, busy, onAssistantReply]);
 
   const handleSaveEdits = async () => {
     if (!activeProject || !editBriefing) return;
@@ -765,7 +775,7 @@ export function AdVideoStudio({
               </div>
               <p className="commercial-direction-note">O estilo é uma referência; seu produto será preservado.</p>
             </div></div>
-            <details className="commercial-custom-direction">
+            <details ref={directionDetailsRef} className="commercial-custom-direction">
               <summary>Personalizar direção <span>opcional</span></summary>
               <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={700} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
             </details>

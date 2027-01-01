@@ -15,6 +15,18 @@ const context={projectId:'brand-a',productPreviewUrl:'https://example.test/curre
 beforeEach(()=>{vi.resetAllMocks();mocks.workspace.mockResolvedValue({presets:[],projects:[other,b,a],products:[],brands:[],signedMediaUrls:{[a.productImagePath!]: 'https://example.test/old-a.png'}});});
 afterEach(cleanup);
 describe('Commercial continuation',()=>{
+  it('copies a contextual chat direction into the draft without submitting the briefing or video',async()=>{
+    const reply=vi.fn(),available=vi.fn();
+    const {rerender}=render(<AdVideoStudio quickCommercial onAssistantReply={reply} onComposerAvailableChange={available}/>);
+    await screen.findByRole('button',{name:'Criar roteiro publicitário'});
+    await waitFor(()=>expect(available).toHaveBeenLastCalledWith(true));
+    rerender(<AdVideoStudio quickCommercial onAssistantReply={reply} onComposerAvailableChange={available} externalPrompt={{id:1,text:'Luz dourada, fundo azul'}}/>);
+    await waitFor(()=>expect(screen.getByLabelText('Direção opcional do comercial')).toHaveValue('Luz dourada, fundo azul'));
+    expect(screen.getByLabelText('Direção opcional do comercial').closest('details')?.open).toBe(true);
+    expect(reply).toHaveBeenCalledWith(expect.stringContaining('Direção adicionada'));
+    expect(mocks.generate).not.toHaveBeenCalled();
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
   it('applies the selected visual direction to the real briefing, without starting rendering',async()=>{
     mocks.generate.mockResolvedValue({ok:true,project:a});
     render(<AdVideoStudio brandContext={context}/>);

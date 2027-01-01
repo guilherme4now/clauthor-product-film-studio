@@ -2,10 +2,23 @@ import { brandReuseHref } from '@/lib/brand-launch/entry-intent';
 import { readFileSync, statSync } from 'node:fs';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { chatCreationSurface, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
+import { chatCreationSurface, ChatRecentBrands, BrandLookupDialog, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu } from '@/components/space/chat-creation-controls';
 afterEach(cleanup);
 
 describe('Chat creation shortcuts', () => {
+  it('offers two existing projects without creating anything, and opens the complete list explicitly', () => {
+    const brands = ['Lume','Brasa','Verde'].map((name,i)=>({name,projectId:String(i),runId:'run-'+i}));
+    const onResume=vi.fn(),onBrowse=vi.fn();
+    const {rerender}=render(<ChatRecentBrands brands={brands} onResume={onResume} onBrowse={onBrowse}/>);
+    expect(screen.queryByText('Verde')).not.toBeInTheDocument();
+    expect(onResume).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button',{name:'Retomar projeto Lume'}));
+    expect(onResume).toHaveBeenCalledExactlyOnceWith(brands[0]);
+    fireEvent.click(screen.getByRole('button',{name:'Ver todos'}));
+    expect(onBrowse).toHaveBeenCalledOnce();
+    rerender(<ChatRecentBrands brands={[]} onResume={onResume} onBrowse={onBrowse}/>);
+    expect(screen.queryByRole('region',{name:'Seus projetos salvos'})).not.toBeInTheDocument();
+  });
   it('adds a sixth card and compact shortcut using the real commercial poster without replacing existing cards', () => {
     const onSelect = vi.fn();
     const props = {brand: true, influencer: true, commercial: true, albums: false, onSelect};

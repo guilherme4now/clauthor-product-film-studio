@@ -530,3 +530,23 @@
   .site-editor-save-strip { font-size:11px; padding-block:5px; }
   .site-chat-editor .site-chat-controls > div:first-child { display:flex; flex-wrap:nowrap; }
 }
+
+/* Saved projects are a secondary continuation row; original creation cards remain untouched. */
+.ms-home-workspace.is-chat-v2 .ms-v2-recent-brands { order:0 !important; flex:none; width:100%; max-width:960px; margin-inline:auto; min-width:0; }
+.ms-v2-recent-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; }
+.ms-v2-recent-heading h3 { font-size:14px; font-weight:650; color:var(--text); margin:0; }
+.ms-v2-recent-heading button { min-height:44px; display:flex; gap:5px; align-items:center; color:var(--text-2); font-size:12px; }
+.ms-v2-recent-list { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:8px; }
+.ms-v2-recent-brand { min-height:52px; display:flex; align-items:center; text-align:left; gap:10px; min-width:0; border:1px solid var(--border); border-radius:10px; padding:6px 10px; background:var(--surface); color:var(--text); }
+.ms-v2-recent-brand:hover:not(:disabled) { border-color:var(--creation-accent,#ef4657); }
+.ms-v2-recent-brand:disabled,.ms-v2-recent-heading button:disabled { opacity:.5; cursor:not-allowed; }
+.ms-v2-recent-brands button:focus-visible { outline:2px solid #ef4657; outline-offset:2px; }
+.ms-v2-recent-icon { display:grid; flex:0 0 32px; width:32px; height:32px; place-items:center; border-radius:8px; background:var(--surface-2); color:var(--creation-accent,#ef4657); }
+.ms-v2-recent-name { flex:1; min-width:0; display:grid; gap:2px; }
+.ms-v2-recent-name strong { font-size:13px; line-height:1.25; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+.ms-v2-recent-name small { font-size:11px; color:var(--text-2); }
+.ms-v2-recent-brand > svg { flex-shrink:0; color:var(--text-2); }
+@media(max-width:480px) {
+ .ms-v2-recent-list { grid-template-columns:minmax(0,1fr); gap:6px; }
+ .ms-v2-recent-brand { min-height:48px; }
+}

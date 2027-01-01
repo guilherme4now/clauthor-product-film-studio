@@ -23,7 +23,7 @@ const pageLabel=(page:string)=>page==='index.html'?'Início':({pricing:'Preços'
 const tabs=[['brand','Identidade'],['text','Textos'],['image','Imagens'],['blocks','Blocos'],['pages','Páginas e SEO'],['contact','Contato'],['publish','Publicar']] as const;
 type Tab=typeof tabs[number][0];
 
-export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='account', initialCloudDraft, adaptationTarget, personalizationBrief, customProjectId, startAi=false, startPublish = false, autoSave = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; ownerId?:string;cloudScope?:string;initialCloudDraft?:SiteDraft; adaptationTarget?: string; personalizationBrief?:string; customProjectId?:string; startAi?:boolean; startPublish?: boolean; autoSave?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
+export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='account', initialCloudDraft, adaptationTarget, personalizationBrief, customProjectId, startAi=false, startPublish = false, autoSave = false, externalComposer = false, editRequest, onEditReply }: { template: ImportedSiteTemplate; brand?: SiteEditorBrand; ownerId?:string;cloudScope?:string;initialCloudDraft?:SiteDraft; adaptationTarget?: string; personalizationBrief?:string; customProjectId?:string; startAi?:boolean; startPublish?: boolean; autoSave?: boolean; externalComposer?: boolean; editRequest?: SiteChatEditRequest; onEditReply?: (id: number, message: string) => void }) {
   const brief=personalizationBrief||adaptationTarget;
   const allowAi=true; // Every model can propose text edits, even without a chat briefing.
   const shouldSave=true; // All entry points autosave edits; untouched previews never write.
@@ -420,14 +420,14 @@ export function ImportedSiteEditor({ template, brand, ownerId, cloudScope='accou
     {(notice||error||(allowAi&&chatNotice))&&<div role={error?'alert':'status'} className={'site-chat-feedback px-3 py-2 text-xs '+(error?'bg-red-500/10 text-red-200':allowAi&&chatNotice?'text-zinc-300':'bg-emerald-500/10 text-emerald-200')}>{error||(allowAi&&chatNotice?chatNotice:notice)}{!error&&allowAi&&chatNotice&&notice==='Rascunho salvo neste navegador.'&&<span className="ml-1 text-emerald-300">· Salvo neste navegador</span>}</div>}
     <div className={`grid min-h-0 flex-1 grid-rows-1 overflow-hidden ${focusPreview?'md:grid-cols-1':'md:grid-cols-[minmax(245px,27%)_minmax(0,1fr)] xl:grid-cols-[minmax(270px,23%)_minmax(0,1fr)]'} site-chat-editor-grid`} data-mobile-pane={mobilePane} data-focus-preview={focusPreview} data-preview-device={mobile?'mobile':'desktop'}>
       <div ref={panel} className={`site-chat-controls order-2 min-h-0 overflow-y-auto border-t border-white/10 p-3 md:order-1 md:border-r md:border-t-0 ${mobilePane==='preview'?'max-md:hidden':''} ${focusPreview?'md:hidden':''}`}>
-        <form aria-label="Assistente do site" className="mb-3 space-y-2 rounded-xl border border-white/15 bg-[#19191c] p-3" onSubmit={e=>{e.preventDefault();submitEditorCommand();}}>
+        {!externalComposer && <form aria-label="Assistente do site" className="mb-3 space-y-2 rounded-xl border border-white/15 bg-[#19191c] p-3" onSubmit={e=>{e.preventDefault();submitEditorCommand();}}>
           <label htmlFor="site-editor-command" className="block text-sm font-semibold">Assistente do site</label>
           <textarea id="site-editor-command" rows={2} maxLength={1200} value={editorCommand} onChange={e=>setEditorCommand(e.target.value)} className={field} placeholder="Ex.: mude a cor para azul"/>
           <div className="flex flex-wrap gap-1">
             {[['Trocar logo','coloque meu logo'],['Trocar foto','troque a imagem'],['Português','traduza para português']].map(([label,command])=><button key={label} type="button" className="rounded-md border border-white/15 px-2 py-1.5 text-xs text-zinc-300 hover:bg-white/10" onClick={()=>setEditorCommand(command)}>{label}</button>)}
           </div>
           <button type="submit" disabled={!editorCommand.trim()||aiBusy} className="min-h-10 w-full rounded-lg bg-white px-3 text-xs font-semibold text-black disabled:opacity-40">Aplicar pedido</button>
-        </form>
+        </form>}
         <div role="group" aria-label="Ferramentas de edição" className="mb-3 grid grid-cols-2 gap-1.5 border-b border-white/10 bg-[#101012] pb-3">
           {(freeLayout?tabs.filter(([id])=>id!=='text'&&id!=='image'):tabs).map(([id,label])=><button type="button" key={id} onClick={()=>{setTab(id);setNavigating(false);setFocusPreview(false);if(id==='publish')setPublishOpened(true);setSelected('');setQuery('');}} aria-pressed={tab===id} className={'rounded-md px-2.5 py-2 text-xs '+(tab===id?'bg-white text-black':'bg-white/5 text-zinc-300 hover:bg-white/10')}>{label}</button>)}
         </div>

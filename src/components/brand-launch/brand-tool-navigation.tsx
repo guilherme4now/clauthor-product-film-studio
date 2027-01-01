@@ -1,3 +1,5 @@
+import { useEffect, useRef, useState } from 'react';
+import { Popover, PopoverContent, PopoverTrigger } from '@/components/ui/popover';
 import { ChevronDown, Film, Globe, Layers, LayoutGrid, Package, PenTool, Aperture, Video } from 'lucide-react';
 
 export type BrandStudioCategory = 'marca' | 'identidade' | 'materiais' | 'artes' | 'influencer' | 'mockups' | 'website' | 'commercial';
@@ -39,32 +41,46 @@ export function BrandToolNavigation({ active, influencerEnabled, officialLogo, i
     website: siteStatus === 'published' ? 'Publicado' : siteStatus === 'draft' ? 'Rascunho salvo' : undefined,
   };
   const activeSecondary = SECONDARY.find(([id]) => id === active);
-  return <nav aria-label="Soluções da marca" className="min-w-0 space-y-1.5">
-    <div role="group" aria-label="Ferramentas da marca" className={`grid min-w-0 grid-cols-2 gap-1.5 ${influencerEnabled ? 'min-[420px]:grid-cols-3 lg:grid-cols-6' : 'sm:grid-cols-5'}`}>
+  const rail = useRef<HTMLDivElement>(null);
+  const [advancedOpen, setAdvancedOpen] = useState(false);
+  useEffect(() => {
+    const container = rail.current;
+    const selected = container?.querySelector<HTMLButtonElement>('[aria-pressed="true"]');
+    if (!container || !selected) return;
+    // Reveal the selected tool horizontally without moving the page vertically.
+    if (selected.offsetLeft < container.scrollLeft) container.scrollLeft = selected.offsetLeft;
+    else if (selected.offsetLeft + selected.offsetWidth > container.scrollLeft + container.clientWidth)
+      container.scrollLeft = selected.offsetLeft + selected.offsetWidth - container.clientWidth;
+  }, [active]);
+  return <nav aria-label="Soluções da marca" className="min-w-0">
+    <div className="flex min-w-0 items-center gap-1.5">
+    <div role="group" aria-label="Ferramentas da marca" ref={rail} className="relative flex min-w-0 flex-1 snap-x items-stretch gap-1 overflow-x-auto py-1 [scrollbar-width:thin]">
       {PRIMARY.filter(([id]) => id !== 'influencer' || influencerEnabled).map(([id, label, Icon]) => (
         <button key={id} type="button" aria-pressed={active === id} aria-label={status[id] ? `${label}, ${status[id]}` : label}
           onClick={() => onSelect(id)}
-          className={`flex min-h-12 min-w-0 flex-col items-center justify-center gap-0.5 rounded-lg border px-1.5 py-2 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white ${active === id ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40 hover:bg-white/[0.08]'}`}>
-          <span className="flex flex-wrap items-center justify-center gap-1.5"><Icon size={16} strokeWidth={1.8} className={active === id ? 'shrink-0 text-red-300' : 'shrink-0 text-white/65'} aria-hidden="true" /><span>{label}</span></span>
+          className={`flex min-h-11 min-w-max flex-1 snap-start flex-col items-center justify-center gap-0.5 rounded-lg border px-3 py-1.5 text-center text-xs font-semibold leading-tight transition-colors focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-white ${active === id ? 'border-red-400/70 bg-red-950/80 text-white' : 'border-white/15 bg-white/[0.035] text-white/90 hover:border-white/40 hover:bg-white/[0.08]'}`}>
+          <span className="flex items-center justify-center gap-1.5 whitespace-nowrap"><Icon size={16} strokeWidth={1.8} className={active === id ? 'shrink-0 text-red-300' : 'shrink-0 text-white/65'} aria-hidden="true" /><span>{label}</span></span>
           {status[id] && <span className="max-w-full text-[10px] font-normal text-white/70">{status[id]}</span>}
         </button>
       ))}
     </div>
 
-    {active === 'artes' && campaignActivity === 'batch' && <p role="status" className="rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2 text-xs leading-relaxed text-amber-100">O lote está em andamento. Ao trocar de ferramenta, ele será pausado após a arte atual. Volte às postagens para conferir e retomar.</p>}
-    <details className="group rounded-lg">
-      <summary className="flex min-h-11 cursor-pointer list-none items-center justify-between gap-2 rounded-lg px-2 text-xs font-medium text-white/75 hover:bg-white/5 focus-visible:outline focus-visible:outline-2 focus-visible:outline-white [&::-webkit-details-marker]:hidden">
-        <span>{activeSecondary ? activeSecondary[1] : 'Mais soluções e configurações'}</span>
-        <ChevronDown size={14} className="shrink-0 transition-transform group-open:rotate-180" aria-hidden="true" />
-      </summary>
-      <div className="grid grid-cols-2 gap-1.5 pb-2 sm:grid-cols-3">
-        {onOverview && <button type="button" onClick={onOverview} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Estúdio completo</button>}
-        {onVisualEditor && <button type="button" onClick={onVisualEditor} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Editor visual</button>}
-        {SECONDARY.map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={active === id} onClick={() => onSelect(id)} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium ${active === id ? 'border-red-400/70 bg-red-950 text-white' : 'border-white/15 text-white/90 hover:bg-white/10'}`}><Icon size={14} aria-hidden="true" />{label}</button>)}
+    <Popover open={advancedOpen} onOpenChange={setAdvancedOpen}>
+      <PopoverTrigger asChild>
+        <button type="button" aria-label={activeSecondary ? activeSecondary[1] : 'Mais soluções e configurações'} className={`flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-white/15 px-2 text-xs font-medium hover:bg-white/10 ${activeSecondary ? 'bg-red-950 text-white' : 'text-white/80'}`}>
+          <span>Mais</span><ChevronDown size={14} aria-hidden="true"/>
+        </button>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} collisionPadding={10} className="z-[60] grid w-[min(340px,calc(100vw-24px))] grid-cols-2 gap-1.5 border-white/15 bg-[#151519] p-2 text-white" aria-label="Mais soluções e configurações">
+        {onOverview && <button type="button" onClick={() => { setAdvancedOpen(false); onOverview(); }} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Estúdio completo</button>}
+        {onVisualEditor && <button type="button" onClick={() => { setAdvancedOpen(false); onVisualEditor(); }} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">Editor visual</button>}
+        {SECONDARY.map(([id, label, Icon]) => <button key={id} type="button" aria-pressed={active === id} onClick={() => { setAdvancedOpen(false); onSelect(id); }} className={`flex min-h-11 items-center justify-center gap-1.5 rounded-lg border px-2 text-xs font-medium ${active === id ? 'border-red-400/70 bg-red-950 text-white' : 'border-white/15 text-white/90 hover:bg-white/10'}`}><Icon size={14} aria-hidden="true" />{label}</button>)}
         {([['dna','DNA da marca'],['references','Referências'],['identity','Editor de logo'],['social15','Revisar 15 artes'],['history','Histórico e custos'],['connectors','Conectores']] as const).map(([id,label]) =>
-          <button key={id} type="button" onClick={() => onAdvanced(id)} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">{label}</button>
+          <button key={id} type="button" onClick={() => { setAdvancedOpen(false); onAdvanced(id); }} className="min-h-11 rounded-lg border border-white/15 px-2 text-xs text-white/90 hover:bg-white/10">{label}</button>
         )}
-      </div>
-    </details>
+      </PopoverContent>
+    </Popover>
+    </div>
+    {active === 'artes' && campaignActivity === 'batch' && <p role="status" className="rounded-lg border border-amber-300/25 bg-amber-300/5 px-3 py-2 text-xs leading-relaxed text-amber-100">O lote está em andamento. Ao trocar de ferramenta, ele será pausado após a arte atual. Volte às postagens para conferir e retomar.</p>}
   </nav>;
 }
