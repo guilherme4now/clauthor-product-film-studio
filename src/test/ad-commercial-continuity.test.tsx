@@ -45,6 +45,21 @@ describe('Commercial continuation',()=>{
     expect(screen.getByRole('link',{name:'Baixar MP4'})).toBeVisible();
     expect(mocks.approve).not.toHaveBeenCalled();
   });
+  it('explains the missing photo and positions authorization after the reviewed narration',async()=>{
+    render(<AdVideoStudio quickCommercial/>);
+    const create=await screen.findByRole('button',{name:'Criar roteiro publicitário'});
+    expect(create).toBeDisabled();
+    expect(screen.getByText('Adicione uma foto para continuar.')).toBeVisible();
+    cleanup();
+    render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Retomar'}));
+    const voice=screen.getByRole('region',{name:'Locução prevista'});
+    const approval=screen.getByRole('region',{name:'Autorizar geração do vídeo'});
+    expect(voice.compareDocumentPosition(approval) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    expect(approval).toHaveTextContent('3 créditos');
+    expect(screen.getByRole('button',{name:'Com voz'})).toHaveAttribute('aria-pressed','true');
+    expect(mocks.approve).not.toHaveBeenCalled();
+  });
   it('does not expose the discarded three-second audio or raw gateway error on a failed commercial',async()=>{
     const failed={...a,videoJob:{status:'failed' as const,voiceoverAudioDataUrl:'data:audio/wav;base64,QA',errorMessage:'Unable to submit request because This model does not support system instructions. https://docs.example.test'}};
     mocks.workspace.mockResolvedValue({presets:[],projects:[failed],products:[],brands:[],signedMediaUrls:{}});

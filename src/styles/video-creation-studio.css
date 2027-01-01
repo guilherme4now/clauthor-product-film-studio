@@ -164,3 +164,17 @@
   .commercial-result .vc-theater-bar { padding:10px; flex-wrap:wrap; }
   .commercial-result .vc-theater-bar .vc-primary-cta { flex:1; justify-content:center; }
 }
+
+/* Review comes before authorization; keep the one next action readable on small screens. */
+.commercial-review-action { margin-top: 8px; }
+.commercial-result .vc-story-cta-row .vc-pill-btn { min-height:44px; }
+.commercial-result .vc-meta-row { flex-wrap:wrap; }
+.commercial-result .vc-story-title > div { min-width:0; overflow-wrap:anywhere; }
+@media(max-width:640px) {
+  .commercial-action { gap:8px; padding:10px 0 4px; }
+  .commercial-action > div { width:100%; min-width:0; }
+  .commercial-action .vc-primary-cta { width:100%; min-height:48px; margin:0; }
+  .commercial-result .vc-story-cta-row > button { flex:1; justify-content:center; }
+}
+
+.commercial-regenerate { min-height:44px; }

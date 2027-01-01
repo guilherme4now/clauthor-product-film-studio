@@ -60,6 +60,26 @@ describe('UX de recuperação de campanhas', () => {
     expect(screen.getByRole('button',{name:'Gerar arte 1 (1 crédito)'})).toBeVisible();
     expect(mocks.generate).not.toHaveBeenCalled();
   });
+  it('filters ready, pending and unavailable images without starting generation or hiding cost', async () => {
+    const existing=fixture();
+    existing.items[0]={...existing.items[0]!,imageUrl:'https://example.test/first.png',generatedAssetId:'first-asset'};
+    existing.items[1]={...existing.items[1]!,imageUrl:null,generatedAssetId:'saved-asset'};
+    mocks.load.mockResolvedValue(existing);
+    render(<SocialCampaign15Studio projectId="filters" dna={dna}/>);
+    const ready=await screen.findByRole('button',{name:'Prontas (1)'});
+    fireEvent.click(ready);
+    expect(ready).toHaveAttribute('aria-pressed','true');
+    expect(screen.getAllByTestId(/^social-art-card-/)).toHaveLength(1);
+    expect(screen.getByRole('button',{name:/Gerar 13 artes restantes/})).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Pendentes (13)'}));
+    expect(screen.getAllByTestId(/^social-art-card-/)).toHaveLength(13);
+    fireEvent.click(screen.getByRole('button',{name:'Indisponíveis (1)'}));
+    expect(screen.getByText('Imagem salva indisponível')).toBeVisible();
+    fireEvent.click(screen.getByRole('button',{name:'Todas (15)'}));
+    expect(screen.getAllByTestId(/^social-art-card-/)).toHaveLength(15);
+    expect(screen.queryByRole('button',{name:'Baixar 15 artes (ZIP)'})).not.toBeInTheDocument();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
   it('authorizes individual artwork downloads by project and asset before accessing the image', async () => {
     const existing=fixture();
     existing.items[0]={...existing.items[0]!,imageUrl:'https://example.test/first.png',generatedAssetId:'first-asset'};

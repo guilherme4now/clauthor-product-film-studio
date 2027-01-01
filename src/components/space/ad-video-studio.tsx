@@ -770,7 +770,7 @@ export function AdVideoStudio({
               <textarea aria-label="Direção opcional do comercial" className="vc-standalone-input w-full" rows={2} maxLength={700} value={standalonePrompt} onChange={e => setStandalonePrompt(e.target.value)} placeholder="Ex.: Ambiente sofisticado, luz dourada..." />
             </details>
             <div className="commercial-action">
-              <div><strong>Vídeo · {INFLUENCER_VIDEO_CREDITS_COST} créditos</strong><p>Revise o roteiro antes de autorizar a geração.</p></div>
+              <div><strong>Vídeo · {INFLUENCER_VIDEO_CREDITS_COST} créditos</strong><p>{photoPreparing ? 'Preparando a foto…' : photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl) ? 'Adicione uma foto para continuar.' : 'Revise o roteiro antes de autorizar a geração.'}</p></div>
               <button type="button" className="vc-primary-cta" disabled={busy || photoPreparing || photoBroken || !(brandContext ? brandContext.productPreviewUrl : productImages[0]?.previewUrl)} onClick={() => void triggerBriefingGeneration({ variationMode: 'new' })}><Aperture size={16}/><span>Criar roteiro publicitário</span></button>
             </div>
           </section> : <>
@@ -1173,7 +1173,7 @@ export function AdVideoStudio({
             </div>
 
             <div className="vc-story-cta-row">
-              {!isRendering && !completedButUnavailable && (
+              {!simpleCommercial && !isRendering && !completedButUnavailable && (
                 <button
                   type="button"
                   className="vc-primary-cta"
@@ -1188,6 +1188,7 @@ export function AdVideoStudio({
                 type="button"
                 className={`vc-pill-btn ${generateVoiceover ? 'is-active' : ''}`}
                 onClick={() => setGenerateVoiceover((v) => !v)}
+                aria-pressed={generateVoiceover}
                 title="Ativar ou desativar narração em áudio"
               >
                 {generateVoiceover ? <Mic size={12} /> : <MicOff size={12} />}
@@ -1196,6 +1197,7 @@ export function AdVideoStudio({
               <button
                 type="button"
                 className={`vc-pill-btn ${isEditing ? 'is-active' : ''}`}
+                aria-expanded={isEditing}
                 onClick={() => { if (isEditing) setEditBriefing(activeProject.briefing); setIsEditing(v => !v); }}
               >
                 <Edit3 size={12} />
@@ -1346,6 +1348,20 @@ export function AdVideoStudio({
               </div>
             </>
           )}
+              {simpleCommercial && !isRendering && !completedButUnavailable && (
+              <section className="commercial-action commercial-review-action" aria-label="Autorizar geração do vídeo">
+                <div><strong>{hasCompletedVideo ? 'Nova versão' : 'Pronto para gerar?'}</strong><p>{editBriefing.quality.status === 'bloqueado' ? 'Revise os detalhes do roteiro antes de continuar.' : '8 segundos · ' + INFLUENCER_VIDEO_CREDITS_COST + ' créditos por vídeo'}</p></div>
+                <button
+                  type="button"
+                  className={hasCompletedVideo ? "vc-pill-btn commercial-regenerate" : "vc-primary-cta"}
+                  disabled={busy || editBriefing.quality.status === 'bloqueado'}
+                  onClick={() => void handleApproveAndRender()}
+                >
+                  <Play size={13} fill="currentColor" />
+                  <span>{hasCompletedVideo ? 'Renderizar novamente' : activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
+                </button>
+              </section>
+              )}
         </div>
       )}
     </div>

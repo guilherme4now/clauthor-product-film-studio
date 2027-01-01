@@ -169,6 +169,7 @@ function SocialCampaign15StudioSession({
   const [appliedChatRequest, setAppliedChatRequest] = useState<number | null>(null);
   const [consentForLibrary, setConsentForLibrary] = useState(false);
   const [viewMode, setViewMode] = useState<'matrix' | 'calendar'>('matrix');
+  const [galleryFilter, setGalleryFilter] = useState<'all' | 'ready' | 'pending' | 'unavailable'>('all');
 
   const [variationCounts, setVariationCounts] = useState<Record<string, number>>({});
   const [versionHistory, setVersionHistory] = useState<Record<string, ArtVersionRecord[]>>({});
@@ -737,6 +738,7 @@ function SocialCampaign15StudioSession({
   const readyCount = visibleItems.filter(item => item.imageUrl && item.generatedAssetId).length;
   const unavailableCount = visibleItems.filter(item => item.generatedAssetId && !item.imageUrl).length;
   const canDownloadCampaign = visibleItems.length === 15 && readyCount === 15;
+  const galleryItems = visibleItems.filter(item => galleryFilter === 'all' || (galleryFilter === 'ready' ? Boolean(item.imageUrl && item.generatedAssetId) : galleryFilter === 'unavailable' ? Boolean(item.generatedAssetId && !item.imageUrl) : !item.generatedAssetId && !item.imageUrl));
   const downloadCampaign = async () => {
     if (!canDownloadCampaign || downloadInFlight.current) return;
     downloadInFlight.current = true;
@@ -794,9 +796,9 @@ function SocialCampaign15StudioSession({
   );
   return (
     <div className="space-y-4">
-      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/65" role="status">
+      <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-white/75" role="status">
         <span>{draftStatus === 'saving' ? 'Salvando campanha…' : draftStatus === 'saved' ? 'Campanha salva no projeto' : draftStatus === 'error' ? 'Não foi possível salvar. Tente novamente antes de sair.' : 'Campanha em edição'}</span>
-        <button type="button" className={btnGhost} disabled={draftStatus === 'saving' || batchRunning || Boolean(busyId)} onClick={() => void persistDraft(latestDraft.current.draft)}>Salvar campanha</button>
+        <button type="button" className={btnGhost + ' min-h-11'} disabled={draftStatus === 'saving' || batchRunning || Boolean(busyId)} onClick={() => void persistDraft(latestDraft.current.draft)}>Salvar campanha</button>
       </div>
       {draftDnaVersion !== dna.version && <p className="rounded-lg bg-amber-500/10 p-3 text-xs text-amber-200">O DNA da marca foi atualizado. As artes existentes foram preservadas. Atualize o planejamento antes de gerar outras artes.
         <button type="button" className={btnGhost + ' ml-2'} disabled={Boolean(busyId) || batchRunning} onClick={() => rebuildMatrix()}>Atualizar planejamento</button>
@@ -816,82 +818,13 @@ function SocialCampaign15StudioSession({
               15 postagens para {dna.brandName || dna.name}
             </h2>
             <p className="mt-1 text-sm font-medium text-white/75">{segmentProfile.label}</p>
-            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/60">Gere as imagens da campanha com o nome e o segmento da sua marca. Personalize se quiser.</p>
-          </div>
-          <div className="flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              className={viewMode === 'matrix' ? btnPrimary : btnGhost}
-              onClick={() => setViewMode('matrix')}
-            >
-              Galeria ({readyCount}/15)
-            </button>
-            <button
-              type="button"
-              className={viewMode === 'calendar' ? btnPrimary : btnGhost}
-              onClick={() => setViewMode('calendar')}
-            >
-              <Calendar size={12} /> Calendário Editorial
-            </button>
-            <button type="button" className={btnGhost} disabled={!canDownloadCampaign || downloadingCampaign || Boolean(downloadingArt) || batchRunning || Boolean(busyId)}
-              onClick={() => void downloadCampaign()}>
-              {downloadingCampaign ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
-              {downloadingCampaign ? 'Preparando ZIP…' : 'Baixar 15 artes (ZIP)'}
-            </button>
-            <details className="self-center">
-              <summary className="min-h-11 cursor-pointer rounded-lg border border-white/15 px-3 py-2.5 text-xs font-medium text-white/80">Exportar planejamento</summary>
-              <div className="mt-1 flex flex-wrap gap-1.5">
-            <button
-              type="button"
-              className={btnGhost}
-              onClick={() =>
-                void requestAuthorizedDownload({
-                  projectId,
-                  assetType: 'social_art',
-                  filename: `${slug}-calendario-posts.csv`,
-                  onAuthorized: () =>
-                    triggerDownload(
-                      exportCampaignCalendarCsv(visibleItems),
-                      'text/csv;charset=utf-8',
-                      `${slug}-calendario-posts.csv`,
-                    ),
-                })
-              }
-            >
-              <Download size={12} /> Exportar CSV
-            </button>
-            <button
-              type="button"
-              className={btnGhost}
-              onClick={() =>
-                void requestAuthorizedDownload({
-                  projectId,
-                  assetType: 'social_art',
-                  filename: `${slug}-campanha-posts.json`,
-                  onAuthorized: () =>
-                    triggerDownload(
-                      exportCampaignJson({
-                        brandName: dna.brandName || dna.name,
-                        brandDnaVersion: dna.version,
-                        toneOfVoice,
-                        visualDirectionDoc: effectiveVisualDirection,
-                        items: visibleItems,
-                      }),
-                      'application/json;charset=utf-8',
-                      `${slug}-campanha-posts.json`,
-                    ),
-                })
-              }
-            >
-              <FileJson size={12} /> Exportar JSON
-            </button>
-              </div>
-            </details>
+            <p className="mt-2 max-w-lg text-sm leading-relaxed text-white/70">Crie as 15 imagens da sua marca. Adicione uma foto ou personalize a campanha se quiser.</p>
           </div>
         </div>
 
-          <label className="block space-y-1 text-sm">
-            <span className="text-white/65">O que você quer divulgar?</span>
+        <div className="grid items-start gap-3 lg:grid-cols-2">
+          <label className="block space-y-2 text-sm">
+            <span className="font-medium text-white">O que você quer divulgar?</span>
             <input
               value={campaignTheme}
               disabled={batchRunning || Boolean(busyId)}
@@ -909,21 +842,23 @@ function SocialCampaign15StudioSession({
               aria-label="Foto própria para toda a campanha"
               disabled={batchRunning || Boolean(busyId)}
               onChange={event => { void selectCustomerPhoto(null, event.target.files?.[0]); event.target.value = ''; }}
-              className="block w-full text-xs text-white/70 file:mr-2 file:rounded file:border-0 file:bg-white/10 file:px-2 file:py-1 file:text-white" />
+              className="peer sr-only" />
+            <span className={`flex min-h-12 w-full items-center justify-center gap-2 rounded-lg border border-dashed border-white/25 px-3 text-sm font-medium text-white peer-focus-visible:outline-2 peer-focus-visible:outline-red-400 ${batchRunning || busyId ? 'cursor-not-allowed opacity-50' : 'cursor-pointer hover:bg-white/5'}`}><ImageIcon size={18} className="text-red-300" aria-hidden="true"/>{campaignPhoto ? 'Trocar foto' : 'Enviar foto'}</span>
           </label>
-          {campaignPhoto && <div className="flex items-center gap-3">
+          {campaignPhoto && <div className="flex flex-wrap items-center gap-3">
             <img src={campaignPhoto} alt="Foto da campanha selecionada" className="h-16 w-16 rounded object-cover" />
-            <span>Foto aplicada às próximas artes, salvo quando houver foto individual.</span>
+            <span className="min-w-0 flex-1">Foto aplicada às próximas artes, salvo quando houver foto individual.</span>
             <button type="button" disabled={batchRunning || Boolean(busyId)}
               onClick={() => setCampaignPhoto(undefined)} className="underline">Remover foto da campanha</button>
           </div>}
-          <p className="text-white/50">Uma foto para as 15 artes. JPG, PNG ou WebP até 5 MB. Use fotos autorizadas; a seleção fica nesta sessão.</p>
+          <p className="text-white/65">JPG, PNG ou WebP até 5 MB. Use fotos autorizadas; a seleção fica nesta sessão.</p>
+        </div>
         </div>
 
-        <div className="space-y-3 rounded-xl border border-white/10 bg-black/20 p-4" aria-live="polite">
-          <div className="flex items-center justify-between gap-2 text-sm">
-            <strong>{readyCount} de 15 artes prontas</strong>
-            <span className="text-xs text-white/65">{batchRunning ? (busyId ? 'Gerando a próxima arte…' : 'Salvando e preparando…') : canDownloadCampaign ? 'Campanha concluída' : 'Todas as imagens serão exibidas aqui'}</span>
+        <section aria-label="Geração e entrega da campanha" className="space-y-3 rounded-xl border border-white/15 bg-black/30 p-3 sm:p-4">
+          <div className="flex flex-wrap items-center justify-between gap-2 text-sm" role="status">
+            <strong className="text-base text-white">{readyCount} de 15 artes prontas</strong>
+            <span className="text-xs text-white/65">{batchRunning ? (busyId ? 'Gerando a próxima arte…' : 'Salvando e preparando…') : canDownloadCampaign ? 'Campanha concluída' : missingItems.length ? 'Próximo passo: gerar imagens' : 'Recupere as imagens salvas'}</span>
           </div>
           <progress aria-label="Progresso de geração das 15 artes" value={readyCount} max={15} className="h-2 w-full overflow-hidden rounded-full accent-[#E5484D]" />
           {unavailableCount > 0 && <p className="text-xs text-amber-200">{unavailableCount} imagens salvas estão indisponíveis para visualização. Reabra a campanha para recuperá-las; não serão cobradas novamente pelo lote.</p>}
@@ -938,8 +873,13 @@ function SocialCampaign15StudioSession({
           }}>{stopRequested ? 'Interrompendo após a arte atual…' : 'Parar após a arte atual'}</button>}
           {!entitlement && !creditsLoading && <div className="flex flex-wrap items-center gap-2 text-xs text-amber-200">Não foi possível consultar seu saldo. <button type="button" className={btnGhost} onClick={() => void refreshCredits()}>Consultar saldo novamente</button></div>}
           {entitlement && missingItems.length > entitlement.availableCredits && <p className="text-xs text-amber-300">São necessários {missingItems.length} créditos para concluir. Você tem {entitlement.availableCredits}. Adicione créditos ou gere uma arte individualmente.</p>}
-          {!batchRunning && missingItems.length > 0 && <p className="text-xs text-white/55">1 crédito por imagem. Ao clicar, você confirma a geração das artes pendentes. As já prontas são preservadas.</p>}
-        </div>
+          {!batchRunning && missingItems.length > 0 && <p className="text-xs text-white/70">1 crédito por imagem. Ao clicar, você confirma a geração das artes pendentes. As já prontas são preservadas.</p>}
+          {canDownloadCampaign && <button type="button" className={btnPrimary + ' min-h-12 w-full text-sm'} disabled={downloadingCampaign || Boolean(downloadingArt) || batchRunning || Boolean(busyId)}
+              onClick={() => void downloadCampaign()}>
+              {downloadingCampaign ? <Loader2 size={12} className="animate-spin" /> : <Download size={12} />}
+              {downloadingCampaign ? 'Preparando ZIP…' : 'Baixar 15 artes (ZIP)'}
+            </button>}
+        </section>
         {canDownloadCampaign && onContinueTo && <section className="space-y-3 rounded-xl border border-white/15 p-4">
           <h3 className="text-sm font-semibold">Continue criando com a mesma marca</h3>
           <div className="flex flex-wrap gap-2">
@@ -1111,12 +1051,7 @@ function SocialCampaign15StudioSession({
           </> : 'Pesquisa web indisponível neste planejamento. Usamos o briefing, conhecimento editorial e referências internas; nenhuma consulta externa foi simulada.'}
         </div>}
         </details>
-        <div className="flex flex-wrap items-center gap-4 text-[11px] text-white/65">
-          <span>
-            Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong>
-          </span>
 
-        </div>
       </div>
 
       {error && (
@@ -1129,6 +1064,81 @@ function SocialCampaign15StudioSession({
           {notice}
         </p>
       )}
+
+      <section aria-label="Visualização da campanha" className="space-y-3 rounded-xl border border-white/10 bg-white/[0.025] p-3">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div><h3 className="text-base font-semibold text-white">Sua campanha</h3><p className="mt-1 text-xs text-white/70">Aprovadas: <strong className="text-emerald-300">{totals.approved}/{visibleItems.length}</strong></p></div>
+          <div className="flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              aria-pressed={viewMode === 'matrix'} className={(viewMode === 'matrix' ? btnPrimary : btnGhost) + ' min-h-11'}
+              onClick={() => setViewMode('matrix')}
+            >
+              Galeria ({readyCount}/15)
+            </button>
+            <button
+              type="button"
+              aria-pressed={viewMode === 'calendar'} className={(viewMode === 'calendar' ? btnPrimary : btnGhost) + ' min-h-11'}
+              onClick={() => setViewMode('calendar')}
+            >
+              <Calendar size={12} /> Calendário Editorial
+            </button>
+            <details className="self-center">
+              <summary className="min-h-11 cursor-pointer rounded-lg border border-white/15 px-3 py-2.5 text-xs font-medium text-white/80">Exportar planejamento</summary>
+              <div className="mt-1 flex flex-wrap gap-1.5">
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={() =>
+                void requestAuthorizedDownload({
+                  projectId,
+                  assetType: 'social_art',
+                  filename: `${slug}-calendario-posts.csv`,
+                  onAuthorized: () =>
+                    triggerDownload(
+                      exportCampaignCalendarCsv(visibleItems),
+                      'text/csv;charset=utf-8',
+                      `${slug}-calendario-posts.csv`,
+                    ),
+                })
+              }
+            >
+              <Download size={12} /> Exportar CSV
+            </button>
+            <button
+              type="button"
+              className={btnGhost}
+              onClick={() =>
+                void requestAuthorizedDownload({
+                  projectId,
+                  assetType: 'social_art',
+                  filename: `${slug}-campanha-posts.json`,
+                  onAuthorized: () =>
+                    triggerDownload(
+                      exportCampaignJson({
+                        brandName: dna.brandName || dna.name,
+                        brandDnaVersion: dna.version,
+                        toneOfVoice,
+                        visualDirectionDoc: effectiveVisualDirection,
+                        items: visibleItems,
+                      }),
+                      'application/json;charset=utf-8',
+                      `${slug}-campanha-posts.json`,
+                    ),
+                })
+              }
+            >
+              <FileJson size={12} /> Exportar JSON
+            </button>
+              </div>
+            </details>
+          </div>
+        </div>
+        {viewMode === 'matrix' && <div role="group" aria-label="Filtrar artes" className="flex flex-wrap gap-1.5">
+          {([['all', 'Todas', visibleItems.length], ['ready', 'Prontas', readyCount], ['pending', 'Pendentes', missingItems.length], ['unavailable', 'Indisponíveis', unavailableCount]] as const).filter(([id]) => id !== 'unavailable' || unavailableCount > 0 || galleryFilter === id).map(([id,label,count]) =>
+            <button key={id} type="button" aria-pressed={galleryFilter === id} className={`min-h-11 rounded-lg border px-3 text-xs font-semibold transition-colors focus-visible:outline-2 focus-visible:outline-white ${galleryFilter === id ? 'border-white/50 bg-white/10 text-white' : 'border-white/10 text-white/70 hover:bg-white/5'}`} onClick={() => setGalleryFilter(id)}>{label} ({count})</button>)}
+        </div>}
+      </section>
 
       {viewMode === 'calendar' ? (
         <div className={`${card} overflow-x-auto p-4`}>
@@ -1164,7 +1174,8 @@ function SocialCampaign15StudioSession({
         </div>
       ) : (
         <div className="grid items-start gap-3 sm:grid-cols-2 xl:grid-cols-3">
-          {visibleItems.map((item) => {
+          {galleryItems.length === 0 && <p role="status" className="rounded-xl border border-white/10 p-5 text-sm text-white/75 sm:col-span-2 xl:col-span-3">{galleryFilter === 'ready' ? 'Nenhuma arte pronta ainda. Gere as imagens para vê-las aqui.' : galleryFilter === 'unavailable' ? 'Nenhuma imagem salva indisponível.' : 'Nenhuma arte pendente de geração.'}</p>}
+          {galleryItems.map((item) => {
             const usedVariations = getItemVariationCount(item.id);
             const limitReached = usedVariations >= MAX_IMAGE_VARIATIONS;
             const history = (versionHistory[item.id] ?? []).filter(version => Boolean(version.imageUrl));
@@ -1173,7 +1184,7 @@ function SocialCampaign15StudioSession({
 
             return (
               <fieldset key={item.id} disabled={batchRunning || Boolean(busyId)} data-testid={`social-art-card-${item.id}`} className={`${card} min-w-0 p-3 text-xs sm:p-4`}>
-                {item.imageUrl ? <img src={item.imageUrl} alt={item.title} className="mb-3 aspect-[4/5] w-full rounded-xl border border-white/10 bg-black/30 object-contain" loading="lazy" /> : (
+                {item.imageUrl ? <img src={item.imageUrl} alt={item.title} className="mb-3 aspect-[4/5] w-full rounded-xl border border-white/10 bg-black/30 object-contain" loading="lazy" decoding="async" /> : (
                   <div className="relative mb-3 flex aspect-[4/5] flex-col items-center justify-center gap-2 overflow-hidden rounded-xl border border-white/10 bg-black/20 text-center text-white/65">
                     {!item.generatedAssetId && item.referencePreviewUrl && <img src={item.referencePreviewUrl} alt="Referência de composição, não é arte gerada" loading="lazy" decoding="async" className="absolute inset-0 h-full w-full object-cover opacity-70"/>}
                     <span className="relative flex items-center gap-1.5 rounded-lg bg-black/85 px-3 py-2 text-xs font-medium text-white">{busyId === item.id ? <Loader2 size={15} className="animate-spin" /> : <ImageIcon size={15} strokeWidth={1.5} />}{busyId === item.id ? 'Gerando imagem…' : item.generatedAssetId ? 'Imagem salva indisponível' : item.referencePreviewUrl ? 'Referência · aguardando geração' : 'Aguardando geração'}</span>
