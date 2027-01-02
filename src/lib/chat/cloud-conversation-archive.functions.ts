@@ -3,17 +3,9 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { createServiceClient } from '@/lib/backend/clients.server';
 
-const ownerSchema = z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/);
-const entrySchema = z.object({
-  id: z.string().uuid(),
-  endedAt: z.string().datetime(),
-  messages: z.array(z.object({
-    id: z.string().min(1).max(160),
-    role: z.enum(['user', 'assistant']),
-    text: z.string().min(1).max(60_000),
-  })).min(1).max(40),
-});
-const archiveName = (entry: z.infer<typeof entrySchema>) => `${String(Date.parse(entry.endedAt)).padStart(13, '0')}-${entry.id}.json`;
+import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
+import { archiveEntrySchema as entrySchema, archiveOwnerSchema as ownerSchema } from './brand-history-memory.server';
+import { archiveObjectName as archiveName, parseArchiveObjectName } from './brand-history-memory';
 
 function ownerFolder(userId: string, expectedOwner: string) {
   if (userId !== expectedOwner) throw new Error('A conta mudou. Entre novamente para sincronizar o histórico.');
@@ -27,6 +19,10 @@ export const saveCloudConversationArchive = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => z.object({ owner: ownerSchema, entry: entrySchema }).parse(input))
   .handler(async ({ data, context }) => {
     const folder = ownerFolder(context.userId, data.owner);
+    if (data.entry.brandProjectId) {
+      const project = await getServerBrandRepository().getProject(context.userId, data.entry.brandProjectId);
+      if (!project || project.userId !== context.userId) throw new Error('Marca não disponível nesta conta.');
+    }
     const body = JSON.stringify(data.entry);
     if (Buffer.byteLength(body, 'utf8') > 2_000_000) throw new Error('Conversa muito grande para sincronizar automaticamente.');
     const { error } = await createServiceClient().storage.from('squad-attachments').upload(
@@ -47,7 +43,7 @@ export const listCloudConversationArchive = createServerFn({ method: 'POST' })
     const bucket = createServiceClient().storage.from('squad-attachments');
     const { data: files, error } = await bucket.list(folder, { limit: 50, sortBy: { column: 'name', order: 'desc' } });
     if (error) throw new Error('Não foi possível consultar o histórico na nuvem.');
-    const names = (files ?? []).map(file => file.name).filter(name => /^\d{13}-[a-f0-9-]{36}\.json$/i.test(name));
+    const names = (files ?? []).map(file => file.name).filter(name => parseArchiveObjectName(name) !== null);
     const entries: Array<z.infer<typeof entrySchema>> = [];
     // Limit concurrent downloads; a failed read must not be described as a successful sync.
     for (let i = 0; i < names.length; i += 5) {

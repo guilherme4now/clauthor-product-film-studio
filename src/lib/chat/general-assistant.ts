@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+export const CHAT_HISTORY_LIMIT = 16;
+
 export const generalChatHistoryItemSchema = z.object({
   role: z.enum(['user', 'assistant']),
   text: z.string().min(1).max(6000),
@@ -12,7 +14,7 @@ export const generalChatAttachmentSchema = z.object({
 
 export const generalChatRequestSchema = z.object({
   message: z.string().min(1).max(6000),
-  history: z.array(generalChatHistoryItemSchema).max(16).optional(),
+  history: z.array(generalChatHistoryItemSchema).max(CHAT_HISTORY_LIMIT).optional(),
   brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   expectedOwnerId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
   brandContext: z

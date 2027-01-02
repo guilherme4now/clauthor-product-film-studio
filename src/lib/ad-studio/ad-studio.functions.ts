@@ -3,7 +3,7 @@ import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
 import { acquireAiQuota, releaseAiQuota, settleAiQuota } from '@/lib/ai/usage-guard.server';
 import { clauthorAdCreativeService } from './ad-creative-service.server';
-import { getServerBrandRepository } from '@/lib/brand-launch/supabase-repository.server';
+import { resolveBusinessChatMemory } from '@/lib/chat/business-context.server';
 import { loadBrandProjectMediaData } from '@/lib/branding/brand-project-media.server';
 import { buildBrandCommercialPrompt, BRAND_COMMERCIAL_DURATION } from './brand-commercial-prompt';
 import { detectBrandRasterMime } from '@/lib/branding/admin-branding-upload-rules';
@@ -67,20 +67,10 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
   .handler(async ({ context, data }) => {
     let brandProjectContext: string | undefined;
     if (data.brandProjectId) {
-      const repo = getServerBrandRepository();
-      const project = await repo.getProject(context.userId, data.brandProjectId);
-      if (!project || project.userId !== context.userId) throw new Error('Projeto de marca não encontrado.');
-      const dna = await repo.getBrandDna(context.userId, data.brandProjectId);
-      if (dna) brandProjectContext = JSON.stringify({
-        marca: dna.brandName || dna.name,
-        segmento: dna.segment || dna.category,
-        publico: dna.audience,
-        tom: dna.toneOfVoice,
-        posicionamento: dna.positioning,
-        direcaoVisual: dna.visualDirection,
-        paleta: dna.colorPalette.map(color => color.hex),
-        regras: dna.usageRules,
-      }).slice(0, 3500);
+      // Reuse the same owner-verified DNA as chat and agents. Keep the
+      // product-specific media requirement and do not introduce other products.
+      const memory = await resolveBusinessChatMemory(context.userId, data.prompt, data.brandProjectId, {includeKnowledge:false, includeHistory:false});
+      brandProjectContext = memory.projectContext;
       const media = await loadBrandProjectMediaData(context.userId, data.brandProjectId, ['product']);
       if (!media.product) throw new Error('Cadastre a foto do produto em Minha marca antes de criar seu vídeo.');
       const mimeType = media.product.startsWith('data:image/png') ? 'image/png' : 'image/jpeg';

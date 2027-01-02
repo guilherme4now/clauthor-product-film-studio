@@ -3,6 +3,7 @@ import type { WorkspaceConversationMessage } from '@/lib/workspace-conversation'
 export type ArchivedConversation = {
   id: string;
   endedAt: string;
+  brandProjectId?: string;
   messages: WorkspaceConversationMessage[];
 };
 
@@ -34,7 +35,7 @@ export function readConversationArchive(ownerId: string | null | undefined): Arc
 }
 
 /** A failed write must not silently discard the customer's active conversation. */
-export function archiveConversation(ownerId: string | null | undefined, messages: WorkspaceConversationMessage[]): boolean {
+export function archiveConversation(ownerId: string | null | undefined, messages: WorkspaceConversationMessage[], brandProjectId?: string): boolean {
   if (!messages.length) return true;
   if (!ownerId || typeof window === 'undefined' || !validMessages(messages)) return false;
   try {
@@ -43,6 +44,8 @@ export function archiveConversation(ownerId: string | null | undefined, messages
     const entry: ArchivedConversation = {
       id: match?.id ?? crypto.randomUUID(),
       endedAt: new Date().toISOString(),
+      // Never inherit a previous scope when a transcript is subsequently mixed.
+      ...(brandProjectId ? { brandProjectId } : {}),
       messages: messages.slice(-MAX_MESSAGES),
     };
     localStorage.setItem(archiveKey(ownerId), JSON.stringify([entry, ...archive.filter(item => item.id !== entry.id)].slice(0, MAX_CONVERSATIONS)));

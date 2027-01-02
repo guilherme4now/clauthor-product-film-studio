@@ -1,9 +1,10 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks=vi.hoisted(()=>({
-  getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
+  memory:vi.fn(),getIdentity:vi.fn(),getVersion:vi.fn(),acquire:vi.fn(),rpc:vi.fn(),
   user:vi.fn(),from:vi.fn(),userDownload:vi.fn(),download:vi.fn(),signed:vi.fn(),planner:vi.fn(),insert:vi.fn(),update:vi.fn(),video:vi.fn(),direct:vi.fn(),check:vi.fn(),release:vi.fn(),settle:vi.fn(),
 }));
+vi.mock('@/lib/chat/business-context.server',()=>({resolveBusinessChatMemory:mocks.memory}));
 vi.mock('@/lib/branding/brand-influencer-identity.server',()=>({loadBrandInfluencerIdentity:mocks.getIdentity,loadBrandInfluencerVersion:mocks.getVersion}));
 vi.mock('@/lib/backend/clients.server',()=>({createUserClient:()=>({storage:{from:()=>({download:mocks.userDownload})}}),createServiceClient:()=>({from:mocks.from,rpc:mocks.rpc,storage:{from:()=>({download:mocks.download,createSignedUrl:mocks.signed})}}),env:()=>''}));
 vi.mock('@/lib/backend/handlers/shared/supabase-http.server',()=>({userResponseFor:mocks.user}));
@@ -32,6 +33,7 @@ beforeEach(()=>{
   draft={id,user_id:'owner',product:{brandProjectId:'brand-a',confirmed:true,name:'Café'},influencer:official.profile,product_image_path:'owner/influencer/product-1.jpg',reference_image_path:official.referencePath};
   campaign={id,user_id:'owner',draft_id:id,status:'completed',plan:{revisora:{aprovado:true}},brief:{format:'vertical',brandProjectId:'brand-a',brandIdentityRevision:revision,productImagePath:draft.product_image_path}};
   mocks.user.mockImplementation(async()=>new Response(JSON.stringify({id:'owner'})));
+  mocks.memory.mockResolvedValue({projectContext:'Café | tom acolhedor'});
   mocks.getIdentity.mockResolvedValue(official); mocks.getVersion.mockResolvedValue(official);
   generation={id,user_id:'owner',status:'processing',credits_cost:3,video_url:null,error_message:null,provider_operation:null,created_at:new Date(Date.now()-20*60_000).toISOString()};
   recoveredOperations=[]; savedTicket=null; failPlanSave=false;
@@ -60,6 +62,21 @@ describe('Guards de campanha oficial antes de créditos',()=>{
     expect(response.status).toBe(400);
     expect(mocks.acquire).not.toHaveBeenCalled();
     expect(mocks.planner).not.toHaveBeenCalled();
+  });
+  it('uses verified brand memory before planning a scoped UGC and keeps the product photo and official presenter', async()=>{
+    mocks.download.mockImplementation(async(path:string)=>[draft.product_image_path,official.referencePath].includes(path)?{data:{arrayBuffer:async()=>new Uint8Array([255,216,255]).buffer,type:'image/jpeg'},error:null}:{data:null,error:'missing'});
+    mocks.planner.mockResolvedValue({choices:[{message:{content:JSON.stringify({roteiro:{cenas:[{duracaoSegundos:8,fala:'Conheça este café.'}]},revisora:{aprovado:true}})}}],usage:{total_tokens:200}});
+    const response=await planHandler(request({draftId:id,brief}));
+    expect(response.status).toBe(200);
+    expect(mocks.memory).toHaveBeenCalledWith('owner',brief.description,'brand-a',{includeKnowledge:false,includeHistory:false});
+    expect(JSON.stringify(mocks.planner.mock.calls[0][0])).toContain('tom acolhedor');
+    expect(mocks.video).not.toHaveBeenCalled();
+  });
+  it('rejects unavailable brand memory before consuming planning quota',async()=>{
+    mocks.memory.mockRejectedValueOnce(new Error('foreign'));
+    const response=await planHandler(request({draftId:id,brief}));
+    expect(response.status).toBe(400);
+    expect(mocks.acquire).not.toHaveBeenCalled();
   });
   it('verifies a standalone product before planning quota is acquired',async()=>{
     draft.product={name:'Café',confirmed:true};

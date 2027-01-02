@@ -1,11 +1,14 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-const mocks = vi.hoisted(() => ({ upload: vi.fn(), list: vi.fn(), download: vi.fn(), storage: vi.fn(), middleware: vi.fn() }));
+const mocks = vi.hoisted(() => ({ upload: vi.fn(), list: vi.fn(), download: vi.fn(), storage: vi.fn(), middleware: vi.fn(), project: vi.fn() }));
 vi.mock('@tanstack/react-start', () => ({ createServerFn: () => {
   const builder = { middleware: (value: unknown) => { mocks.middleware(value); return builder; }, inputValidator: () => builder, handler: (handler: unknown) => handler };
   return builder;
 } }));
 vi.mock('@/integrations/supabase/auth-middleware', () => ({ requireSupabaseAuth: 'auth-required' }));
 vi.mock('@/lib/backend/clients.server', () => ({ createServiceClient: () => ({ storage: { from: mocks.storage } }) }));
+vi.mock('@/lib/brand-launch/supabase-repository.server', () => ({getServerBrandRepository:()=>({getProject:mocks.project})}));
+import { readBrandHistoryMemory } from '@/lib/chat/brand-history-memory.server';
+import { archiveObjectName } from '@/lib/chat/brand-history-memory';
 import { saveCloudConversationArchive, listCloudConversationArchive } from '@/lib/chat/cloud-conversation-archive.functions';
 const entry = { id: 'b06828ba-f865-4532-bcf2-48866c288eff', endedAt: '2026-12-30T11:00:00.000Z', messages: [{ id:'m1', role:'user', text:'Minha empresa' }] };
 const name = Date.parse(entry.endedAt) + '-' + entry.id + '.json';
@@ -15,6 +18,7 @@ beforeEach(() => {
   for (const fn of [mocks.upload,mocks.list,mocks.download,mocks.storage]) fn.mockClear();
   mocks.storage.mockReturnValue({upload:mocks.upload,list:mocks.list,download:mocks.download});
   mocks.upload.mockResolvedValue({error:null});
+  mocks.project.mockResolvedValue({userId:'alice'});
   mocks.list.mockResolvedValue({error:null,data:[{name}]});
   mocks.download.mockResolvedValue({error:null,data:{size:500,text:async()=>JSON.stringify(entry)}});
 });
@@ -34,6 +38,21 @@ describe('private cloud chat history', () => {
     expect(mocks.download).toHaveBeenCalledWith('alice/chat-archive/v1/'+name);
     mocks.list.mockResolvedValueOnce({error:{message:'offline'}});
     await expect(list({data:{owner:'alice'},context:{userId:'alice'}})).rejects.toThrow('Não foi possível');
+  });
+  it('rejects a foreign brand before storing scoped history and retrieves only same-brand objects', async () => {
+    const scoped={...entry,brandProjectId:'cafe',messages:[{id:'m1',role:'user' as const,text:'Café artesanal com entrega expressa'}]};
+    const scopedName=archiveObjectName(scoped);
+    mocks.project.mockResolvedValueOnce({userId:'bob'});
+    await expect(save({data:{owner:'alice',entry:scoped},context:{userId:'alice'}})).rejects.toThrow('Marca não disponível');
+    expect(mocks.upload).not.toHaveBeenCalled();
+    await expect(save({data:{owner:'alice',entry:scoped},context:{userId:'alice'}})).resolves.toEqual({ok:true});
+    expect(mocks.upload).toHaveBeenCalledWith('alice/chat-archive/v1/'+scopedName,expect.anything(),expect.anything());
+    const other={...scoped,id:'6a942336-5c9b-4bb4-95e8-4bbcfdc5bf87',brandProjectId:'outro'};
+    mocks.list.mockResolvedValueOnce({error:null,data:[{name:scopedName},{name:archiveObjectName(other)},{name:archiveObjectName({...entry,id:'740dba0a-ad07-489c-8edd-d7b9f48244c8'})}]});
+    mocks.download.mockResolvedValueOnce({error:null,data:{size:300,text:async()=>JSON.stringify(scoped)}});
+    expect(await readBrandHistoryMemory('alice','cafe','entrega expressa')).toContain('Café artesanal');
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+    expect(mocks.download).toHaveBeenCalledWith('alice/chat-archive/v1/'+scopedName);
   });
   it('accepts a retry of an already stored immutable revision', async () => {
     mocks.upload.mockResolvedValueOnce({error:{statusCode:'409',message:'already exists'}});

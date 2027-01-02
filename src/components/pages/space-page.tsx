@@ -1,3 +1,4 @@
+import { CHAT_HISTORY_LIMIT } from '@/lib/chat/general-assistant';
 import { BrandVideoExample } from '@/components/brand-launch/brand-video-example';
 import { CreationWorkspaceWindow, RestoreCreationWorkspace, CreationWorkspaceCommand } from '@/components/space/creation-workspace-window';
 import { chatCreationSurface, BrandLookupDialog, ChatRecentBrands, ChatCreationDock, ChatCreationSecondary, ChatCreationShowcase, WorkspaceCreditsMenu, type ChatCreationTool } from '@/components/space/chat-creation-controls';
@@ -942,7 +943,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       return;
     }
     // Preserve the conversation before clearing the active chat. Never archive under another account.
-    if (auth.userId && conversationMessages.length && (continuityHydratedFor !== auth.userId || !archiveConversation(auth.userId, conversationMessages))) {
+    if (auth.userId && conversationMessages.length && (continuityHydratedFor !== auth.userId || !archiveConversation(auth.userId, conversationMessages, selectedBusiness?.owner === auth.userId && !selectedBusiness.boundary ? activeBusiness?.projectId : undefined))) {
       setError('Não foi possível salvar esta conversa agora. Ela foi mantida; tente novamente.');
       return;
     }
@@ -970,7 +971,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setError('');
     setViewState('home');
     router.replace('/space?view=home');
-  }, [router, conversationMessages, auth.userId, continuityHydratedFor, routing, sending, homeUploading, syncLatestArchive]);
+  }, [router, conversationMessages, auth.userId, continuityHydratedFor, routing, sending, homeUploading, syncLatestArchive, selectedBusiness, activeBusiness]);
 
   const resumeArchivedConversation = (entry: ArchivedConversation) => {
     if (routing || sending || homeUploading || homeUploadLock.current) {
@@ -981,7 +982,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setError('O histórico está carregando. Tente novamente em instantes.');
       return;
     }
-    if (!sameConversation(conversationMessages, entry.messages) && !archiveConversation(auth.userId, conversationMessages)) {
+    if (!sameConversation(conversationMessages, entry.messages) && !archiveConversation(auth.userId, conversationMessages, selectedBusiness?.owner === auth.userId && !selectedBusiness.boundary ? activeBusiness?.projectId : undefined)) {
       setError('Não foi possível salvar a conversa atual. Tente novamente.');
       return;
     }
@@ -1797,9 +1798,9 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       const boundaryIndex = boundary ? conversationMessages.findIndex(message => message.id === boundary) : -1;
       // A newly selected business must not inherit another business's messages.
       const scopedHistory = boundary ? (boundaryIndex >= 0 ? conversationMessages.slice(boundaryIndex + 1) : []) : conversationMessages;
-      const historyPayload = scopedHistory.slice(-10).map((m) => ({
+      const historyPayload = scopedHistory.filter(message => message.text.trim()).slice(-CHAT_HISTORY_LIMIT).map((m) => ({
         role: m.role,
-        text: m.text,
+        text: m.text.slice(0, 6000),
       }));
       const res = await askGeneralAssistant({
         data: {
@@ -1875,7 +1876,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setExecutionSince({ teamId, since: new Date(Date.now() - 5000).toISOString() });
     try {
       const attachments = homeAttachments.map((att) => ({ path: att.path, name: att.name }));
-      const { data, error: invokeError } = await invokeFunction('run-squad', { body: { squadId: teamId, message, attachments } });
+      const { data, error: invokeError } = await invokeFunction('run-squad', { body: { squadId: teamId, message, attachments, brandProjectId: activeBusiness?.projectId } });
       if (invokeError) throw new Error(invokeError.message || 'Falha ao executar.');
       if (data?.error && !data?.status) throw new Error(data.error);
       const result = data as RunTeamResponse;

@@ -18,6 +18,12 @@ describe('Historic chat conversations', () => {
     expect(readConversationArchive('owner-a')).toHaveLength(2);
     expect(readConversationArchive('owner-a')[0].messages).toHaveLength(2);
   });
+  it('stores scope only for explicitly single-brand conversations and drops it on mixed revisions', () => {
+    archiveConversation('owner-a', [message('1','Café')], 'cafe');
+    expect(readConversationArchive('owner-a')[0].brandProjectId).toBe('cafe');
+    archiveConversation('owner-a', [message('1','Café'),message('2','Outra marca')]);
+    expect(readConversationArchive('owner-a')[0].brandProjectId).toBeUndefined();
+  });
   it('merges local and cloud revisions without duplicate conversations or unrelated title matches', () => {
     const first = {id:'first',endedAt:'2026-12-30T10:00:00Z',messages:[message('a','Café')]};
     const next = {id:'first',endedAt:'2026-12-30T11:00:00Z',messages:[message('a','Café'),message('b','Logo')]};

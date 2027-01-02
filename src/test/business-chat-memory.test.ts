@@ -6,13 +6,14 @@ const mocks = vi.hoisted(() => ({
   dna: vi.fn(),
   slots: vi.fn(),
   query: vi.fn(),
-  website:vi.fn(), identity:vi.fn(), mockups:vi.fn(),
+  website:vi.fn(), identity:vi.fn(), mockups:vi.fn(), history:vi.fn(),
 }));
 vi.mock('@/lib/brand-launch/supabase-repository.server', () => ({
   getServerBrandRepository: () => ({ getProject: mocks.project, getBrandDna: mocks.dna,getWebsite:mocks.website,getVisualIdentity:mocks.identity,listMockups:mocks.mockups }),
 }));
 vi.mock('@/lib/branding/brand-project-media.server', () => ({ listBrandProjectMediaSlots: mocks.slots }));
 vi.mock('@/lib/knowledge/knowledge-service.server', () => ({ clauthorKnowledgeService: { queryKnowledge: mocks.query } }));
+vi.mock('@/lib/chat/brand-history-memory.server', () => ({ readBrandHistoryMemory: mocks.history }));
 import { resolveBusinessChatMemory } from '@/lib/chat/business-context.server';
 
 beforeEach(() => {
@@ -27,6 +28,7 @@ beforeEach(() => {
   mocks.website.mockResolvedValue({published:true,publishedRevision:{published:true}});
   mocks.identity.mockResolvedValue({});
   mocks.mockups.mockResolvedValue([{},{}]);
+  mocks.history.mockResolvedValue('');
   mocks.query.mockResolvedValue({ found: true, compiledContext: 'Catálogo vinculado' });
 });
 
@@ -51,6 +53,7 @@ describe('owner verified business chat memory', () => {
     expect(mocks.dna).not.toHaveBeenCalled();
     expect(mocks.slots).not.toHaveBeenCalled();
     expect(mocks.query).not.toHaveBeenCalled();
+    expect(mocks.history).not.toHaveBeenCalled();
   });
   it('does not guess a project when no business is selected; library failure is explicit', async () => {
     mocks.query.mockRejectedValue(new Error('offline'));
@@ -58,6 +61,23 @@ describe('owner verified business chat memory', () => {
     expect(mocks.project).not.toHaveBeenCalled();
     expect(mocks.query).toHaveBeenCalledWith('alice', expect.objectContaining({ projectId: null, strictScope: true }));
     expect(memory).toEqual({ knowledgeUnavailable: true });
+  });
+  it('shares the same current brand and bounded historical data with an agent, without requiring a new AI call', async () => {
+    mocks.history.mockResolvedValue('[2026-12-30] Público: clientes do bairro.');
+    const memory = await resolveBusinessChatMemory('alice', 'clientes bairro', 'cafe', {agentId:'marketing'});
+    expect(mocks.history).toHaveBeenCalledWith('alice','cafe','clientes bairro');
+    expect(mocks.query).toHaveBeenCalledWith('alice',expect.objectContaining({agentId:'marketing',strictScope:true}));
+    expect(memory.historicalContext).toContain('clientes do bairro');
+    const commercial = await resolveBusinessChatMemory('alice','comercial','cafe',{includeKnowledge:false,includeHistory:false});
+    expect(commercial.projectContext).toContain('Café');
+    expect(mocks.history).toHaveBeenCalledTimes(1);
+    expect(mocks.query).toHaveBeenCalledTimes(1);
+  });
+  it('reports history read failure while still returning the selected brand', async () => {
+    mocks.history.mockRejectedValue(new Error('offline'));
+    const memory = await resolveBusinessChatMemory('alice','briefing','cafe');
+    expect(memory.historyUnavailable).toBe(true);
+    expect(memory.projectContext).toContain('Café');
   });
   it('rejects malformed project IDs at the server-function boundary', () => {
     expect(generalChatRequestSchema.safeParse({ message: 'olá', brandProjectId: '../bob' }).success).toBe(false);
