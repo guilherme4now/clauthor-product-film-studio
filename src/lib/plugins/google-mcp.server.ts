@@ -1,3 +1,4 @@
+import { mcpMeter } from './mcp-usage.server';
 import { createCipheriv, createDecipheriv, createHash, randomBytes } from 'node:crypto';
 import { storageProvider } from '@/lib/ai/providers.server';
 import { GOOGLE_MCP_APPS, GOOGLE_MCP_IDS, type GoogleMcpApp, type GoogleMcpStatus } from './google-mcp';
@@ -67,7 +68,7 @@ export async function finishGoogleMcpOAuth(userId: string, code: string, encoded
   const cfg = requireConfig(); let state: OAuthState;
   try { state = unsealGoogleMcpData<OAuthState>(JSON.parse(Buffer.from(encodedState, 'base64url').toString('utf8')), cfg.key, 'oauth-state'); } catch { throw new Error('Autorização expirada ou inválida. Inicie novamente.'); }
   if (state.userId !== userId || !GOOGLE_MCP_IDS.includes(state.app) || state.expires < Date.now()) throw new Error('Autorização expirada ou de outra conta.');
-  const result = await tokenRequest(cfg, { grant_type: 'authorization_code', code, code_verifier: state.verifier, redirect_uri: cfg.redirectUri });
+  const result = await mcpMeter(userId, 'google', state.app)('oauth_token', () => tokenRequest(cfg, { grant_type: 'authorization_code', code, code_verifier: state.verifier, redirect_uri: cfg.redirectUri }));
   if (!result.scope || !scopesMatch(result.scope, state.app)) throw new Error('Permissão de leitura não concedida.');
   // Never use a broader or different token. OAuth consent is scoped to this app.
   const expectedScope = GOOGLE_MCP_APPS[state.app].scope;
@@ -82,11 +83,12 @@ export async function verifyGoogleMcp(userId: string, app: GoogleMcpApp, preview
   try {
     if (value.expires <= Date.now() + 60_000) {
       if (!value.refreshToken) throw new Error('Autorização expirada. Conecte novamente.');
-      const result = await tokenRequest(cfg, { grant_type: 'refresh_token', refresh_token: value.refreshToken });
+      const refreshToken = value.refreshToken;
+      const result = await mcpMeter(userId, 'google', app)('oauth_token', () => tokenRequest(cfg, { grant_type: 'refresh_token', refresh_token: refreshToken }));
       if (result.scope && result.scope.trim() !== value.scope) throw new Error('Permissões Google modificadas. Conecte novamente.');
       value = { ...value, accessToken: result.access_token!, refreshToken: result.refresh_token ?? value.refreshToken, expires: Date.now() + result.expires_in! * 1000 };
     }
-    const { toolNames, items } = await checkGoogleMcp(app, value.accessToken, preview);
+    const { toolNames, items } = await checkGoogleMcp(app, value.accessToken, preview, fetch, mcpMeter(userId, 'google', app));
     const verifiedAt = new Date().toISOString();
     await save(userId, app, cfg, { ...value, verifiedAt, toolNames });
     return { app, status: 'verified', toolNames, verifiedAt, ...(preview ? { items } : {}) };
@@ -98,8 +100,10 @@ export async function verifyGoogleMcp(userId: string, app: GoogleMcpApp, preview
 export async function disconnectGoogleMcp(userId: string, app: GoogleMcpApp) {
   const cfg = requireConfig(); const value = await load(userId, app, cfg);
   if (value) {
+    await mcpMeter(userId, 'google', app)('oauth_revoke', async () => {
     const response = await fetch(REVOKE_URL, { method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10000), headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ token: value.refreshToken ?? value.accessToken }) });
     if (!response.ok && response.status !== 400) throw new Error('Não foi possível revogar a autorização no Google. Tente novamente.');
+    });
   }
   // Overwrite first so a failed storage removal cannot leave an active credential on disk.
   await storageProvider.writeJson(credentialPath(userId, app), null);

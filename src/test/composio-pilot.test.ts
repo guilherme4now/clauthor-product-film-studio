@@ -3,6 +3,7 @@ import { createHash } from 'node:crypto';
 import { beginComposio, cancelComposio, disconnectComposio, finishComposio, listComposioStatus, parseComposioPreview, previewComposio } from '@/lib/plugins/composio.server';
 import { COMPOSIO_CATALOG } from '@/lib/plugins/composio';
 import { detectChatApp } from '@/lib/chat/universal-intent';
+vi.mock('@/lib/plugins/mcp-usage.server', () => ({mcpMeter: () => (_operation: string, run: () => Promise<unknown>) => run()}));
 const mock = vi.hoisted(() => ({ records: new Map<string, unknown>(), slots: new Set<string>(), failStorage: false, fullGlobal: false, calls: [] as string[] }));
 vi.mock('@/lib/ai/providers.server', () => ({ storageProvider: {
   readJsonStrict: async (path: string, fallback: unknown) => mock.records.has(path) ? mock.records.get(path) : fallback,

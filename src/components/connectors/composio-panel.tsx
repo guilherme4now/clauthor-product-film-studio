@@ -8,7 +8,7 @@ import { beginComposioFn, cancelComposioFn, disconnectComposioFn, finishComposio
 const icons = { github: Github, slack: Hash, notion: BookOpen };
 const labels = { setup_required: 'Ativação pendente', disconnected: 'Não conectado', authorized: 'Autorizado · consulte para testar', verified: 'Consulta realizada' };
 
-export function ComposioPanel({ requestedApp }: { requestedApp?: ChatApp }) {
+export function ComposioPanel({ requestedApp, hideInactive = false }: { requestedApp?: ChatApp; hideInactive?: boolean }) {
   const list = useServerFn(listComposioFn), begin = useServerFn(beginComposioFn), finish = useServerFn(finishComposioFn), cancel = useServerFn(cancelComposioFn), preview = useServerFn(previewComposioFn), disconnect = useServerFn(disconnectComposioFn);
   const [statuses, setStatuses] = useState<ComposioStatus[]>([]);
   const [loading, setLoading] = useState(true);
@@ -51,6 +51,7 @@ export function ComposioPanel({ requestedApp }: { requestedApp?: ChatApp }) {
     finally { setBusy(null); void refresh(); }
   }
   const enabled = statuses.some(item => item.status !== 'setup_required');
+  if (hideInactive && !loading && !enabled && !message) return null;
   return <section className="space-y-3 border-t pt-4 mt-4" aria-label="Aplicativos adicionais">
     <div><h3 className="font-semibold">Mais aplicativos</h3><p className="text-xs opacity-70">Conecte sua própria conta para fazer consultas de leitura. Nenhuma ação automática.</p></div>
     {message && <p role="status" className="rounded-lg border p-2 text-xs break-words">{message}</p>}

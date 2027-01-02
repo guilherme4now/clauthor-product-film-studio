@@ -70,6 +70,7 @@ function tableResult(result: DbResult | Error) {
     insert: vi.fn(() => builder),
     single: vi.fn(resolve),
     eq: vi.fn(() => builder),
+    neq: vi.fn(() => builder),
     order: vi.fn(() => builder),
     limit: vi.fn(() => builder),
     maybeSingle: vi.fn(resolve),
@@ -141,6 +142,15 @@ describe('Minha Conta – recovery without changing the wallet', () => {
     expect(fetchSpy).not.toHaveBeenCalled();
     expect(profileQuery.eq).toHaveBeenCalledWith('id', userId);
     expect(detailsQuery.eq).toHaveBeenCalledWith('user_id', userId);
+  });
+
+  it('excludes high-volume MCP telemetry before limiting the account creation and usage history', async () => {
+    const { context } = makeContext();
+    const logs = tableResult({ data: [], error: null });
+    mocks.createServiceClient.mockReturnValue({ from: vi.fn((name) => name === 'audit_logs' ? logs : tableResult({ data: [], error: null })) });
+    await overview(context);
+    expect(logs.neq).toHaveBeenCalledWith('event_type', 'mcp_usage_v1');
+    expect(logs.neq.mock.invocationCallOrder[0]).toBeLessThan(logs.limit.mock.invocationCallOrder[0]);
   });
 
   it('recovers from the failure of a secondary query and history, keeping the confirmed balance', async () => {

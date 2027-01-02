@@ -1,11 +1,13 @@
+import type { McpMeter } from './mcp-usage';
 import { GOOGLE_MCP_APPS, type GoogleMcpApp, type GoogleMcpPreviewItem } from './google-mcp';
 
 /** Minimal, server-only Streamable HTTP MCP discovery. No arbitrary URLs or write tools. */
-export async function checkGoogleMcp(app: GoogleMcpApp, accessToken: string, preview = false, request: typeof fetch = fetch): Promise<{ toolNames: string[]; items: GoogleMcpPreviewItem[] }> {
+export async function checkGoogleMcp(app: GoogleMcpApp, accessToken: string, preview = false, request: typeof fetch = fetch, meter?: McpMeter): Promise<{ toolNames: string[]; items: GoogleMcpPreviewItem[] }> {
   const endpoint = GOOGLE_MCP_APPS[app].endpoint;
   const version = '2026-07-28';
   const meta = { 'io.modelcontextprotocol/protocolVersion': version, 'io.modelcontextprotocol/clientInfo': { name: 'Clauthor', version: '1.0.0' }, 'io.modelcontextprotocol/clientCapabilities': {} };
   const rpc = async (method: string, params: object, id: number) => {
+    const run = async () => {
     const headers: Record<string, string> = { Authorization: `Bearer ${accessToken}`, 'Content-Type': 'application/json', Accept: 'application/json, text/event-stream', 'MCP-Protocol-Version': version, 'Mcp-Method': method, 'Accept-Language': 'pt-BR' };
     const res = await request(endpoint, { method: 'POST', redirect: 'error', headers, signal: AbortSignal.timeout(12000), body: JSON.stringify({ jsonrpc: '2.0', method, params: { ...params, _meta: meta }, id }) });
     if (!res.ok) throw new Error(`O Google MCP não confirmou a conexão (HTTP ${res.status}).`);
@@ -33,7 +35,14 @@ export async function checkGoogleMcp(app: GoogleMcpApp, accessToken: string, pre
       envelope = await res.json();
     }
     if (!envelope || envelope.id !== id || envelope.error || !envelope.result) throw new Error('O servidor MCP não retornou uma resposta válida.');
+    if (method === 'tools/call') {
+      if (envelope.result.resultType === 'input_required') throw new Error('O Google exige uma aprovação interativa adicional. A consulta não foi realizada.');
+      if (envelope.result.isError === true) throw new Error('O Google não autorizou a consulta de leitura.');
+      parseGooglePreview(app, envelope.result);
+    } else if (!Array.isArray(envelope.result.tools)) throw new Error('O Google não disponibilizou a lista de ferramentas MCP.');
     return envelope.result;
+    };
+    return meter ? meter(method === 'tools/call' ? 'tools_call' : 'tools_list', run) : run();
   };
   // Google Workspace MCP 2026-07-28 is stateless. No initialize session.
   {

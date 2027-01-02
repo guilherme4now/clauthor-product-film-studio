@@ -1,3 +1,4 @@
+import { MCP_USAGE_EVENT } from '@/lib/plugins/mcp-usage';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -243,7 +244,7 @@ export const getAccountCenterOverview = createServerFn({ method: 'GET' })
       optionalQuery('timeline', () => admin().from('subscription_events').select('id, event, detail, created_at')
         .eq('profile_id', userId).order('created_at', { ascending: false }).limit(50)),
       optionalQuery('usage', () => admin().from('audit_logs').select('id, event_type, metadata, created_at')
-        .eq('user_id', userId).order('created_at', { ascending: false }).limit(200)),
+        .eq('user_id', userId).neq('event_type', MCP_USAGE_EVENT).order('created_at', { ascending: false }).limit(200)),
       optionalQuery('usage', () => admin().from('agent_runs').select('id, agent_slug, status, tokens_used, created_at')
         .eq('user_id', userId).order('created_at', { ascending: false }).limit(500)),
       optionalQuery('usage', () => admin().from('squad_runs').select('id, total_tokens, created_at')

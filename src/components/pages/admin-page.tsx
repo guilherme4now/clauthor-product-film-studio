@@ -41,6 +41,7 @@ import { AdminAlbumsPanel } from "@/components/admin/admin-albums-panel";
 import { AdminBrandingStudioPanel } from "@/components/admin/admin-branding-studio-panel";
 import { AdminReferenceLibraryPanel } from "@/components/admin/admin-reference-library-panel";
 import { ConnectorHubPanel } from "@/components/connectors/connector-hub-panel";
+import { McpUsagePanel } from "@/components/admin/mcp-usage-panel";
 import { AdminPaymentsAlertsPanel } from "@/components/admin/admin-payments-alerts-panel";
 import { AdminSocialLinksPanel } from "@/components/admin/admin-social-links-panel";
 import { AdminPlansPanel } from "@/components/admin/admin-plans-panel";
@@ -1506,6 +1507,7 @@ function AdminContent() {
                 className="admin-scroll-area"
                 style={{ display: "flex", flexDirection: "column", gap: 16 }}
               >
+                <McpUsagePanel />
                 <div className="ds-grid-2" style={{ gap: 12 }}>
                   {activeDefs.map(renderCard)}
                 </div>

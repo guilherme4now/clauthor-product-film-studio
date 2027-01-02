@@ -1,3 +1,4 @@
+import { mcpMeter } from './mcp-usage.server';
 import { createHash, createHmac, timingSafeEqual } from 'node:crypto';
 import { supabaseAdmin } from '@/integrations/supabase/client.server';
 import { storageProvider } from '@/lib/ai/providers.server';
@@ -104,7 +105,7 @@ function checkScopes(account: Record<string, unknown>, app: ComposioApp) {
 }
 async function accountDetails(cfg: Config, userId: string, app: ComposioApp, receipt: Receipt, requireActive = true) {
   if (!ID.test(receipt.id) || (requireActive && receipt.config !== cfg.apps[app])) throw new Error(unavailable);
-  const result = asObject(await request(cfg, `/connected_accounts/${receipt.id}`));
+  const result = asObject(await mcpMeter(userId, 'composio', app, !requireActive)('account_check', () => request(cfg, `/connected_accounts/${receipt.id}`)));
   if (!matchingAccount(result, userId, app, receipt)) throw new Error('A conexão não pertence a esta conta Clauthor.');
   if (requireActive) {
     if (result.status !== 'ACTIVE' || result.is_disabled === true || asObject(result.auth_config).is_disabled === true || asObject(result.auth_config).auth_scheme !== 'OAUTH2') throw new Error('Autorização não está ativa. Desconecte e conecte novamente.');
@@ -133,7 +134,7 @@ export async function beginComposio(userId: string, app: ComposioApp) {
     const pending = await read<Pending>(pendingPath(userId), cfg);
     if (pending) throw new Error('Existe uma autorização pendente. Conclua ou cancele a tentativa anterior.');
     await reserveOperation(userId, `connect:${app}`);
-    const result = asObject(await request(cfg, '/connected_accounts/link', 'POST', { auth_config_id: cfg.apps[app], user_id: owner(userId), callback_url: CALLBACK }));
+    const result = asObject(await mcpMeter(userId, 'composio', app)('connect_link', () => request(cfg, '/connected_accounts/link', 'POST', { auth_config_id: cfg.apps[app], user_id: owner(userId), callback_url: CALLBACK })));
     if (typeof result.connected_account_id !== 'string' || !ID.test(result.connected_account_id) || asObject(result.experimental).account_type === 'SHARED') throw new Error(failed);
     const url = validateLink(result.redirect_url);
     await save(pendingPath(userId), cfg, { app, id: result.connected_account_id, config: cfg.apps[app], expires: Date.now() + 15 * 60_000 });
@@ -148,7 +149,7 @@ export async function finishComposio(userId: string, sessionUri: string) {
     await reserveOperation(userId, `authorize:${pending.app}`);
     // session_uri is opaque data, never fetched as a URL. Composio must verify
     // the signed-in owner and issue the matching account receipt before use.
-    const result = asObject(await request(cfg, '/connected_accounts/complete_auth', 'POST', { session_uri: sessionUri, user_id: owner(userId) }));
+    const result = asObject(await mcpMeter(userId, 'composio', pending.app)('complete_auth', () => request(cfg, '/connected_accounts/complete_auth', 'POST', { session_uri: sessionUri, user_id: owner(userId) })));
     if (result.connected_account_id !== pending.id || result.toolkit_slug !== pending.app) throw new Error('A autorização não corresponde à conexão iniciada.');
     await accountDetails(cfg, userId, pending.app, pending);
     await save(recordPath(userId, pending.app), cfg, { id: pending.id, config: pending.config });
@@ -168,7 +169,7 @@ export async function cancelComposio(userId: string) {
     const receipt = await read<Receipt>(recordPath(userId, pending.app), cfg);
     if (receipt?.id !== pending.id) {
       await accountDetails(cfg, userId, pending.app, pending, false);
-      await request(cfg, `/connected_accounts/${pending.id}?revoke_on_delete=true`, 'DELETE');
+      await mcpMeter(userId, 'composio', pending.app)('disconnect', () => request(cfg, `/connected_accounts/${pending.id}?revoke_on_delete=true`, 'DELETE'));
     }
     await save(path, cfg, null);
   });
@@ -204,8 +205,7 @@ export async function previewComposio(userId: string, app: ComposioApp): Promise
     await save(path, cfg, { id: receipt.id, config: receipt.config });
     await accountDetails(cfg, userId, app, receipt);
     const tool = COMPOSIO_CATALOG[app];
-    const result = await request(cfg, `/tools/execute/${tool.tool}`, 'POST', { user_id: owner(userId), connected_account_id: receipt.id, version: tool.version, arguments: tool.args });
-    const items = parseComposioPreview(app, result);
+    const items = await mcpMeter(userId, 'composio', app)('tools_call', async () => parseComposioPreview(app, await request(cfg, `/tools/execute/${tool.tool}`, 'POST', { user_id: owner(userId), connected_account_id: receipt.id, version: tool.version, arguments: tool.args })));
     const verifiedAt = new Date().toISOString();
     await save(path, cfg, { ...receipt, verifiedAt });
     return { items, verifiedAt };
@@ -219,7 +219,7 @@ export async function disconnectComposio(userId: string, app: ComposioApp) {
     if (!receipt) return;
     await accountDetails(cfg, userId, app, receipt, false);
     // Deletion must not be blocked by an exhausted read quota.
-    await request(cfg, `/connected_accounts/${receipt.id}?revoke_on_delete=true`, 'DELETE');
+    await mcpMeter(userId, 'composio', app)('disconnect', () => request(cfg, `/connected_accounts/${receipt.id}?revoke_on_delete=true`, 'DELETE'));
     await save(path, cfg, null);
   });
 }

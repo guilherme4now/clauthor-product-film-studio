@@ -1,3 +1,4 @@
+import { MCP_USAGE_EVENT } from '@/lib/plugins/mcp-usage';
 import { createServiceClient } from '@/lib/backend/clients.server';
 import { storageProvider, type StorageProvider } from '@/lib/ai/providers.server';
 import { listPaymentLedgerRecords } from '@/lib/billing/payments-ledger.server';
@@ -170,6 +171,7 @@ export async function getUserPanelSnapshotServer(
       .from('audit_logs')
       .select('id, user_id, event_type, metadata, created_at')
       .eq('user_id', userId)
+      .neq('event_type', MCP_USAGE_EVENT)
       .order('created_at', { ascending: false })
       .limit(250),
     admin
