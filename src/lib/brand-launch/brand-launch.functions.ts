@@ -1,3 +1,4 @@
+import { readProjectNoteContext } from '@/lib/chat/project-note-context.server';
 import { canvasEditableStateSchema } from './canvas-editable-state';
 import { loadCanvasSnapshot,saveCanvasSnapshot,type CanvasSnapshotTarget } from './canvas-editable-state.server';
 import { BRANDING_SEGMENT_PROFILES, detectSegmentFromFilenameOrText } from '@/lib/branding/segment-intelligence';
@@ -698,7 +699,7 @@ export const generateWebsiteFn = createServerFn({ method: 'POST' })
         const quota = await acquireAiQuota(context.userId, 'brand_launch');
         if (quota.ok) {
           try {
-            const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId, extras);
+            const enhanced = await enhanceWebsiteWithAi(baseSite, dna, context.userId, { ...extras, projectMemoryContext: await readProjectNoteContext(context.userId, run.projectId) });
             await settleAiQuota(quota.reservation, 2200);
             const saved = await repo.saveWebsite(context.userId, run.projectId, preserveLiveWebsite(baseSite,enhanced));
             if (saved) return saved;
@@ -866,6 +867,7 @@ export const enhanceWebsiteWithAiFn = createServerFn({ method: 'POST' })
     if (!quota.ok) throw new Error(quota.message);
     try {
       const enhanced = await enhanceWebsiteWithAi(site, dna, context.userId, {
+        projectMemoryContext: await readProjectNoteContext(context.userId, run.projectId),
         segment: data.segment,
         location: data.location,
         services: data.services,

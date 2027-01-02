@@ -73,6 +73,12 @@ describe('owner verified business chat memory', () => {
     expect(mocks.history).toHaveBeenCalledTimes(1);
     expect(mocks.query).toHaveBeenCalledTimes(1);
   });
+  it('loads explicitly saved project notes even when no search result matches', async () => {
+    mocks.query.mockResolvedValue({ found: false, projectMemoryNotes: [{title:'Memória', text:'Café orgânico'}] });
+    const memory = await resolveBusinessChatMemory('alice','briefing','cafe');
+    expect(memory.savedNotes).toContain('Café orgânico');
+    expect(mocks.query).toHaveBeenCalledWith('alice',expect.objectContaining({includeProjectMemory:true,projectId:'cafe'}));
+  });
   it('reports history read failure while still returning the selected brand', async () => {
     mocks.history.mockRejectedValue(new Error('offline'));
     const memory = await resolveBusinessChatMemory('alice','briefing','cafe');

@@ -12,6 +12,7 @@ export type BusinessChatMemory = {
   knowledgeContext?: string;
   knowledgeUnavailable?: boolean;
   historicalContext?: string;
+  savedNotes?: string;
   historyUnavailable?: boolean;
   knowledgeSources?: Array<{documentTitle: string; sectionLabel: string; snippet: string; relevanceScore: number; updatedAt: string}>;
 };
@@ -77,7 +78,9 @@ export async function resolveBusinessChatMemory(userId: string, message: string,
       recordUsage: false,
       // Keep general-chat retrieval cheap; no additional embedding call here.
       useEmbeddings: false,
+      includeProjectMemory: Boolean(projectId),
     });
+    if (result.projectMemoryNotes?.length) memory.savedNotes = JSON.stringify(result.projectMemoryNotes);
     if (result.found) {
       memory.knowledgeContext = result.compiledContext.slice(0, 6500);
       memory.knowledgeSources = result.sources?.map(({documentTitle,sectionLabel,snippet,relevanceScore,updatedAt}) => ({documentTitle,sectionLabel,snippet,relevanceScore,updatedAt}));

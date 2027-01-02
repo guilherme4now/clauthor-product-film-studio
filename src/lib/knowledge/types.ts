@@ -236,6 +236,7 @@ export type KnowledgeRetrievalResult = {
   conflicts: string[];
   recommendations: string[];
   compiledContext: string;
+  projectMemoryNotes?: Array<{ title: string; text: string }>;
 };
 
 export const EMPTY_KNOWLEDGE_STORE: KnowledgeStore = {

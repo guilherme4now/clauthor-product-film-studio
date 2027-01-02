@@ -44,6 +44,7 @@ export interface UnifiedOnboardingSession {
   albumDraft: StudioAlbumDraftSnapshot | null;
   conversation: WorkspaceConversationMessage[];
   conversationOwnerId?: string;
+  conversationBrandProjectId?: string | null;
   conversationResetAt?: string;
   previousConversation?: { messages: WorkspaceConversationMessage[]; endedAt: string };
   offerState: PostAlbumOfferState;
@@ -55,6 +56,9 @@ export const UNIFIED_SESSION_KEY = "clauthor_unified_onboarding_v1";
 export const GUIDED_TOUR_COMPLETED_KEY = "clauthor_spotlight_tour_seen_v2";
 
 const MAX_CONVERSATION_ITEMS = 40;
+function validConversationBrand(value: unknown): string | null | undefined {
+  return value === null ? null : typeof value === 'string' && /^[a-zA-Z0-9_-]{1,80}$/.test(value) ? value : undefined;
+}
 const MAX_GENERATED_PREVIEW_ITEMS = 12;
 
 function createEmptySession(): UnifiedOnboardingSession {
@@ -84,6 +88,7 @@ export function loadOnboardingSession(): UnifiedOnboardingSession {
         ? parsed.conversation.slice(-MAX_CONVERSATION_ITEMS)
         : [],
       conversationOwnerId: typeof parsed.conversationOwnerId === "string" ? parsed.conversationOwnerId : undefined,
+      conversationBrandProjectId: validConversationBrand(parsed.conversationBrandProjectId),
       conversationResetAt: typeof parsed.conversationResetAt === "string" ? parsed.conversationResetAt : undefined,
       previousConversation: parsed.previousConversation && Array.isArray(parsed.previousConversation.messages)
         ? { messages: parsed.previousConversation.messages.slice(-MAX_CONVERSATION_ITEMS), endedAt: parsed.previousConversation.endedAt }
@@ -234,6 +239,14 @@ export function syncUnifiedConversation(messages: WorkspaceConversationMessage[]
   }));
 }
 
+/** Persist only the selection for the hydrated owner. Project ownership is still
+ * verified by the server before the chat can use this ID. */
+export function syncChatBrandSelection(ownerId: string, projectId: string | null): void {
+  const current = loadOnboardingSession();
+  if (current.conversationOwnerId !== ownerId || current.conversationBrandProjectId === projectId) return;
+  patchOnboardingSession(() => ({ conversationBrandProjectId: validConversationBrand(projectId) }));
+}
+
 export function setPostAlbumOfferState(state: PostAlbumOfferState): UnifiedOnboardingSession {
   return patchOnboardingSession(() => ({
     offerState: state,
@@ -344,6 +357,7 @@ export interface CloudContinuitySnapshot {
   selectedPlan: SelectedPlanDraft | null;
   albumDraft: Omit<StudioAlbumDraftSnapshot, "uploadedImageDataUrl"> | null;
   conversation: WorkspaceConversationMessage[];
+  conversationBrandProjectId?: string | null;
   conversationResetAt?: string;
   offerState: PostAlbumOfferState;
   updatedAt: string;
@@ -381,6 +395,7 @@ export function buildCloudContinuityPayload(
     selectedPlan: session.selectedPlan,
     albumDraft: compactDraft,
     conversation: session.conversation.slice(-12),
+    conversationBrandProjectId: session.conversationBrandProjectId,
     conversationResetAt: session.conversationResetAt,
     offerState: session.offerState,
     updatedAt: session.updatedAt,
@@ -413,9 +428,9 @@ export function hydrateOnboardingFromCloud(
             JSON.stringify({ messages: local.conversation, previous: local.previousConversation }));
         }
       }
-      local = { ...local, conversation: [], previousConversation: undefined, conversationResetAt: undefined };
+      local = { ...local, conversation: [], previousConversation: undefined, conversationResetAt: undefined, conversationBrandProjectId: undefined };
     }
-    local = { ...local, conversationOwnerId: ownerId };
+    local = { ...local, conversationOwnerId: ownerId, conversationBrandProjectId: undefined };
     saveOnboardingSession(local);
   }
   if (!raw || typeof raw !== "object") return local;
@@ -443,6 +458,7 @@ export function hydrateOnboardingFromCloud(
     albumDraft: local.albumDraft ?? (raw.albumDraft ? { ...raw.albumDraft } : null),
     conversation: preferCloudConversation ? cloudConversation : local.conversation,
     conversationOwnerId: ownerId ?? local.conversationOwnerId,
+    conversationBrandProjectId: preferCloudConversation || cloudTs >= localTs ? validConversationBrand(raw.conversationBrandProjectId) : local.conversationBrandProjectId,
     conversationResetAt: cloudReset > localReset ? raw.conversationResetAt : local.conversationResetAt,
     previousConversation: cloudReset > localReset && local.conversation.length
       ? { messages: local.conversation, endedAt: raw.conversationResetAt! }

@@ -54,6 +54,25 @@ describe('private cloud chat history', () => {
     expect(mocks.download).toHaveBeenCalledTimes(1);
     expect(mocks.download).toHaveBeenCalledWith('alice/chat-archive/v1/'+scopedName);
   });
+  it('checks ownership of mixed archives and retrieves only matching message tags', async () => {
+    const mixed = {...entry, messages: [
+      {id:'a',role:'user' as const,text:'Entrega expressa do café',brandProjectId:'cafe'},
+      {id:'b',role:'user' as const,text:'Entrega expressa de outra marca',brandProjectId:'outro'},
+    ]};
+    mocks.project.mockResolvedValueOnce({userId:'alice'}).mockResolvedValueOnce({userId:'bob'});
+    await expect(save({data:{owner:'alice',entry:mixed},context:{userId:'alice'}})).rejects.toThrow('Marca não disponível');
+    expect(mocks.upload).not.toHaveBeenCalled();
+    mocks.project.mockResolvedValue({userId:'alice'});
+    await expect(save({data:{owner:'alice',entry:mixed},context:{userId:'alice'}})).resolves.toEqual({ok:true});
+    const mixedName = archiveObjectName(mixed);
+    expect(mixedName).toContain('--mixed.json');
+    mocks.list.mockResolvedValueOnce({error:null,data:[{name:mixedName},{name:name}]});
+    mocks.download.mockResolvedValueOnce({error:null,data:{size:300,text:async()=>JSON.stringify(mixed)}});
+    const result = await readBrandHistoryMemory('alice','cafe','entrega expressa');
+    expect(result).toContain('do café');
+    expect(result).not.toContain('outra marca');
+    expect(mocks.download).toHaveBeenCalledTimes(1);
+  });
   it('accepts a retry of an already stored immutable revision', async () => {
     mocks.upload.mockResolvedValueOnce({error:{statusCode:'409',message:'already exists'}});
     await expect(save({data:{owner:'alice',entry},context:{userId:'alice'}})).resolves.toEqual({ok:true});

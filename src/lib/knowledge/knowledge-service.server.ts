@@ -141,6 +141,14 @@ function appendHistory(store: KnowledgeStore, event: Omit<KnowledgeHistoryEvent,
   ].slice(0, 160);
 }
 
+function selectProjectMemoryNotes(store: KnowledgeStore, userId: string, projectId: string) {
+  return store.documents.filter(doc => doc.userId === userId &&
+    doc.projectId === projectId && doc.permissions.visibility === 'project' &&
+    doc.permissions.projectId === projectId && !doc.brandId && doc.author === 'Memória do chat' &&
+    doc.status === 'processado').sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))
+    .slice(0, 6).map(doc => ({ title: doc.title.slice(0, 120), text: doc.extractedText.slice(0, 600) }));
+}
+
 export class ClauThorKnowledgeService {
   async loadStore(userId: string): Promise<KnowledgeStore> {
     const data = await storageProvider.readJson<KnowledgeStore>(STORE_PATH(userId), EMPTY_KNOWLEDGE_STORE);
@@ -153,6 +161,10 @@ export class ClauThorKnowledgeService {
       brands: Array.isArray(data.brands) ? data.brands : [],
       history: Array.isArray(data.history) ? data.history : [],
     };
+  }
+
+  async getProjectMemoryNotes(userId: string, projectId: string) {
+    return selectProjectMemoryNotes(await this.loadStore(userId), userId, projectId);
   }
 
   async saveStore(userId: string, store: KnowledgeStore): Promise<void> {
@@ -222,9 +234,17 @@ export class ClauThorKnowledgeService {
       mimeType?: string;
       fileBase64?: string;
       permissions?: KnowledgePermissions;
+      /** Internal deterministic index for an explicit project memory note. */
+      localIndexOnly?: boolean;
     },
   ): Promise<KnowledgeDocument> {
     const store = await this.loadStore(userId);
+    if (input.localIndexOnly && input.projectId && input.author === 'Memória do chat') {
+      const duplicate = store.documents.find(doc => doc.userId === userId && doc.projectId === input.projectId &&
+        doc.author === input.author && doc.status === 'processado' && doc.permissions.visibility === 'project' &&
+        doc.permissions.projectId === input.projectId && doc.extractedText === (input.rawText ?? '').trim());
+      if (duplicate) return duplicate;
+    }
     const docId = crypto.randomUUID();
     const createdAt = nowIso();
     const warnings: string[] = [];
@@ -317,7 +337,7 @@ export class ClauThorKnowledgeService {
       let tags: string[] = extractKeywords(`${title} ${extractedText}`, 8);
       let suggestedCategory: KnowledgeCategoryId = input.categoryId;
 
-      if (extractedText.length >= 25) {
+      if (!input.localIndexOnly && extractedText.length >= 25) {
         const aiMeta = await textAIProvider.generateJson<{
           summary?: string;
           entities?: string[];
@@ -363,7 +383,7 @@ export class ClauThorKnowledgeService {
         updatedAt: createdAt,
       });
 
-      if (chunks.length > 0) {
+      if (!input.localIndexOnly && chunks.length > 0) {
         const emb = await embeddingProvider.embedTexts(chunks.map((c) => `${title} — ${c.content}`));
         if (emb.ok) {
           chunks.forEach((chunk, idx) => {
@@ -827,6 +847,7 @@ export class ClauThorKnowledgeService {
       recordUsage?: boolean;
       strictScope?: boolean;
       useEmbeddings?: boolean;
+      includeProjectMemory?: boolean;
     },
   ): Promise<KnowledgeRetrievalResult> {
     const store = await this.loadStore(userId);
@@ -903,6 +924,9 @@ export class ClauThorKnowledgeService {
       });
     }
 
+    if (params.includeProjectMemory && params.strictScope && params.projectId) {
+      result.projectMemoryNotes = selectProjectMemoryNotes(store, userId, params.projectId);
+    }
     return result;
   }
 }

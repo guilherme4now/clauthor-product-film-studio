@@ -94,6 +94,7 @@ export type WebsiteGenerationExtras = {
   referenceSummary?: string;
   desiredStructure?: string[];
   availableImages?: string[];
+  projectMemoryContext?: string;
 };
 
 export type WebsiteProject = {

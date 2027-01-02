@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { appendConversationMessage, partitionStudioMessages, type WorkspaceConversationMessage } from '@/lib/workspace-conversation';
+import { appendConversationMessage, partitionStudioMessages, scopeWorkspaceHistory, type WorkspaceConversationMessage } from '@/lib/workspace-conversation';
 
 describe('workspace conversation', () => {
   it('adds every submitted user message with its exact text', () => {
@@ -21,6 +21,17 @@ describe('workspace conversation', () => {
     const first = appendConversationMessage([], 'assistant', 'Vídeo pronto.', 'ugc:job1:completed');
     expect(appendConversationMessage(first, 'assistant', 'Vídeo pronto.', 'ugc:job1:completed')).toBe(first);
     expect(appendConversationMessage(first, 'assistant', 'Vídeo pronto.', 'ugc:job2:completed')).toHaveLength(2);
+  });
+  it('isolates stored project messages across changes of brand and browser reload', () => {
+    const a = appendConversationMessage([], 'user', 'Café orgânico', 'a', 'cafe');
+    const b = appendConversationMessage(a, 'user', 'Pneus', 'b', 'auto');
+    const c = appendConversationMessage(b, 'user', 'Pergunta geral', 'c', null);
+    expect(scopeWorkspaceHistory(c,'cafe')).toEqual([a[0]]);
+    expect(scopeWorkspaceHistory(c,'auto')).toEqual([b[1]]);
+    expect(scopeWorkspaceHistory(c,undefined)).toEqual([c[2]]);
+    expect(scopeWorkspaceHistory(c,undefined,'b')).toEqual([c[2]]);
+    expect(scopeWorkspaceHistory(c,undefined,'missing')).toEqual([]);
+    expect(scopeWorkspaceHistory([...c, {id:'legacy',role:'assistant',text:'Outro estúdio'}],undefined)).toEqual([c[2]]);
   });
   it('does not erase previous messages when an assistant answer arrives', () => {
     const existing: WorkspaceConversationMessage[] = [{ id: 'message-1', role: 'user', text: 'Abrir Reels IA' }];

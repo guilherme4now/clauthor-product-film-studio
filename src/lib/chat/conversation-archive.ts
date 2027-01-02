@@ -41,6 +41,11 @@ export function archiveConversation(ownerId: string | null | undefined, messages
   try {
     const archive = readConversationArchive(ownerId);
     const match = archive.find(item => sameConversation(item.messages, messages));
+    const userMessages = messages.filter(message => message.role === 'user');
+    if (userMessages.some(message => message.brandProjectId !== undefined)) {
+      const first = userMessages[0]?.brandProjectId;
+      brandProjectId = first && userMessages.every(message => message.brandProjectId === first) ? first : undefined;
+    }
     const entry: ArchivedConversation = {
       id: match?.id ?? crypto.randomUUID(),
       endedAt: new Date().toISOString(),

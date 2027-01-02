@@ -1,3 +1,4 @@
+import { readProjectNoteContext } from '@/lib/chat/project-note-context.server';
 import { readReferenceImage } from './shared/video-reference.server';
 import { isSharedBrandProductPath, isProjectMediaPath } from '@/lib/branding/brand-project-media';
 import { GatewayError, PaymentRequiredError, RateLimitError, generateChatCompletion, type GeminiChatMessage } from '@lovable.dev/ai-gateway';
@@ -217,11 +218,12 @@ export async function handler(req: Request): Promise<Response> {
         return json({error:"Não foi possível confirmar a marca deste UGC. Retome o projeto correto."},400);
       }
     }
-    const [productRead, faceRead] = await Promise.all([
+    const [productRead, faceRead, projectMemoryContext] = await Promise.all([
       readReferenceImage(admin,user.id,draft.product_image_path,authorization),
       (official?.referencePath ?? draft.reference_image_path)
         ? readReferenceImage(admin,user.id,official?.referencePath ?? draft.reference_image_path,authorization)
         : Promise.resolve(null),
+      official ? readProjectNoteContext(user.id, official.projectId) : Promise.resolve(''),
     ]);
     if (!productRead.ok) return json({error:'Não foi possível verificar a foto do produto. Volte à foto e tente recuperar ou trocar a imagem antes de criar o roteiro.'},400);
     if (faceRead && !faceRead.ok) return json({error:'Não foi possível verificar a foto da apresentadora. Revise a imagem antes de criar o roteiro.'},400);
@@ -273,6 +275,7 @@ export async function handler(req: Request): Promise<Response> {
             contextoDaMarca: brandProjectContext,
             influenciadora: official?.profile ?? draft.influencer,
             identidadeOficial: official ? { revisao: official.revision, regra: "Use exatamente esta identidade adulta, nome, aparência, personalidade, idioma, sotaque e estilo de fala. Não crie outra personagem; só varie a cena e o roteiro." } : undefined,
+            preferenciasSalvas: projectMemoryContext || undefined,
             pedidoDoCliente: {
               descricao: brief.description,
               formato: `${brief.format} (${FORMAT_RATIOS[brief.format]})`,

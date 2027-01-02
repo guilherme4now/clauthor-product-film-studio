@@ -1,3 +1,4 @@
+import { readProjectNoteContext } from '@/lib/chat/project-note-context.server';
 import { createServerFn } from '@tanstack/react-start';
 import { z } from 'zod';
 import { requireSupabaseAuth } from '@/integrations/supabase/auth-middleware';
@@ -98,7 +99,8 @@ export const generateAdBriefing = createServerFn({ method: 'POST' })
       throw new Error(quota.message);
     }
     try {
-      const result = await clauthorAdCreativeService.generateBriefing(context.userId, { ...data, brandProjectContext });
+      const projectMemoryContext = data.brandProjectId ? await readProjectNoteContext(context.userId, data.brandProjectId) : '';
+      const result = await clauthorAdCreativeService.generateBriefing(context.userId, { ...data, brandProjectContext, projectMemoryContext });
       await settleAiQuota(quota.reservation, 2200);
       return result;
     } catch (err) {

@@ -59,6 +59,7 @@ export function buildWebsiteAiPrompt(
     `ESTRUTURA DESEJADA DO SITE: ${structureList.join(' → ')}`,
     dna.wordsToUse.length ? `PALAVRAS A USAR: ${dna.wordsToUse.join(', ')}` : '',
     dna.wordsToAvoid.length ? `PALAVRAS A EVITAR: ${dna.wordsToAvoid.join(', ')}` : '',
+    extras?.projectMemoryContext || '',
     '',
     'Retorne EXCLUSIVAMENTE JSON válido no formato:',
     '{"heroTitle":"...","heroSubtitle":"...","heroCta":"...","aboutTitle":"...","aboutBody":"...","benefits":[{"title":"...","description":"..."}],"products":[{"title":"...","description":"..."}],"differentials":[{"title":"...","description":"..."}],"faqs":[{"question":"...","answer":"..."}],"photoQuery":"short english query matching exact segment photography"}',

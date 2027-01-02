@@ -1,25 +1,26 @@
 import type { ArchivedConversation } from './conversation-archive';
+import { looksSensitiveProjectText, parseProjectMemoryCommand } from './project-chat-memory';
 
 const idPattern = /^[a-zA-Z0-9_-]{1,80}$/;
-const archivePattern = /^(\d{13})-([a-f0-9-]{36})(?:--brand-([a-zA-Z0-9_-]{1,80}))?\.json$/i;
+const archivePattern = /^(\d{13})-([a-f0-9-]{36})(?:(?:--brand-([a-zA-Z0-9_-]{1,80}))|(--mixed))?\.json$/i;
 
 export function isBrandMemoryId(value: unknown): value is string {
   return typeof value === 'string' && idPattern.test(value);
 }
 
-export function archiveObjectName(entry: Pick<ArchivedConversation, 'id' | 'endedAt' | 'brandProjectId'>) {
+export function archiveObjectName(entry: Pick<ArchivedConversation, 'id' | 'endedAt' | 'brandProjectId'> & Partial<Pick<ArchivedConversation, 'messages'>>) {
   return String(Date.parse(entry.endedAt)).padStart(13, '0') + '-' + entry.id +
-    (entry.brandProjectId ? '--brand-' + entry.brandProjectId : '') + '.json';
+    (entry.brandProjectId ? '--brand-' + entry.brandProjectId : entry.messages?.some(message => typeof message.brandProjectId === 'string') ? '--mixed' : '') + '.json';
 }
 
 export function parseArchiveObjectName(name: string) {
   const match = archivePattern.exec(name);
-  return match ? { timestamp: Number(match[1]), id: match[2], brandProjectId: match[3] } : null;
+  return match ? { timestamp: Number(match[1]), id: match[2], brandProjectId: match[3], mixed: Boolean(match[4]) } : null;
 }
 
 /** Only the newest revision of a conversation may contribute, even when its new
  * revision has no brand scope (e.g. the customer switched brands mid-chat). */
-export function scopedArchiveNames(names: string[], projectId: string, limit = 4): string[] {
+export function scopedArchiveNames(names: string[], projectId: string | undefined, limit = 4): string[] {
   const seen = new Set<string>();
   return names.map(name => ({ name, parsed: parseArchiveObjectName(name) }))
     .filter(item => item.parsed !== null)
@@ -27,7 +28,7 @@ export function scopedArchiveNames(names: string[], projectId: string, limit = 4
     .filter(({ parsed }) => {
       if (!parsed || seen.has(parsed.id)) return false;
       seen.add(parsed.id);
-      return parsed.brandProjectId === projectId;
+      return projectId === undefined ? parsed.mixed : parsed.brandProjectId === projectId;
     }).slice(0, limit).map(item => item.name);
 }
 
@@ -39,11 +40,16 @@ const words = (text: string) => new Set(text.normalize('NFD').replace(/[\u0300-\
 export function selectHistoricalBrandNotes(entries: ArchivedConversation[], projectId: string, query: string) {
   const terms = words(query);
   if (terms.size === 0) return '';
-  const candidates = entries.filter(entry => entry.brandProjectId === projectId).flatMap(entry =>
-    entry.messages.filter(message => message.role === 'user').map(message => {
+  const candidates = entries.filter(entry => !entry.brandProjectId || entry.brandProjectId === projectId).flatMap(entry => {
+    const scoped = entry.messages.some(message => message.brandProjectId !== undefined);
+    return entry.messages.filter(message => message.role === 'user' &&
+      (scoped ? message.brandProjectId === projectId : entry.brandProjectId === projectId) &&
+      !looksSensitiveProjectText(message.text) && parseProjectMemoryCommand(message.text) === null &&
+      message.text.trim() !== query.trim()).map(message => {
       const tokens = words(message.text);
       return { date: entry.endedAt.slice(0, 10), text: message.text.trim().slice(0, 700), score: [...terms].filter(term => tokens.has(term)).length };
-    })).filter(item => item.score >= Math.min(2, terms.size))
+    });
+  }).filter(item => item.score >= Math.min(2, terms.size))
     .sort((a, b) => b.score - a.score || b.date.localeCompare(a.date));
   const seen = new Set<string>();
   return candidates.filter(item => {

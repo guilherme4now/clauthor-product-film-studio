@@ -6,6 +6,7 @@ import {
   buildCloudContinuityPayload,
   hydrateOnboardingFromCloud,
   syncUnifiedConversation,
+  syncChatBrandSelection,
   loadOnboardingSession,
   mapStudioTypeToAlbumId,
   markGuidedTourCompleted,
@@ -89,6 +90,23 @@ describe("Clauthor Unified Onboarding & Conversion Flows", () => {
     expect(switched.conversation.map(m=>m.text)).toEqual(["Private Bob"]);
     expect(loadOnboardingSession().conversationOwnerId).toBe("bob");
     expect(hydrateOnboardingFromCloud({}, "charlie").conversation).toEqual([]);
+  });
+
+  it("restores the selected company from cloud and never carries it into another account", () => {
+    hydrateOnboardingFromCloud({}, "alice");
+    syncUnifiedConversation([{id:"a",role:"user",text:"Café",brandProjectId:"cafe"}], "alice");
+    syncChatBrandSelection("alice","cafe");
+    const snapshot = buildCloudContinuityPayload();
+    expect(snapshot.conversationBrandProjectId).toBe("cafe");
+    localStorage.clear();
+    const restored = hydrateOnboardingFromCloud({clauthor_continuity:snapshot},"alice");
+    expect(restored.conversationBrandProjectId).toBe("cafe");
+    expect(restored.conversation[0].brandProjectId).toBe("cafe");
+    syncChatBrandSelection("bob","other");
+    expect(loadOnboardingSession().conversationBrandProjectId).toBe("cafe");
+    const switched = hydrateOnboardingFromCloud({}, "bob");
+    expect(switched.conversationBrandProjectId).toBeUndefined();
+    expect(switched.conversation).toEqual([]);
   });
 
   it("backs up unverified legacy chats without exposing them to the signed-in account", () => {

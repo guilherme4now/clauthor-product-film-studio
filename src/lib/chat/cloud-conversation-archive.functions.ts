@@ -19,8 +19,9 @@ export const saveCloudConversationArchive = createServerFn({ method: 'POST' })
   .inputValidator((input: unknown) => z.object({ owner: ownerSchema, entry: entrySchema }).parse(input))
   .handler(async ({ data, context }) => {
     const folder = ownerFolder(context.userId, data.owner);
-    if (data.entry.brandProjectId) {
-      const project = await getServerBrandRepository().getProject(context.userId, data.entry.brandProjectId);
+    const projectIds = new Set([data.entry.brandProjectId, ...data.entry.messages.map(message => message.brandProjectId)].filter((id): id is string => typeof id === 'string'));
+    for (const projectId of projectIds) {
+      const project = await getServerBrandRepository().getProject(context.userId, projectId);
       if (!project || project.userId !== context.userId) throw new Error('Marca não disponível nesta conta.');
     }
     const body = JSON.stringify(data.entry);
