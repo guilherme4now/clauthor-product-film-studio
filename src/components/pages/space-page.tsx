@@ -126,6 +126,7 @@ import {
   type SharedAlbumSelectionState,
 } from '@/lib/studio/album-selection-store';
 import { GoogleMcpPanel } from '@/components/connectors/google-mcp-panel';
+import { ComposioPanel } from '@/components/connectors/composio-panel';
 import { ConnectorHubPanel } from '@/components/connectors/connector-hub-panel';
 import { resolveLookupFollowUp, isLookupIntent, detectBrandChatActions, isContextualEdit, hasBrandContext, detectChatApp, isPriceQuestion, isProjectHistoryCommand, isCancelCommand, type ChatApp, type PendingLookup, type LookupKind } from '@/lib/chat/universal-intent';
 import { runStandaloneBrandLookup } from '@/lib/chat/brand-lookup.functions';
@@ -501,7 +502,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (!draft?.albumId || !draft.uploadedImageDataUrl) return;
     const requested = searchParams.get('view');
     if (requested && requested !== 'studio') return;
-    if (searchParams.get('album')) return;
+    if (searchParams.get('album') || searchParams.get('mcp_composio') === '1') return;
     setViewState('studio');
     router.replace(`/space?view=studio&album=${encodeURIComponent(draft.albumId)}&autogen=1${draft.albumId === PET_ALBUM_ID ? '&colecao=natal' : ''}`);
   }, [auth.state, searchParams, visibility, router, onboardingSession]);
@@ -727,7 +728,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   useNativeDraftBridge(freeText, setFreeText, () => Boolean(composerInputRef.current) && !routing && !sending);
   const [dictating, setDictating] = useState(false);
   const [voiceNotice, setVoiceNotice] = useState('');
-  const [appsOpen, setAppsOpen] = useState(() => searchParams.get('mcp_google') === '1');
+  const [appsOpen, setAppsOpen] = useState(() => searchParams.get('mcp_google') === '1' || searchParams.get('mcp_composio') === '1');
   const [requestedApp, setRequestedApp] = useState<ChatApp>();
   const [mobileToolsOpen, setMobileToolsOpen] = useState(false);
   type Recognition = { lang: string; continuous: boolean; interimResults: boolean; onresult: ((event: { results: ArrayLike<ArrayLike<{ transcript: string }>> }) => void) | null; onerror: ((event: { error: string }) => void) | null; onend: (() => void) | null; start(): void; stop(): void; abort(): void };
@@ -2871,7 +2872,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                   </div>
                 </div>
 
-                {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}
+                {appsOpen && auth.state === 'authenticated' && <section aria-label="Clauthor Apps" className="mt-3 rounded-2xl border p-4"><div className="mb-3 flex items-center justify-between"><strong>Clauthor Apps</strong><button type="button" aria-label="Fechar apps" onClick={() => setAppsOpen(false)}><X size={16}/></button></div><GoogleMcpPanel key={auth.userId} requestedApp={requestedApp}/><ComposioPanel key={`composio-${auth.userId}`} requestedApp={requestedApp}/><details className="mt-3"><summary className="cursor-pointer text-sm">Mais integrações e permissões</summary><ConnectorHubPanel compact hideGoogle/></details></section>}
                 {/* Live Shared Album Selection Strip — synced 1:1 with /estudio and Studio panel */}
                 {view === 'studio' && sharedSelection.selectedScenes.length > 0 && (
                   <div

@@ -55,7 +55,7 @@ function positiveCommand(text: string): string {
   if (!/^\s*nao\b/.test(normalize(text))) return text;
   return text.match(/[,;]\s*(?:(?:mas|s[oó]|apenas)\s+)*(?=(?:consulte|verifique|pesquise|analise|crie|cria|criar|gere|faca|faça|faz|fazer|abra)\b)(.+)/i)?.[1] ?? text;
 }
-export type ChatApp = 'gmail' | 'drive' | 'calendar' | 'other';
+export type ChatApp = 'gmail' | 'drive' | 'calendar' | 'github' | 'slack' | 'notion' | 'other';
 export function detectChatApp(text: string): ChatApp | undefined {
   const clean = normalize(text);
   if (instructional(clean)) return undefined;
@@ -65,11 +65,12 @@ export function detectChatApp(text: string): ChatApp | undefined {
   const accountFirst = /^\s*(?:(?:eu )?(?:quero|preciso|gostaria de)\s+)?(?:conect\w*|integr\w*|sincroniz\w*|autoriz\w*|acesse|abra|leia|ler|confira|consult\w*|pesquis\w*|busc\w*|envie|enviar|respond\w*)\b/.test(clean);
   if (creativeBrief && !accountFirst) return undefined;
   const route = /\b(conect\w*|integr\w*|sincroniz\w*|autoriza\w*|leit\w*|leia|ler|confira|consult\w*|ver|mostre|pesquis\w*|busc\w*|envie|enviar|responda|respond\w*|salve|salvar|agend\w*|abra|acesse|quero|meus|minhas)\b/.test(clean);
-  if (!route && !/^(gmail|google drive|google agenda|google calendar|apps|plugins|mcp|integracoes)$/.test(clean.trim())) return undefined;
+  if (!route && !/^(gmail|google drive|google agenda|google calendar|github|slack|notion|apps|plugins|mcp|integracoes)$/.test(clean.trim())) return undefined;
   if (/\b(gmail|e-mails?|emails?|caixa de entrada)\b/.test(clean)) return 'gmail';
   if (/\b(google drive|drive)\b/.test(clean)) return 'drive';
   if (/\b(google (?:agenda|calendar)|agenda|calendar)\b/.test(clean)) return 'calendar';
-  if (/\b(?:conect\w*|integr\w*|sincroniz\w*|autoriza\w*|abra|acesse)\b/.test(clean) && /\b(google|canva|figma|github|whatsapp|n8n|mercado pago|elevenlabs)\b/.test(clean) || /^(?:apps|plugins|mcp|integracoes)$/.test(clean.trim())) return 'other';
+  if (/\b(github|slack|notion)\b/.test(clean)) return clean.match(/\b(github|slack|notion)\b/)![1] as 'github' | 'slack' | 'notion';
+  if (/\b(?:conect\w*|integr\w*|sincroniz\w*|autoriza\w*|abra|acesse)\b/.test(clean) && /\b(google|canva|figma|whatsapp|n8n|mercado pago|elevenlabs)\b/.test(clean) || /^(?:apps|plugins|mcp|integracoes)$/.test(clean.trim())) return 'other';
   return undefined;
 }
 export function isProjectHistoryCommand(text: string): boolean {
