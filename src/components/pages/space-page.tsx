@@ -703,8 +703,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   }, []);
   const [commercialComposerAvailable, setCommercialComposerAvailable] = useState(false);
   const [adVideoActivity, setAdVideoActivity] = useState({ state: 'idle' as 'idle' | 'working' | 'done', activeStep: 0, request: '' });
-  const [adVideoPrompt, setAdVideoPrompt] = useState({ id: 0, text: '' });
-  const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[] }>({ id: 0, files: [] });
+  const [adVideoPrompt, setAdVideoPrompt] = useState<{id:number; text:string; owner:string|null|undefined}>({ id: 0, text: '', owner: auth.userId });
+  const [adVideoImageBatch, setAdVideoImageBatch] = useState<{ id: number; files: File[]; owner:string|null|undefined }>({ id: 0, files: [], owner: auth.userId });
   const [adPreselect, setAdPreselect] = useState<{ productId: string | null; brandId: string | null }>({ productId: null, brandId: null });
   const fetchWorkspaceAccess = useServerFn(getWorkspaceAccess);
   const askGeneralAssistant = useServerFn(runGeneralChatAssistant);
@@ -837,6 +837,13 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setConversationMessages((current) => appendConversationMessage(current, role, text, id, brandProjectId));
   }, []);
 
+  const replyAdVideo = useCallback((reply: string) => {
+    if (currentChatOwner.current === auth.userId) addConversationMessage('assistant', reply);
+  }, [auth.userId, addConversationMessage]);
+  const reportAdVideoActivity = useCallback((activity: Parameters<typeof setAdVideoActivity>[0]) => {
+    if (currentChatOwner.current === auth.userId) setAdVideoActivity(activity);
+  }, [auth.userId]);
+
   // Site replies belong to the command that opened the current editor; video
   // callbacks can still update the universal archive without hijacking its footer.
   const siteReply = useCallback((message: string) => {
@@ -876,7 +883,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       const imageFiles = allFiles.filter((file) => file.type.startsWith('image/'));
       const otherFiles = allFiles.filter((file) => !file.type.startsWith('image/'));
       if (imageFiles.length > 0) {
-        setAdVideoImageBatch((current) => ({ id: current.id + 1, files: imageFiles }));
+        setAdVideoImageBatch((current) => ({ id: current.id + 1, files: imageFiles, owner: auth.userId }));
       }
       for (const file of otherFiles) await uploadHomeFile(file);
       return;
@@ -1432,7 +1439,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     if (commercialChat && rawTrimmed && homeAttachments.length === 0) {
       setCreationWindowMinimized(false);
       if (auth.state === 'authenticated' && commercialComposerAvailable) addConversationMessage('user', rawTrimmed);
-      setAdVideoPrompt(current => ({ id: current.id + 1, text: rawTrimmed }));
+      setAdVideoPrompt(current => ({ id: current.id + 1, text: rawTrimmed, owner:auth.userId }));
       setFreeText('');
       return;
     }
@@ -1675,7 +1682,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       setActiveChatTeamId(CHAT_TEAM_AD_ID);
       setAdTeamActivatedNotice(true);
       if (view !== 'ad-video') setView('ad-video');
-      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText, owner:auth.userId }));
       return;
     }
 
@@ -1754,7 +1761,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
         }),
       );
       setView('ad-video');
-      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText }));
+      setAdVideoPrompt((current) => ({ id: current.id + 1, text: submittedText, owner:auth.userId }));
       return;
     }
 
@@ -2280,8 +2287,8 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     setCreationWindowMinimized(false);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
     setAdTeamActivatedNotice(false);
-    setAdVideoPrompt(current => ({ id: current.id, text: '' }));
-    setAdVideoImageBatch(current => ({ id: current.id, files: [] }));
+    setAdVideoPrompt(current => ({ id: current.id, text: '', owner:auth.userId }));
+    setAdVideoImageBatch(current => ({ id: current.id, files: [], owner:auth.userId }));
     setAdPreselect({ productId: null, brandId: null });
     router.replace('/space?view=ad-video&tool=commercial');
   };
@@ -2323,7 +2330,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   };
   const creationWindowTitle = commercialChat ? 'Vídeo publicitário' : view === 'site-studio' ? 'Site' : view === 'influencer' ? 'UGC' : activeComposerContext?.label ?? 'Marca completa';
   const closeCreationWindow = () => {
-    if (commercialChat) { setAdVideoPrompt(current => ({ id: current.id, text: '' })); setAdVideoImageBatch(current => ({ id: current.id, files: [] })); }
+    if (commercialChat) { setAdVideoPrompt(current => ({ id: current.id, text: '', owner:auth.userId })); setAdVideoImageBatch(current => ({ id: current.id, files: [], owner:auth.userId })); }
     setBrandLaunchPrompt(current => ({ id: current.id, text: '' }));
     setPendingBrandBrief(null);
     setActiveChatTeamId(CHAT_TEAM_GENERAL_ID);
@@ -2559,13 +2566,14 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                     <section className="ms-conversation-card ms-conversation-tool" aria-label="Time Publicitário dentro do chat">
                       <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Carregando Time Publicitário…</p></div>}>
                         <AdVideoStudio
+                          key={auth.userId}
                           embedded
                           initialProductId={adPreselect.productId}
                           initialBrandId={adPreselect.brandId}
-                          externalPrompt={adVideoPrompt}
-                          externalImageBatch={adVideoImageBatch}
-                          onActivityChange={setAdVideoActivity}
-                          onAssistantReply={(reply) => addConversationMessage('assistant', reply)}
+                          externalPrompt={adVideoPrompt.owner===auth.userId ? adVideoPrompt : undefined}
+                          externalImageBatch={adVideoImageBatch.owner===auth.userId ? adVideoImageBatch : undefined}
+                          onActivityChange={reportAdVideoActivity}
+                          onAssistantReply={replyAdVideo}
                           onOpenLibrary={() => setView('library')}
                         />
                       </Suspense>
@@ -2670,7 +2678,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
                       <BrandVideoExample kind="commercial" />
                       {auth.state==='authenticated'&&isVisible('brand-launch')&&<div className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-white/10 p-3"><span className="text-sm">Já cadastrou sua empresa? Reutilize a foto e a identidade.</span><button type="button" className="min-h-11 rounded-xl border border-white/20 px-3 text-sm font-semibold hover:bg-white/10" onClick={()=>openSavedBrandForTool('commercial')}>Usar marca existente</button></div>}
                       {auth.state === 'authenticated' ? <Suspense fallback={<div className="ds-empty"><LoaderCircle size={20} className="ms-spinner" /><p>Abrindo estúdio…</p></div>}>
-                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt} externalImageBatch={adVideoImageBatch} onActivityChange={setAdVideoActivity} onComposerAvailableChange={setCommercialComposerAvailable} onAssistantReply={reply => addConversationMessage('assistant', reply)} />
+                        <AdVideoStudio key={auth.userId} embedded quickCommercial externalPrompt={adVideoPrompt.owner===auth.userId ? adVideoPrompt : undefined} externalImageBatch={adVideoImageBatch.owner===auth.userId ? adVideoImageBatch : undefined} onActivityChange={reportAdVideoActivity} onComposerAvailableChange={setCommercialComposerAvailable} onAssistantReply={replyAdVideo} />
                       </Suspense> : <button type="button" className="ds-btn ds-btn-primary w-full" onClick={() => setQuickAuthOpen(true)}>Entrar para criar meu vídeo</button>}
                     </section>
                   )}

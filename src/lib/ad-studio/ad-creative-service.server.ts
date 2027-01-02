@@ -202,9 +202,41 @@ export function evaluateAdQuality(
   return { score, status, summary, checks };
 }
 
+/** Preserve a delivered or in-progress video rather than overwrite it or charge
+ * again on a repeated authorization request. A new video uses a new project. */
+function hasProtectedVideo(project: AdProject) {
+  return ['queued', 'processing', 'completed'].includes(project.videoJob.status);
+}
+
 export class ClauThorAdCreativeService {
+  private withStoreWrite<T>(userId: string, action: () => Promise<T>): Promise<T> {
+    if (!storageProvider.withExclusiveWrite) throw new Error('Gravação segura indisponível. Nenhuma alteração foi iniciada.');
+    return storageProvider.withExclusiveWrite(AD_STORE_PATH(userId), action);
+  }
+
+  saveCustomPreset(userId: string, input: Parameters<ClauThorAdCreativeService['saveCustomPresetUnlocked']>[1]) {
+    return this.withStoreWrite(userId, () => this.saveCustomPresetUnlocked(userId, input));
+  }
+
+  generateBriefing(userId: string, input: Parameters<ClauThorAdCreativeService['generateBriefingUnlocked']>[1]) {
+    return this.withStoreWrite(userId, () => this.generateBriefingUnlocked(userId, input));
+  }
+
+  saveProjectDraft(userId: string, projectId: string, briefing: AdBriefing, status?: AdProject['status'], note?: string) {
+    return this.withStoreWrite(userId, () => this.saveProjectDraftUnlocked(userId, projectId, briefing, status, note));
+  }
+
+  approveAndGenerateVideo(userId: string, projectId: string, options?: { generateVoiceover?: boolean }) {
+    return this.withStoreWrite(userId, () => this.approveAndGenerateVideoUnlocked(userId, projectId, options));
+  }
+
+  pollVideoJob(userId: string, projectId: string) {
+    return this.withStoreWrite(userId, () => this.pollVideoJobUnlocked(userId, projectId));
+  }
+
   async loadStore(userId: string): Promise<AdStudioStore> {
-    const data = await storageProvider.readJson<AdStudioStore>(AD_STORE_PATH(userId), EMPTY_AD_STUDIO_STORE);
+    if (!storageProvider.readJsonStrict) throw new Error('Leitura segura indisponível. Tente novamente.');
+    const data = await storageProvider.readJsonStrict<AdStudioStore>(AD_STORE_PATH(userId), EMPTY_AD_STUDIO_STORE);
     return {
       version: data.version ?? 1,
       customPresets: Array.isArray(data.customPresets) ? data.customPresets : [],
@@ -216,15 +248,19 @@ export class ClauThorAdCreativeService {
     await storageProvider.writeJson(AD_STORE_PATH(userId), store);
   }
 
-  async getWorkspace(userId: string) {
+  async getWorkspace(userId: string, scope: {brandProjectId?: string; quickCommercial?: boolean} = {}) {
+    const scoped = Boolean(scope.brandProjectId || scope.quickCommercial);
     const [adStore, knowledge] = await Promise.all([
       this.loadStore(userId),
-      clauthorKnowledgeService.getWorkspace(userId),
+      scoped ? Promise.resolve({signedUrls: {}, products: [], brands: []}) : clauthorKnowledgeService.getWorkspace(userId),
     ]);
+    const projects = adStore.projects.filter(project => project.userId === userId &&
+      (scope.brandProjectId ? project.brandProjectId === scope.brandProjectId
+        : scope.quickCommercial ? project.quickCommercial && !project.brandProjectId : true));
 
     const signedMediaUrls: Record<string, string> = { ...knowledge.signedUrls };
     const paths = new Set<string>();
-    for (const p of adStore.projects) {
+    for (const p of projects) {
       if (p.productImagePath) paths.add(p.productImagePath);
       if (p.videoJob.videoStoragePath) paths.add(p.videoJob.videoStoragePath);
     }
@@ -244,10 +280,10 @@ export class ClauThorAdCreativeService {
       }),
     );
 
-    const projectsWithUrls = adStore.projects.map((p) => ({
+    const projectsWithUrls = projects.map((p) => ({
       ...p,
       videoJob: p.videoJob.videoStoragePath
-        ? { ...p.videoJob, videoSignedUrl: signedMediaUrls[p.videoJob.videoStoragePath] ?? p.videoJob.videoSignedUrl ?? null }
+        ? { ...p.videoJob, videoSignedUrl: signedMediaUrls[p.videoJob.videoStoragePath] ?? null }
         : p.videoJob,
     }));
 
@@ -261,7 +297,7 @@ export class ClauThorAdCreativeService {
     };
   }
 
-  async saveCustomPreset(
+  private async saveCustomPresetUnlocked(
     userId: string,
     input: Omit<AdPreset, 'id' | 'isCustom' | 'isReferencePreset'>,
   ): Promise<AdPreset> {
@@ -277,7 +313,7 @@ export class ClauThorAdCreativeService {
     return preset;
   }
 
-  async generateBriefing(
+  private async generateBriefingUnlocked(
     userId: string,
     input: {
       prompt: string;
@@ -304,6 +340,13 @@ export class ClauThorAdCreativeService {
     },
   ): Promise<{ ok: true; project: AdProject } | { ok: false; error: string }> {
     const store = await this.loadStore(userId);
+    if (input.existingProjectId) {
+      const existing = store.projects.find(p => p.id === input.existingProjectId && p.userId === userId);
+      if (!existing || (existing.brandProjectId ?? null) !== (input.brandProjectId ?? null) || Boolean(existing.quickCommercial) !== Boolean(input.quickCommercial)) {
+        return {ok:false, error:'Este roteiro não pertence ao estúdio selecionado.'};
+      }
+      if (hasProtectedVideo(existing)) return {ok:false, error:'Este vídeo está salvo ou em andamento. Use Novo para criar outra versão.'};
+    }
     const allPresets = [...BUILTIN_AD_PRESETS, ...store.customPresets];
     const selectedPresets = (input.presetIds ?? [])
       .map((id) => allPresets.find((p) => p.id === id))
@@ -660,7 +703,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     return { ok: true, project };
   }
 
-  async saveProjectDraft(
+  private async saveProjectDraftUnlocked(
     userId: string,
     projectId: string,
     briefing: AdBriefing,
@@ -669,7 +712,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
   ): Promise<AdProject | null> {
     const store = await this.loadStore(userId);
     const existing = store.projects.find((p) => p.id === projectId && p.userId === userId);
-    if (!existing) return null;
+    if (!existing || hasProtectedVideo(existing)) return null;
 
     const knowledgeStore = await clauthorKnowledgeService.loadStore(userId);
     const brand = existing.brandId ? knowledgeStore.brands.find((b) => b.id === existing.brandId) : null;
@@ -702,7 +745,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     return updated;
   }
 
-  async approveAndGenerateVideo(
+  private async approveAndGenerateVideoUnlocked(
     userId: string,
     projectId: string,
     options?: { generateVoiceover?: boolean },
@@ -710,6 +753,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     const store = await this.loadStore(userId);
     const project = store.projects.find((p) => p.id === projectId && p.userId === userId);
     if (!project) return { ok: false, error: 'Projeto publicitário não encontrado.' };
+    if (hasProtectedVideo(project)) return { ok: true, project };
 
     if (project.briefing.quality.status === 'bloqueado') {
       return {
@@ -854,7 +898,7 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     return { ok: true, project: updated };
   }
 
-  async pollVideoJob(userId: string, projectId: string): Promise<{ ok: true; project: AdProject } | { ok: false; error: string }> {
+  private async pollVideoJobUnlocked(userId: string, projectId: string): Promise<{ ok: true; project: AdProject } | { ok: false; error: string }> {
     const store = await this.loadStore(userId);
     const project = store.projects.find((p) => p.id === projectId && p.userId === userId);
     if (!project) return { ok: false, error: 'Projeto não encontrado.' };
@@ -862,18 +906,18 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
     if (project.videoJob.status === 'completed' && project.videoJob.videoStoragePath) {
       const storedPath = project.videoJob.videoStoragePath;
       let signed: string | null = null;
-      if (storedPath.startsWith('influencer-videos:')) {
+      if (storedPath.startsWith(`influencer-videos:${userId}/`)) {
         const admin = createServiceClient();
         const { data } = await admin.storage.from('influencer-videos').createSignedUrl(storedPath.slice('influencer-videos:'.length), 3600);
         signed = data?.signedUrl ?? null;
-      } else {
+      } else if (storedPath.startsWith(`${userId}/`)) {
         signed = await storageProvider.createSignedUrl(storedPath, 3600);
       }
       return { ok: true, project: { ...project, videoJob: { ...project.videoJob, videoSignedUrl: signed } } };
     }
 
     const jobId = project.videoJob.jobId;
-    if (!jobId) {
+    if (project.videoJob.status === 'failed' || project.videoJob.status === 'not_configured' || !jobId) {
       return { ok: true, project };
     }
 
@@ -882,7 +926,12 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
 
     if (poll.status === 'completed') {
       try {
-        const downloaded = await videoGenerationProvider.downloadCompletedVideo(jobId);
+        const downloaded = poll.videoBytes
+          ? {bytes:poll.videoBytes,contentType:poll.contentType || 'video/mp4'}
+          : await videoGenerationProvider.downloadCompletedVideo(jobId);
+        if (downloaded.bytes.length < 16 || String.fromCharCode(...downloaded.bytes.subarray(4, 8)) !== 'ftyp') {
+          throw new Error('O arquivo ainda não é um MP4 válido.');
+        }
         let storagePath = AD_VIDEO_PATH(userId, projectId);
         let signedUrl: string | null = null;
 
@@ -937,27 +986,11 @@ Devolva EXCLUSIVAMENTE um JSON válido neste formato exato:
         }
         return { ok: true, project: updated };
       } catch (downloadErr) {
-        const message = downloadErr instanceof Error ? downloadErr.message : 'Erro ao salvar o vídeo gerado.';
         console.error('[pollVideoJob] download/store failed', projectId, downloadErr);
-        const charged = project.videoJob.creditsCharged ?? 0;
-        const shouldRefund = charged > 0 && !project.videoJob.creditsRefunded;
-        if (shouldRefund) {
-          await refundAdVideoCredits(userId, charged, message);
-        }
-        const updated: AdProject = {
-          ...project,
-          status: 'erro',
-          videoJob: {
-            ...project.videoJob,
-            status: 'failed',
-            errorMessage: `${message}${shouldRefund ? ` Seus ${charged} créditos de vídeo foram estornados.` : ''}`,
-            creditsRefunded: shouldRefund || project.videoJob.creditsRefunded,
-          },
-          updatedAt: now,
-        };
-        store.projects = store.projects.map((p) => (p.id === projectId ? updated : p));
-        await this.saveStore(userId, store);
-        return { ok: true, project: updated };
+        // A provider completion is not a delivery failure. Keep the same job
+        // for recovery; do not refund or submit a new paid generation on a
+        // transient download/storage failure.
+        return {ok:true, project:{...project, videoJob:{...project.videoJob, statusMessage:'O vídeo foi gerado, mas a entrega ainda não foi confirmada. Tentaremos recuperar o mesmo arquivo.'}}};
       }
     }
 

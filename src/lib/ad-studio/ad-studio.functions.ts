@@ -25,8 +25,12 @@ const durationSchema = z.union([z.literal(6), z.literal(8), z.literal(10), z.lit
 
 export const getAdStudioWorkspace = createServerFn({ method: 'GET' })
   .middleware([requireSupabaseAuth])
-  .handler(async ({ context }) => {
-    return clauthorAdCreativeService.getWorkspace(context.userId);
+  .inputValidator((input: unknown) => z.object({
+    brandProjectId: z.string().min(1).max(80).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+    quickCommercial: z.boolean().optional(),
+  }).optional().parse(input))
+  .handler(async ({ context, data }) => {
+    return clauthorAdCreativeService.getWorkspace(context.userId, data);
   });
 
 export const generateAdBriefing = createServerFn({ method: 'POST' })

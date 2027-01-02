@@ -532,6 +532,7 @@ export type AdVideoJob = {
   videoSignedUrl?: string | null;
   voiceoverAudioDataUrl?: string | null;
   errorMessage?: string | null;
+  statusMessage?: string;
   startedAt?: string | null;
   completedAt?: string | null;
   creditsCharged?: number;

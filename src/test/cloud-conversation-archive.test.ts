@@ -10,7 +10,7 @@ vi.mock('@/lib/brand-launch/supabase-repository.server', () => ({getServerBrandR
 import { readBrandHistoryMemory } from '@/lib/chat/brand-history-memory.server';
 import { archiveObjectName } from '@/lib/chat/brand-history-memory';
 import { saveCloudConversationArchive, listCloudConversationArchive } from '@/lib/chat/cloud-conversation-archive.functions';
-const entry = { id: 'b06828ba-f865-4532-bcf2-48866c288eff', endedAt: '2026-12-30T11:00:00.000Z', messages: [{ id:'m1', role:'user', text:'Minha empresa' }] };
+const entry = { id: 'b06828ba-f865-4532-bcf2-48866c288eff', endedAt: '2026-12-30T11:00:00.000Z', messages: [{ id:'m1', role:'user' as const, text:'Minha empresa' }] };
 const name = Date.parse(entry.endedAt) + '-' + entry.id + '.json';
 const save = saveCloudConversationArchive as unknown as (args: {data:{owner:string;entry:typeof entry};context:{userId:string}}) => Promise<{ok:boolean}>;
 const list = listCloudConversationArchive as unknown as (args:{data:{owner:string};context:{userId:string}}) => Promise<{entries:Array<typeof entry>}>;

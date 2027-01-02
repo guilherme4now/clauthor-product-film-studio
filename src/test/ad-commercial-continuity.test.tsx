@@ -118,6 +118,33 @@ describe('Commercial continuation',()=>{
     expect(mocks.poll).toHaveBeenCalledWith({data:{projectId:completed.id}});
     expect(mocks.approve).not.toHaveBeenCalled();
   });
+  it('creates a separate canvas rather than offering to overwrite a completed commercial',async()=>{
+    const completed={...a,videoJob:{status:'completed' as const,videoSignedUrl:'https://example.test/video.mp4'}};
+    mocks.workspace.mockResolvedValue({presets:[],projects:[completed],products:[],brands:[],signedMediaUrls:{}});
+    render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Ver vídeo'}));
+    expect(screen.queryByRole('button',{name:'Renderizar novamente'})).not.toBeInTheDocument();
+    expect(screen.queryByRole('button',{name:'Editar'})).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button',{name:'Criar outro vídeo'}));
+    expect(screen.getByRole('button',{name:'Criar roteiro publicitário'})).toBeVisible();
+    expect(screen.getByRole('button',{name:'Ver vídeo'})).toBeVisible();
+    expect(mocks.approve).not.toHaveBeenCalled();
+    expect(mocks.generate).not.toHaveBeenCalled();
+  });
+  it('does not overlap manual and automatic status requests for the same project',async()=>{
+    const rendering=project('Comercial A','brand-a','processing');
+    mocks.workspace.mockResolvedValue({presets:[],projects:[rendering],products:[],brands:[],signedMediaUrls:{}});
+    let resolvePoll:(value:unknown)=>void=()=>{};
+    mocks.poll.mockImplementation(()=>new Promise(resolve=>{resolvePoll=resolve;}));
+    render(<AdVideoStudio brandContext={context}/>);
+    fireEvent.click(await screen.findByRole('button',{name:'Retomar'}));
+    const verify=screen.getByRole('button',{name:'Verificar agora'});
+    fireEvent.click(verify);
+    fireEvent.click(verify);
+    expect(mocks.poll).toHaveBeenCalledTimes(1);
+    await act(async()=>resolvePoll({ok:true,project:rendering}));
+    expect(verify).toBeEnabled();
+  });
   it('preserves the selected commercial if a prior polling request completes late',async()=>{
     const rendering=project('Comercial A','brand-a','processing');
     mocks.workspace.mockResolvedValue({presets:[],projects:[rendering,b],products:[],brands:[],signedMediaUrls:{}});

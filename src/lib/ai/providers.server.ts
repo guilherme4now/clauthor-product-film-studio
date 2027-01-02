@@ -486,11 +486,8 @@ export const videoGenerationProvider: VideoGenerationProvider = {
         const dl = await downloadDirectGoogleVeoVideo(res.downloadUri);
         return { status: 'completed', jobId, videoBytes: dl.bytes, contentType: dl.contentType };
       } catch (error) {
-        return {
-          status: 'failed',
-          jobId,
-          error: error instanceof Error ? error.message : 'Erro ao consultar vídeo no Google Direct.',
-        };
+        console.error('[videoGenerationProvider.pollVideo] temporary direct error', jobId, error);
+        return {status:'processing', jobId};
       }
     }
     try {
@@ -507,11 +504,8 @@ export const videoGenerationProvider: VideoGenerationProvider = {
       return { status: raw?.status === 'in_progress' ? 'processing' : 'queued', jobId };
     } catch (error) {
       console.error('[videoGenerationProvider.pollVideo] error', jobId, error);
-      return {
-        status: 'failed',
-        jobId,
-        error: formatGatewayError(error, 'Erro ao consultar o status real da geração de vídeo'),
-      };
+      // A transport error is not a confirmed provider failure.
+      return {status:'processing', jobId};
     }
   },
 

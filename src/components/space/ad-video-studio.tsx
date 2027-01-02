@@ -163,6 +163,9 @@ export function AdVideoStudio({
   const completedVideoRef = useRef<HTMLVideoElement | null>(null);
   const lastExternalPromptId = useRef<number>(0);
   const lastExternalImageBatchId = useRef<number>(0);
+  const actionLock = useRef(false);
+  const pollLocks = useRef(new Set<string>());
+  const workspaceRequest = useRef(0);
 
   const [loading, setLoading] = useState(true);
   const [workspaceLoadFailed, setWorkspaceLoadFailed] = useState(false);
@@ -223,25 +226,29 @@ export function AdVideoStudio({
   const [videoPlaybackFailed, setVideoPlaybackFailed] = useState(false);
 
   const loadWorkspace = useCallback(async () => {
+    const request = ++workspaceRequest.current;
     setLoading(true);
     setWorkspaceLoadFailed(false);
     try {
-      const data = await fetchWorkspace();
+      const data = await fetchWorkspace({data:{brandProjectId:brandContext?.projectId,quickCommercial}});
+      if (request !== workspaceRequest.current) return;
       setPresets(data.presets);
       setProjects(brandContext ? data.projects.filter(p => p.brandProjectId === brandContext.projectId) : quickCommercial ? data.projects.filter(p => p.quickCommercial && !p.brandProjectId) : data.projects);
       setProducts(data.products);
       setBrands(data.brands);
       setSignedMediaUrls(data.signedMediaUrls);
     } catch (err) {
+      if (request !== workspaceRequest.current) return;
       setWorkspaceLoadFailed(true);
       setErrorText(err instanceof Error ? err.message : 'Não foi possível carregar o estúdio.');
     } finally {
-      setLoading(false);
+      if (request === workspaceRequest.current) setLoading(false);
     }
   }, [fetchWorkspace, brandContext?.projectId, quickCommercial]);
 
   useEffect(() => {
     void loadWorkspace();
+    return () => { workspaceRequest.current++; };
   }, [loadWorkspace]);
 
   useEffect(() => {
@@ -295,6 +302,7 @@ export function AdVideoStudio({
       variationMode?: 'new' | 'another_idea' | 'variation';
       existingProjectId?: string;
     }) => {
+      if (actionLock.current) return;
       const userDirection = (options?.overridePrompt ?? standalonePrompt).trim();
       const direction = COMMERCIAL_DIRECTIONS.find(item => item.id === commercialDirection)!;
       const effectivePrompt = simpleCommercial ? [direction.prompt, userDirection].filter(Boolean).join('\n').slice(0, 900) : userDirection;
@@ -312,6 +320,7 @@ export function AdVideoStudio({
         return;
       }
 
+      actionLock.current = true;
       setBusy(true);
       setErrorText('');
       setBusyPhase(0);
@@ -374,6 +383,7 @@ export function AdVideoStudio({
         setErrorText(err instanceof Error ? err.message : 'Erro ao montar o roteiro.');
         onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
       } finally {
+        actionLock.current = false;
         setBusy(false);
         setBusyLabel('');
       }
@@ -416,7 +426,8 @@ export function AdVideoStudio({
   }, [externalPrompt, triggerBriefingGeneration, simpleCommercial, stage, busy, onAssistantReply]);
 
   const handleSaveEdits = async () => {
-    if (!activeProject || !editBriefing) return;
+    if (!activeProject || !editBriefing || actionLock.current || ['queued','processing','completed'].includes(activeProject.videoJob.status)) return;
+    actionLock.current = true;
     setBusy(true);
     setBusyLabel('Salvando ajustes…');
     setErrorText('');
@@ -440,13 +451,15 @@ export function AdVideoStudio({
     } catch (err) {
       setErrorText(err instanceof Error ? err.message : 'Erro ao salvar.');
     } finally {
+      actionLock.current = false;
       setBusy(false);
       setBusyLabel('');
     }
   };
 
   const handleApproveAndRender = async () => {
-    if (!activeProject || !editBriefing) return;
+    if (!activeProject || !editBriefing || actionLock.current || ['queued','processing','completed'].includes(activeProject.videoJob.status)) return;
+    actionLock.current = true;
     setBusy(true);
     setBusyPhase(3);
     setBusyLabel('Enviando para renderização em alta definição…');
@@ -488,11 +501,12 @@ export function AdVideoStudio({
         return;
       }
 
-      onAssistantReply?.(`Renderização iniciada. O player aparece aqui assim que o vídeo ficar pronto.`);
+      onAssistantReply?.(res.project?.videoJob.status === 'completed' ? 'O vídeo já está salvo. Nenhuma nova renderização foi solicitada.' : 'O pedido está em andamento. O player aparece aqui assim que o vídeo ficar pronto.');
     } catch (err) {
-      setErrorText(err instanceof Error ? err.message : 'Erro ao iniciar renderização.');
+      setErrorText('Não foi possível confirmar o pedido. Verifique o histórico antes de autorizar novamente.');
       onActivityChange?.({ state: 'idle', activeStep: 0, request: '' });
     } finally {
+      actionLock.current = false;
       setBusy(false);
       setBusyLabel('');
     }
@@ -500,7 +514,9 @@ export function AdVideoStudio({
 
   const pollCurrentVideo = useCallback(
     async (projectId: string) => {
-      setPollingVideo(true);
+      if (pollLocks.current.has(projectId)) return;
+      pollLocks.current.add(projectId);
+      if (activeProjectId.current === projectId) setPollingVideo(true);
       try {
         const res = await runPollVideo({ data: { projectId } });
         if (!res.ok) {
@@ -524,7 +540,8 @@ export function AdVideoStudio({
       } catch (err) {
         if (activeProjectId.current === projectId) setErrorText(err instanceof Error ? err.message : 'Falha temporária ao consultar o status do vídeo.');
       } finally {
-        setPollingVideo(false);
+        pollLocks.current.delete(projectId);
+        if (activeProjectId.current === projectId) setPollingVideo(false);
       }
     },
     [runPollVideo, onActivityChange],
@@ -598,8 +615,20 @@ export function AdVideoStudio({
     setIsEditing(false);
     setDetailsOpen(false);
     setVideoPlaybackFailed(false);
+    setPollingVideo(pollLocks.current.has(project.id));
     setStage('storyboard');
     setHistoryOpen(false);
+    setErrorText('');
+  };
+  const startNewCommercial = () => {
+    if (actionLock.current) return;
+    setStage('canvas');
+    activeProjectId.current = null;
+    setActiveProject(null);
+    setEditBriefing(null);
+    setIsEditing(false);
+    setHistoryOpen(false);
+    setPollingVideo(false);
     setErrorText('');
   };
   const latestCommercial = simpleCommercial ? [...projects].sort((a,b) => b.updatedAt.localeCompare(a.updatedAt))[0] : undefined;
@@ -638,14 +667,7 @@ export function AdVideoStudio({
               type="button"
               className="vc-pill-btn"
               disabled={busy}
-              onClick={() => {
-                setStage('canvas');
-                activeProjectId.current = null;
-                setActiveProject(null);
-                setEditBriefing(null);
-                setIsEditing(false);
-                setHistoryOpen(false);
-              }}
+              onClick={startNewCommercial}
             >
               <Plus size={13} strokeWidth={1.7} /> Novo
             </button>
@@ -1134,7 +1156,7 @@ export function AdVideoStudio({
                 <div className="vc-theater-rendering" role="status" aria-live="polite">
                   <div className="vc-orb-pulse" />
                   <strong>Renderizando vídeo em alta definição</strong>
-                  <span>O acompanhamento é automático. Não inicie outra geração enquanto o vídeo estiver em processamento.</span>
+                  <span>{activeProject.videoJob.statusMessage || 'O acompanhamento é automático. Não inicie outra geração enquanto o vídeo estiver em processamento.'}</span>
                   <button
                     type="button"
                     className="vc-pill-btn"
@@ -1183,7 +1205,7 @@ export function AdVideoStudio({
             </div>
 
             <div className="vc-story-cta-row">
-              {!simpleCommercial && !isRendering && !completedButUnavailable && (
+              {!simpleCommercial && !isRendering && !completedVideo && (
                 <button
                   type="button"
                   className="vc-primary-cta"
@@ -1191,10 +1213,10 @@ export function AdVideoStudio({
                   onClick={() => void handleApproveAndRender()}
                 >
                   <Play size={13} fill="currentColor" />
-                  <span>{hasCompletedVideo ? 'Renderizar novamente' : activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
+                  <span>{activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
                 </button>
               )}
-              <button
+              {!isRendering && !completedVideo && <button
                 type="button"
                 className={`vc-pill-btn ${generateVoiceover ? 'is-active' : ''}`}
                 onClick={() => setGenerateVoiceover((v) => !v)}
@@ -1203,8 +1225,8 @@ export function AdVideoStudio({
               >
                 {generateVoiceover ? <Mic size={12} /> : <MicOff size={12} />}
                 <span>{generateVoiceover ? 'Com voz' : 'Sem voz'}</span>
-              </button>
-              <button
+              </button>}
+              {!isRendering && !completedVideo && <button
                 type="button"
                 className={`vc-pill-btn ${isEditing ? 'is-active' : ''}`}
                 aria-expanded={isEditing}
@@ -1212,8 +1234,8 @@ export function AdVideoStudio({
               >
                 <Edit3 size={12} />
                 <span>{isEditing ? 'Fechar' : 'Editar'}</span>
-              </button>
-              {!simpleCommercial && <button
+              </button>}
+              {!simpleCommercial && !isRendering && !completedVideo && <button
                 type="button"
                 className="vc-pill-btn"
                 disabled={busy}
@@ -1358,20 +1380,24 @@ export function AdVideoStudio({
               </div>
             </>
           )}
-              {simpleCommercial && !isRendering && !completedButUnavailable && (
+              {simpleCommercial && !isRendering && !completedVideo && (
               <section className="commercial-action commercial-review-action" aria-label="Autorizar geração do vídeo">
-                <div><strong>{hasCompletedVideo ? 'Nova versão' : 'Pronto para gerar?'}</strong><p>{editBriefing.quality.status === 'bloqueado' ? 'Revise os detalhes do roteiro antes de continuar.' : '8 segundos · ' + INFLUENCER_VIDEO_CREDITS_COST + ' créditos por vídeo'}</p></div>
+                <div><strong>Pronto para gerar?</strong><p>{editBriefing.quality.status === 'bloqueado' ? 'Revise os detalhes do roteiro antes de continuar.' : '8 segundos · ' + INFLUENCER_VIDEO_CREDITS_COST + ' créditos por vídeo'}</p></div>
                 <button
                   type="button"
-                  className={hasCompletedVideo ? "vc-pill-btn commercial-regenerate" : "vc-primary-cta"}
+                  className="vc-primary-cta"
                   disabled={busy || editBriefing.quality.status === 'bloqueado'}
                   onClick={() => void handleApproveAndRender()}
                 >
                   <Play size={13} fill="currentColor" />
-                  <span>{hasCompletedVideo ? 'Renderizar novamente' : activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
+                  <span>{activeProject.videoJob.status === 'failed' ? 'Tentar gerar novamente' : 'Aprovar e gerar vídeo'}{simpleCommercial ? ` · ${INFLUENCER_VIDEO_CREDITS_COST} créditos` : ''}</span>
                 </button>
               </section>
               )}
+              {hasCompletedVideo && <section className="commercial-action commercial-review-action" aria-label="Criar outro vídeo">
+                <div><strong>Seu vídeo está pronto</strong><p>Crie outro roteiro sem substituir este vídeo no histórico.</p></div>
+                <button type="button" className="vc-pill-btn !min-h-11" onClick={startNewCommercial}><Plus size={15}/> Criar outro vídeo</button>
+              </section>}
         </div>
       )}
     </div>
