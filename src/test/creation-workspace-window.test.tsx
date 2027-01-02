@@ -42,10 +42,11 @@ describe('Creation workspace window', () => {
     expect(mount).toHaveBeenCalledTimes(1);
     const input = within(dialog).getByRole('textbox', { name: 'Nome do site' });
     fireEvent.change(input, { target: { value: 'Minha marca' } });
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Expandir para tela inteira' }));
     expect(dialog).toHaveAttribute('data-maximized', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Restaurar tamanho da janela' }));
     expect(dialog).toHaveAttribute('data-maximized', 'false');
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Expandir para tela inteira' }));
+    expect(dialog).toHaveAttribute('data-maximized', 'true');
     fireEvent.click(within(dialog).getByRole('button', { name: 'Minimizar estúdio' }));
     expect(screen.queryByRole('dialog', { name: 'Site' })).not.toBeInTheDocument();
     expect(unmount).not.toHaveBeenCalled();

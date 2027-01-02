@@ -23,9 +23,9 @@ export type SiteDraft = {
   addedPages?: SiteAddedPage[];
 };
 export type SiteSectionSetting = { key: string; hidden: boolean };
-export type SiteSection = { key: string; label: string; group: string };
+export type SiteSection = { key: string; label: string; group: string; aliases?: string[] };
 export type SiteEditorBrand = { scope: string; name: string; color?: string; logo?: string };
-export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean; slot?: string; readOnly?:boolean };
+export type EditField = { key: string; kind: 'text' | 'image'; label: string; value: string; heading?: boolean; headingGroup?: number; slot?: string; readOnly?:boolean };
 export const SITE_FONTS = VISUAL_FONTS;
 const colorPattern = /^#[0-9a-f]{6}$/i;
 const rasterPattern = /^data:image\/(png|jpeg|webp);base64,[a-z0-9+/=]+$/i;
@@ -135,9 +135,11 @@ function listFields(doc: Document) {
   return {textNodes, images};
 }
 export function getEditFields(html: string): EditField[] {
-  const {textNodes, images} = listFields(parseSource(html));
+  const doc=parseSource(html);
+  const {textNodes, images} = listFields(doc);
+  const headings=Array.from(doc.querySelectorAll('h1'));
   return [
-    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim(),heading:!!node.parentElement?.closest('h1'),slot:node.parentElement?.getAttribute('data-cl-slot')||undefined,readOnly:!!node.parentElement?.closest('code,pre,output,[data-total],[data-eff],[data-volume],[data-crossover]')})),
+    ...textNodes.map((node,i): EditField => ({key:'t'+i,kind:'text',label:node.parentElement?.tagName.toLowerCase() || 'texto',value:node.textContent!.trim(),heading:!!node.parentElement?.closest('h1'),headingGroup:node.parentElement?.closest('h1')?headings.indexOf(node.parentElement.closest('h1')!):undefined,slot:node.parentElement?.getAttribute('data-cl-slot')||undefined,readOnly:!!node.parentElement?.closest('code,pre,output,[data-total],[data-eff],[data-volume],[data-crossover]')})),
     ...images.map((img,i): EditField => ({key:'i'+i,kind:'image',label:img.alt || img.getAttribute('src')!.split('/').pop() || 'Imagem',value:img.getAttribute('src')!})),
   ];
 }
@@ -146,7 +148,10 @@ export function getSiteSections(html:string):SiteSection[] {
   const doc=parseSource(html);
   const sections=Array.from(doc.querySelectorAll('body section')).filter(el=>!el.parentElement?.closest('section'));
   const parents=Array.from(new Set(sections.map(el=>el.parentElement)));
-  return sections.map((el,i)=>({key:'s'+i,label:(el.querySelector('h1,h2,h3')?.textContent?.trim()||el.getAttribute('aria-label')||el.id||'Seção '+(i+1)).slice(0,100),group:String(parents.indexOf(el.parentElement))}));
+  return sections.map((el,i)=>{
+    const aliases=[el.id,el.getAttribute('aria-label')||'',...Array.from(doc.querySelectorAll('nav a[href]')).filter(a=>el.id&&a.getAttribute('href')==='#'+el.id).map(a=>a.textContent?.trim()||'')].filter(Boolean);
+    return {key:'s'+i,label:(el.querySelector('h1,h2,h3')?.textContent?.trim()||el.getAttribute('aria-label')||el.id||'Seção '+(i+1)).slice(0,100),group:String(parents.indexOf(el.parentElement)),aliases:[...new Set(aliases)]};
+  });
 }
 export function orderedSiteSections(sections:SiteSection[],settings:SiteSectionSetting[]=[]):Array<SiteSection&{hidden:boolean}> {
   const rank=new Map(settings.map((item,i)=>[item.key,i]));
@@ -277,7 +282,7 @@ export function applyImportedSiteContent(doc: Document, templateName: string, pa
     const channels=[1,3,5].map(i=>parseInt(draft.color.slice(i,i+2),16)/255).map(c=>c<=.04045?c/12.92:((c+.055)/1.055)**2.4);
     const luminance=.2126*channels[0]+.7152*channels[1]+.0722*channels[2];
     css.push(`:root,[data-bs-theme]{
-    --brand:${draft.color};--bs-primary:${draft.color};--primary:${draft.color};--accent:${draft.color};--custom-button-ink:${luminance>.179?'#000000':'#ffffff'};--bs-primary-base:var(--brand);--bs-primary-bg:var(--brand);
+    --brand:${draft.color};--bs-primary:${draft.color};--primary:${draft.color};--accent:${draft.color};--custom-button-ink:${luminance>.179?'#000000':'#ffffff'};--button-ink:var(--custom-button-ink);--bs-primary-base:var(--brand);--bs-primary-bg:var(--brand);
     --bs-primary-fg:light-dark(color-mix(in oklab,var(--brand),black 14%),color-mix(in oklab,var(--brand),white 34%));
     --bs-primary-fg-emphasis:light-dark(color-mix(in oklab,var(--brand),black 38%),color-mix(in oklab,var(--brand),white 62%));
     --bs-primary-bg-subtle:light-dark(color-mix(in oklab,var(--brand),white 88%),color-mix(in oklab,var(--brand),black 64%));

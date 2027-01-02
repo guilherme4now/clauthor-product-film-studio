@@ -22,7 +22,8 @@ describe('editor de sites profissional: regressões de uso',()=>{
     await screen.findByTitle('Prévia personalizada Ledgerline');
     expect(screen.queryByRole('textbox',{name:'Assistente do site'})).not.toBeInTheDocument();
     await waitFor(()=>expect(readSiteDraft(model.id).color).toBe('#2563eb'));
-    expect(reply).toHaveBeenCalled();
+    await waitFor(()=>expect(reply).toHaveBeenCalledWith(1,expect.stringContaining('Cor principal atualizada')));
+    expect(screen.getByTitle('Prévia personalizada Ledgerline').getAttribute('srcdoc')).toContain('--brand:#2563eb');
   });
   it('aplica um comando local do assistente sem depender do chat ou consumir IA',async()=>{
     vi.stubGlobal('fetch',vi.fn(async (url:string)=>new Response(readFileSync('public'+url,'utf8'))));

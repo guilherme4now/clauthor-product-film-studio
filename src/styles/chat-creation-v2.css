@@ -556,3 +556,73 @@
 .cl-studio-previous-chat > summary { min-height: 44px; padding: 12px 14px; cursor: pointer; border: 1px solid var(--border); border-radius: 12px; font-size: 13px; }
 .cl-studio-previous-chat > div { padding: 14px 0 0; display: flex; flex-direction: column; gap: 12px; }
 .cl-studio-previous-chat > summary:focus-visible { outline: 2px solid currentColor; outline-offset: 3px; }
+
+/* Immersive website editor: one compact project row, one toolbar and one chat.
+   The preview is dominant until the customer chooses an element or tools. */
+.cl-creation-window[data-site="true"] .cl-creation-window-header {
+  min-height:44px; padding:0 10px 0 14px;
+}
+.cl-creation-window[data-site="true"] .cl-creation-window-header h2 { font-size:14px; }
+.cl-creation-window[data-site="true"] .cl-creation-window-actions { gap:0; }
+.cl-creation-window[data-site="true"] .site-chat-panel[data-editing="true"] .site-chat-panel-header {
+  min-height:44px; flex:none; padding:0 10px; gap:8px;
+}
+.cl-creation-window[data-site="true"] .site-chat-panel-heading[data-compact="true"] {
+  display:flex; flex:1; align-items:center; gap:10px; min-width:0;
+}
+.cl-creation-window[data-site="true"] .site-chat-panel-heading[data-compact="true"] > button { margin:0; flex:none; }
+.cl-creation-window[data-site="true"] .site-chat-panel-heading[data-compact="true"] h2 {
+  font-size:14px; min-width:0; white-space:nowrap; text-overflow:ellipsis; overflow:hidden;
+}
+.cl-creation-window[data-site="true"] .site-chat-panel-heading[data-compact="true"] .site-chat-panel-description { display:none; }
+.cl-creation-window[data-site="true"] .site-chat-panel[data-editing="true"] .site-chat-panel-header > div:empty { display:none; }
+.cl-creation-window[data-site="true"] .site-chat-editor-toolbar { padding:4px 8px; gap:5px; flex:none; }
+.cl-creation-window[data-site="true"] .site-chat-editor-toolbar .ml-auto { gap:5px; }
+.site-chat-editor[data-external-composer="true"] .site-chat-editor-grid { grid-template-rows:minmax(0,1fr); }
+.site-chat-editor[data-external-composer="true"] .site-chat-controls { padding:8px 10px; }
+.site-chat-editor[data-external-composer="true"] .site-chat-preview { padding:4px; }
+.site-inspector-heading { display:flex; align-items:center; justify-content:space-between; gap:8px; font-size:13px; margin:0 0 6px; }
+.site-inspector-heading button { display:grid; place-items:center; width:36px; border-radius:8px; color:#c4c4cb; }
+.site-inspector-heading button:hover { background:#27272b; color:#fff; }
+.cl-creation-window[data-site="true"] .cl-creation-window-footer { padding:5px 10px; }
+.cl-creation-command[data-compact="true"] { max-width:none; }
+.cl-creation-command[data-compact="true"] .cl-creation-command-reply {
+  max-height:2.8em; margin:0 0 4px; font-size:12px; padding-inline:2px;
+}
+.cl-site-command-row { display:flex; align-items:center; gap:6px; min-width:0; }
+.cl-site-command-row form { flex:1; min-width:0; padding:2px 4px 2px 10px; }
+.cl-site-shortcuts { position:relative; flex:none; }
+.cl-creation-command .cl-site-shortcuts-toggle {
+  display:flex; align-items:center; justify-content:center; gap:5px; padding:0 10px;
+  background:#232327; border:1px solid #3c3c42; color:#e8e8eb; font-size:12px;
+}
+.cl-site-command-menu {
+  position:absolute; bottom:calc(100% + 8px); left:0; z-index:40;
+  display:grid; gap:3px; min-width:180px; padding:6px; border:1px solid #3c3c42;
+  border-radius:12px; background:#19191d; box-shadow:0 8px 32px #0009;
+}
+.cl-creation-command .cl-site-command-menu button {
+  display:flex; justify-content:flex-start; padding:0 10px; background:transparent; color:#eee; font-size:13px;
+}
+.cl-creation-command .cl-site-command-menu button:hover { background:#303035; }
+@media(min-width:768px) {
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-grid:not([data-focus-preview="true"]) {
+    grid-template-columns:minmax(260px,min(24vw,340px)) minmax(0,1fr);
+  }
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-grid[data-focus-preview="true"] {
+    grid-template-columns:minmax(0,1fr);
+  }
+}
+@media(max-width:767px) {
+  .cl-creation-window[data-site="true"] .cl-creation-window-header { padding-top:env(safe-area-inset-top,0px); }
+  .cl-creation-window[data-site="true"] .cl-creation-window-footer { padding-bottom:calc(5px + env(safe-area-inset-bottom,0px)); }
+  .site-chat-editor[data-external-composer="true"] .site-chat-device-controls { display:none; }
+  .site-chat-editor[data-external-composer="true"] .site-compact-save-status { display:none; }
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-toolbar > select { flex:1 1 96px; max-width:132px; }
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-toolbar .ml-auto { margin-left:0; flex:1 1 auto; }
+  .site-chat-editor[data-external-composer="true"] .site-inspector-toggle { display:inline-flex; }
+  .site-chat-editor[data-external-composer="true"] .site-inspector-toggle span { font-size:11px; }
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-toolbar .site-publish-primary { margin-left:auto; }
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-toolbar [aria-label="Editar na prévia"],
+  .site-chat-editor[data-external-composer="true"] .site-chat-editor-toolbar [aria-label="Navegar no site"] { padding-inline:7px; }
+}

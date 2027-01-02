@@ -242,10 +242,10 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
     <>
       <div className={`flex flex-wrap items-center justify-between gap-2 border-b border-white/10 px-4 py-3 ${inChat?'site-chat-panel-header':''}`}>
         {inChat ? (
-          <div className="site-chat-panel-heading min-w-0">
+          <div className="site-chat-panel-heading min-w-0" data-compact={editing}>
             <button type="button" onClick={closeModel} className="mb-1 inline-flex min-h-11 items-center gap-2 rounded-lg px-2 text-sm text-zinc-300 hover:bg-white/10 focus-visible:outline-2 focus-visible:outline-red-400"><ArrowLeft size={16}/> Modelos</button>
             <h2 ref={inlineHeading} tabIndex={-1} className="text-lg font-semibold text-white outline-none">{selectedName}</h2>
-            <p className="site-chat-panel-description text-xs text-zinc-400">{selected.label} · {editing ? 'Personalize e salve seu site' : 'Prévia interativa'}</p>
+            <p className="site-chat-panel-description text-xs text-zinc-400" title={selected.label}>{selected.label} · {editing ? 'Personalize e salve seu site' : 'Prévia interativa'}</p>
           </div>
         ) : (
           <div>
@@ -266,7 +266,7 @@ export function ImportedSiteGallery({ segmentContext, pageHeading = false, edito
           {!inChat && <button type="button" onClick={closeModel} aria-label="Fechar prévia" className="rounded-full bg-white/10 p-2 hover:bg-white/20"><X size={15}/></button>}
         </div>
       </div>
-      {adaptationTarget && <p role="note" className="border-b border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-300">Base para {adaptationTarget.toLowerCase()}. Personalize os textos, imagens, ofertas e contatos antes de publicar.</p>}
+      {adaptationTarget && !editing && <p role="note" className="border-b border-white/10 bg-white/[0.04] px-4 py-2 text-sm text-zinc-300">Base para {adaptationTarget.toLowerCase()}. Personalize os textos, imagens, ofertas e contatos antes de publicar.</p>}
       {editing ? <Suspense fallback={<p className="m-auto text-sm text-zinc-400">Carregando editor…</p>}><ImportedSiteEditor key={customProject?.id||selected.id} template={selected} brand={selectedBrand} ownerId={ownerId} cloudScope={cloudScope} initialCloudDraft={cloudDraft} adaptationTarget={adaptationTarget} personalizationBrief={customProject?.brief||(startAi?(resumeAiBrief||brief||selected.label):undefined)} startAi={startAi} customProjectId={customProject?.id} startPublish={startPublish} autoSave={inChat} externalComposer={inChat && Boolean(onEditReply)} editRequest={editRequest} onEditReply={onEditReply}/></Suspense> : <div className="flex min-h-0 flex-1 justify-center overflow-hidden bg-[#060608] p-2 sm:p-3">
         <iframe key={`${selected.id}-${revision}`} title={`Site original ${selected.name}`} src={importedSiteUrl(selected.id)} sandbox="allow-scripts" referrerPolicy="no-referrer" className="h-full max-w-full rounded-xl border-0 bg-white" style={{width:mobile?'390px':'100%'}}/>
       </div>}

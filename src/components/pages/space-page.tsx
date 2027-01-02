@@ -1447,6 +1447,7 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
     // Explicit site commands update the same browser-local draft as the public editor.
     // Only AI proposals and general chat require an authenticated session.
     if (view === 'site-studio' && homeAttachments.length === 0) {
+      if (siteEditRequest) return;
       const command = parseSiteChatCommand(rawTrimmed);
       const query = siteComposerName ? null : extractSiteCatalogQuery(rawTrimmed, true);
       if(siteComposerName&&!command){
@@ -1457,7 +1458,6 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
       }
       if (command || query !== null) {
         if (command?.kind === 'ai' && auth.state !== 'authenticated') { setQuickAuthOpen(true); return; }
-        if (siteEditRequest) return;
         setCreationWindowMinimized(false);
         addConversationMessage('user', rawTrimmed);
         setFreeText('');
@@ -2340,10 +2340,10 @@ function SpaceContent({ visibility: configuredVisibility }: { visibility: Module
   const windowReply = view === 'site-studio' ? siteWindowReply : windowCommandAfter === null ? undefined :
     conversationMessages.slice(windowCommandAfter).reverse().find(message => message.role === 'assistant')?.text;
   const windowCommand = (view === 'site-studio' || view === 'brand-launch' || (commercialChat && commercialComposerAvailable && auth.state === 'authenticated')) && !homeAttachments.length ? (
-    <CreationWorkspaceCommand value={freeText} onChange={setFreeText}
+    <CreationWorkspaceCommand compact={view==='site-studio'} value={freeText} onChange={setFreeText}
       placeholder={commercialChat ? 'Ex.: luz dourada, ritmo dinâmico…' : activeComposerContext?.placeholder ?? 'Peça uma alteração…'}
       disabled={routing || homeUploading} busy={Boolean(siteEditRequest) || Boolean(view === 'brand-launch' && brandLaunchPrompt.text.trim())}
-      suggestions={view==='site-studio'&&siteComposerName?[{label:'Mudar cor',text:'mudar cor para '},{label:'Traduzir',text:'traduzir para português'},{label:'Trocar imagem',text:'trocar imagem'},{label:'Adicionar seção',text:'adicionar bloco de '}]:undefined}
+      suggestions={view==='site-studio'&&siteComposerName?[{label:'Mudar cor',text:'mudar cor para '},{label:'Mudar título',text:'mudar título para '},{label:'Traduzir',text:'traduzir para português'},{label:'Trocar imagem',text:'trocar imagem'},{label:'Adicionar seção',text:'adicionar bloco de '},{label:'Desfazer',text:'desfazer'}]:undefined}
       reply={windowReply} onSend={() => { setWindowCommandAfter(conversationMessages.length); void routeFreeText(freeText); }} />
   ) : undefined;
 

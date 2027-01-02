@@ -21,7 +21,8 @@ const colors: Record<string,string> = { vermelho:'#e5484d', azul:'#2563eb', 'azu
 
 /** Only intentional edits, never a question or a generic chat message. */
 export function parseSiteChatCommand(message: string): SiteChatCommand | null {
-  const text = message.trim().replace(/^(?:por favor[, ]+|eu quero |quero )/i,'').replace(/[.!]$/,'').trim();
+  const text = message.trim().replace(/^(?:por favor[, ]+|(?:eu )?quero (?:que (?:voc[eê] )?)?)/i,'').replace(/[.!]$/,'').trim().replace(/[, ]+por favor$/i,'').trim();
+  if(text.endsWith('?'))return null;
   if (/^(?:(?:traduza|traduzir|traduz|coloque|colocar|mude|mudar|deixe|deixar|passe|passar)\s+(?:(?:todo )?(?:o site|os textos|a página|a pagina)\s+)?(?:para|em|pra)\s+portugu[eê]s(?: do Brasil)?|portugu[eê]s(?: do Brasil)?)$/i.test(text))
     return {kind:'ai',translate:true,instruction:'Traduza os textos para português do Brasil. Mantenha nomes próprios e fatos. Não converta valores nem invente preços; identifique valores estrangeiros como exemplos a revisar.'};
   // Exact, reversible appearance commands; never send visual requests to the text generator.
@@ -34,21 +35,22 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
   }
   if(/^(?:centralize|centralizar) (?:o )?t[ií]tulo(?: principal)?$/i.test(text))return {kind:'style',target:'title',property:'align',value:'center'};
   if (/^(?:coloque|coloca|colocar|use|usar|envie|enviar|suba|subir|troque|troca|trocar|mude|muda|mudar|adicione|adicionar)\s+(?:(?:o|a|meu|minha|um|uma)\s+)?(?:logo|logotipo)(?:\s+(?:da marca|da empresa|salvo|no site))?$/i.test(text)) return {kind:'logo'};
-  const image=text.match(/^(?:troque|troca|trocar|mude|muda|mudar|substitua|substituir|alterar|altere|envie|enviar|suba|subir|coloque|coloca|colocar)\s+(?:a |uma )?(?:imagem|foto)(?:\s+(?:d[oa]|de|do)\s+(.+))?$/i);
+  const image=text.match(/^(?:troque|troca|trocar|mude|muda|mudar|substitua|substituir|alterar|altere|envie|enviar|suba|subir|coloque|coloca|colocar)\s+(?:a |uma )?(?:imagem|foto)(?:\s+(?:(?:d[oa]|de)\s+)?(.+))?$/i);
   if(image)return {kind:'image',target:image[1]?.trim()||''};
   const section=text.match(/^(oculte|ocultar|esconda|esconder|remova|remover|mostre|mostrar|exiba|exibir|suba|subir|desça|descer)\s+(?:(?:o|a)\s+)?(?:bloco|se[cç][aã]o)(?:\s+(?:d[eoao]))?\s+(.+)$/i);
   if(section){const verb=normalize(section[1]);return {kind:'section',action:/^(ocult|escond|remov)/.test(verb)?'hide':/^(mostr|exib)/.test(verb)?'show':/^(sub)/.test(verb)?'up':'down',target:unquote(section[2])};}
   const block=text.match(/^(?:adicione|adicionar|crie|criar|insira|inserir|coloque|colocar)\s+(?:um |uma )?(?:bloco|se[cç][aã]o)(?:\s+(?:d[eoao]|com))?\s+(.+)$/i);
   if(block){const title=unquote(block[1]).slice(0,120);return {kind:'add-block',title,preset:/perguntas|faq/i.test(title)?'faq':/servi[cç]os|benef[ií]cios|destaques/i.test(title)?'cards':'text'};}
-  const makeColor=text.match(/^(?:deixe|deixar|pinte|pintar|faça|fazer)\s+(?:o )?site\s+(?:de |em )?(.+)$/i);
-  if(makeColor&&Object.hasOwn(colors,normalize(makeColor[1])))return {kind:'value',field:'color',value:makeColor[1]};
+  const makeColor=text.match(/^(?:(?:deixe|deixa|deixar|pinte|pintar|faça|fazer|mude|muda|mudar|troque|trocar|coloque|colocar)\s+)?(?:(?:o )?site\s+|(?:a )?cor(?: principal)?\s+)(?:de |em |para |pra )?(.+)$/i)
+    ?? text.match(/^(?:mude|muda|mudar|troque|trocar|deixe|deixar|coloque|colocar)\s+(?:para|pra|em)\s+(.+)$/i);
+  if(makeColor&&(Object.hasOwn(colors,normalize(makeColor[1]))||/^#[0-9a-f]{6}$/i.test(makeColor[1])))return {kind:'value',field:'color',value:makeColor[1]};
   if(text.endsWith('?'))return null;
   if (/^(?:desfazer|desfaça|desfaca)(?: (?:a )?(?:última|ultima) (?:alteração|alteracao))?[.!]?$/i.test(text)) return {kind:'undo'};
   const ai = text.match(/^(?:ia|editar com ia|reescrever com ia)\s*:\s*(.+)$/is);
   if (ai) return {kind:'ai',instruction:ai[1].trim().slice(0,1200)};
   const replaced = text.match(/^(?:troque|trocar|substitua|substituir|mude|alterar|altere)\s+(?:o\s+)?texto\s+["“](.+?)["”]\s+por\s+(.+)$/is);
   if (replaced) return {kind:'replace',from:replaced[1].trim(),value:unquote(replaced[2])};
-  const match = text.match(/^(?:(?:mude|muda|mudar|troque|troca|trocar|altere|altera|alterar|defina|definir|coloque|colocar|use|usar|adicione|adicionar|atualize|atualizar)\s+)?(?:(?:o|a|meu|minha)\s+)?(nome(?: da marca| do site)?|cor(?: principal| do site| da marca)?|fonte|tipografia|whatsapp|instagram|facebook|t[ií]tulo(?: principal| do site)?)\s*(?:para|pra|por|ser[aá]|é|:|=)\s*(.+)$/is);
+  const match = text.match(/^(?:(?:mude|muda|mudar|troque|troca|trocar|altere|altera|alterar|defina|definir|coloque|coloca|colocar|use|usar|adicione|adicionar|atualize|atualizar|deixe|deixa|deixar|renomeie|renomear)\s+)?(?:(?:o|a|meu|minha)\s+)?(nome(?: da marca| do site)?|cor(?: principal| do site| da marca)?|fonte|tipografia|whatsapp|instagram|facebook|t[ií]tulo(?: principal| do site)?)\s*(?:para|pra|por|ser[aá]|é|:|=)\s*(.+)$/is);
   if (!match) {
     if(/^(?:melhore|melhorar|reescreva|reescrever|adapte|adaptar|simplifique|simplificar|traduza|traduzir)\s+(?:o |a |os |as )?(?:texto|textos|t[ií]tulo|t[ií]tulos|descri[cç][aã]o|descri[cç][oõ]es|conte[uú]do|site|p[aá]gina)\b/i.test(text))return {kind:'ai',instruction:text.slice(0,1200)};
     return null;
@@ -56,6 +58,15 @@ export function parseSiteChatCommand(message: string): SiteChatCommand | null {
   const field = normalize(match[1]), value = unquote(match[2]);
   if (field.startsWith('titulo')) return {kind:'title',value};
   return {kind:'value',field:field.startsWith('nome')?'name':field.startsWith('cor')?'color':field==='fonte'||field==='tipografia'?'font':field as 'whatsapp'|'instagram'|'facebook',value};
+}
+
+function mainHeadingFields(fields:EditField[]) {
+  const titles=fields.filter(f=>f.kind==='text'&&!f.readOnly&&(f.heading??f.label==='h1'));
+  // Text fragments inside the same H1 are one title, not several headings.
+  return titles.length>1&&(titles[0].headingGroup===undefined||!titles.every(f=>f.headingGroup===titles[0].headingGroup))?[]:titles;
+}
+function matchesSection(section:SiteSection,target:string) {
+  return section.key===target||normalize(section.label)===target||section.aliases?.some(alias=>normalize(alias)===target);
 }
 
 export type SiteEditResult = {ok:true;draft:SiteDraft;message:string} | {ok:false;message:string};
@@ -79,20 +90,22 @@ export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'und
     const {target,property}=command;
     if(target==='title'&&!['color','size','align'].includes(property)||target==='section'&&!['background','color','padding'].includes(property))return {ok:false,message:'Essa opção não se aplica ao elemento escolhido.'};
     const name=normalize(command.name??'');
-    const matches=target==='title'?fields.filter(f=>f.kind==='text'&&!f.readOnly&&(f.heading??f.label==='h1')):nativeSections.filter(s=>s.key===name||normalize(s.label)===name);
-    if(matches.length!==1)return {ok:false,message:'Escolha um elemento único na prévia ou informe o nome exato da seção.'};
+    const matches=target==='title'?mainHeadingFields(fields):nativeSections.filter(s=>matchesSection(s,name));
+    if(!matches.length||(target==='section'&&matches.length!==1))return {ok:false,message:'Escolha um elemento único na prévia ou informe o nome exato da seção.'};
     const input=normalize(command.value);
     const value=property==='color'||property==='background'?(colors[input]??input):property==='size'||property==='padding'?(/^\d{1,3}(?: px|px)?$/.test(input)?parseInt(input):NaN):input;
-    const key=matches[0].key;
-    const patch=siteElementStyleSchema.safeParse({...draft.visual?.[page]?.[key],[property]:value});
-    if(!patch.success)return {ok:false,message:'Valor de aparência inválido. Confira as opções no editor.'};
-    const style:SiteElementStyle=patch.data;
-    return {ok:true,draft:{...draft,visual:{...draft.visual,[page]:{...draft.visual?.[page],[key]:style}}},message:'Aparência alterada. Confira a prévia; você pode desfazer.'};
+    const next={...draft.visual?.[page]};
+    for(const {key} of matches){
+      const patch=siteElementStyleSchema.safeParse({...next[key],[property]:value});
+      if(!patch.success)return {ok:false,message:'Valor de aparência inválido. Confira as opções no editor.'};
+      const style:SiteElementStyle=patch.data;next[key]=style;
+    }
+    return {ok:true,draft:{...draft,visual:{...draft.visual,[page]:next}},message:'Aparência alterada. Confira a prévia; você pode desfazer.'};
   }
   if(command.kind==='section'){
     const sections=orderedSiteSections(nativeSections,draft.sections?.[page]);
     const target=normalize(command.target);
-    const exact=sections.filter(s=>normalize(s.label)===target||s.key===target);
+    const exact=sections.filter(s=>matchesSection(s,target));
     const matches=exact.length?exact:sections.filter(s=>normalize(s.label).includes(target));
     if(matches.length!==1)return {ok:false,message:'Escolha o nome exato de uma seção da página na aba Blocos.'};
     const index=sections.indexOf(matches[0]);
@@ -132,13 +145,13 @@ export function applySiteChatCommand(command: Exclude<SiteChatCommand,{kind:'und
       const label=field==='whatsapp'?'WhatsApp':field==='instagram'?'Instagram':'Facebook';
       if (value.length>(field==='whatsapp'?25:200) || (field==='whatsapp'&&!/^\d{10,15}$/.test(value)) || !siteContactLinks({...draft,[field]:value}).some(c=>c.label===label)) return {ok:false,message:'Confira o contato: use DDI e DDD no WhatsApp ou uma URL HTTPS da rede social.'};
     }
-    return {ok:true,draft:{...draft,[field]:value},message:'Alteração aplicada ao rascunho. Confira a prévia; você pode desfazer.'};
+    return {ok:true,draft:{...draft,[field]:value},message:field==='color'?'Cor principal atualizada. As fotos e ilustrações mantêm suas cores originais.':'Alteração aplicada ao rascunho. Confira a prévia; você pode desfazer.'};
   }
   if (!command.value.trim() || command.value.length>4000) return {ok:false,message:'Informe um texto de até 4.000 caracteres.'};
-  const matches = fields.filter(f=>f.kind==='text' && !f.readOnly && (command.kind==='title' ? (f.heading ?? f.label==='h1') : normalize(draft.pages[page]?.[f.key]??f.value)===normalize(command.from)));
-  if (matches.length!==1) return {ok:false,message:matches.length?'Encontrei mais de um trecho. Selecione o elemento exato na prévia para editar.':'Não encontrei esse texto na página atual. Use o texto exato que aparece na prévia.'};
-  const key=matches[0].key;
-  return {ok:true,draft:{...draft,pages:{...draft.pages,[page]:{...draft.pages[page],[key]:command.value}}},message:'Texto atualizado na página atual. Confira a prévia; você pode desfazer.'};
+  const matches = command.kind==='title'?mainHeadingFields(fields):fields.filter(f=>f.kind==='text' && !f.readOnly && normalize(draft.pages[page]?.[f.key]??f.value)===normalize(command.from));
+  if (!matches.length||(command.kind!=='title'&&matches.length!==1)) return {ok:false,message:matches.length?'Encontrei mais de um trecho. Selecione o elemento exato na prévia para editar.':'Não encontrei esse texto na página atual. Use o texto exato que aparece na prévia.'};
+  const entries=Object.fromEntries(matches.map((f,i)=>[f.key,i===0?command.value:'']));
+  return {ok:true,draft:{...draft,pages:{...draft.pages,[page]:{...draft.pages[page],...entries}}},message:'Texto atualizado na página atual. Confira a prévia; você pode desfazer.'};
 }
 
 export type SiteTextChange={key:string;value:string};
